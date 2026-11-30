@@ -68,6 +68,13 @@ can reach a client must call `app.outbound.ensure_allowed(channel)` first. A tes
 appears anywhere in `app/` without that being a deliberate change. The reminder composer and the contact and call
 commands (switches `wave1.reminders` and `wave1.contact_commands`) stay on n8n until the owner allows outbound.
 
+## Staging on Dokploy
+
+`docker-compose.dokploy.yml` deploys the backend with the outbound lock fixed off, no public address and an internal
+database. `docs/staging.md` has the steps. Helper tools (run in the `api` container):
+`python -m app.tools.preflight` (is it healthy and safe?), `python -m app.tools.switch` (look at / move the switches;
+moving to core needs `--confirm-live`), `python -m app.tools.shadow_report` (what the backend worked out in shadow mode).
+
 ## Run the tests
 
 Needs a PostgreSQL. Default test database: `postgresql+psycopg://rgf:rgf@localhost:5432/rgf_core_test`

@@ -3,10 +3,18 @@ import uuid
 from fastapi import FastAPI, Request
 
 from app.api import approvals, audit, groups, health, issues, logs, switches
+from app.config import get_settings
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="RGF Core", version="0.1.0", docs_url="/docs", redoc_url=None)
+    dev = get_settings().app_env == "dev"  # the API documentation pages are for development only
+    app = FastAPI(
+        title="RGF Core",
+        version="0.1.0",
+        docs_url="/docs" if dev else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if dev else None,
+    )
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):  # type: ignore[no-untyped-def]
