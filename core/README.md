@@ -53,6 +53,14 @@ account). History lines are stored here and mirrored to n8n's `issue_log` table;
 The switch is `wave1.escalations`. The Escalations screen and the AI assistant's status and history helpers both go
 through `src/lib/issues-engine.ts`.
 
+## Wave 1, slice 3: assistant audit log and browser errors (built, not switched on)
+
+Data only. `POST /v1/dashboard-log` stores one line the way n8n workflow 24_Dashboard_Log does (nine columns, same
+cuts to length; identical to the real workflow, checked on a test row) and mirrors it to n8n's `assistant_audit_log`
+table; `GET /v1/dashboard-log` lists recent lines. Switch: `wave1.logs`. Every assistant action and every browser
+error report goes through `src/lib/logs-engine.ts`; today each one costs an n8n execution, so moving it saves
+executions. A line stored here but not copied to n8n is never logged a second time.
+
 ## The outbound lock
 
 This backend **cannot send a message or place a call**. `OUTBOUND_ENABLED` is off by default, and every module that

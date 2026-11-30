@@ -118,3 +118,21 @@ class IssueEvent(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     actor: Mapped[str] = mapped_column(String(80), default="")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DashboardLog(Base):
+    """The assistant's audit log and the browser error reports (replaces n8n's assistant_audit_log table)."""
+
+    __tablename__ = "dashboard_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    timestamp_text: Mapped[str] = mapped_column(String(40), default="")
+    user_name: Mapped[str] = mapped_column(String(80), default="")
+    session_id: Mapped[str] = mapped_column(String(80), default="")
+    page: Mapped[str] = mapped_column(String(200), default="")
+    action_id: Mapped[str] = mapped_column(String(60), default="", index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="")
+    args: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(30), default="")
+    result_summary: Mapped[str] = mapped_column(String(500), default="")
