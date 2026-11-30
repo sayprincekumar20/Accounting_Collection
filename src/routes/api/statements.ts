@@ -1,0 +1,106 @@
+// Statement preview and confirmation (Contact Approvals), through the new backend. Nothing here sends a message.
+// Behind the switch "wave2.statements": while it is on n8n the screen shows nothing new. Shadow = preview only,
+// core = preview and confirm.
+import { createFileRoute } from "@tanstack/react-router";
+import { coreFetch, switchMode } from "@/lib/core-client";
+
+const SWITCH = "wave2.statements";
+const s = (v: unknown) => (v == null ? "" : String(v));
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+export const Route = createFileRoute("/api/statements")({
+  server: {
+    handlers: {
+      /** What the screen needs: the mode of the switch and the latest confirmed statement of each client. */
+      GET: async () => {
+        const mode = await switchMode(SWITCH);
+        if (mode === "n8n") return json({ mode, latest: [] });
+        try {
+          const res = await coreFetch("/v1/statements/latest", {
+            method: "GET",
+            actor: "dashboard",
+            timeoutMs: 8_000,
+          });
+          if (!res.ok) throw new Error(`backend ${res.status}`);
+          const out = (await res.json()) as { items?: unknown[] };
+          return json({ mode, latest: out.items ?? [] });
+        } catch (err) {
+          console.warn(
+            "[statements] backend unreadable, hiding the buttons:",
+            String(err).slice(0, 120),
+          );
+          return json({ mode: "n8n", latest: [] });
+        }
+      },
+      POST: async ({ request }) => {
+        try {
+          const b = (await request.json()) as {
+            action?: string;
+            client_id?: string;
+            approved_by?: string;
+            excluded_invoices?: unknown;
+            expected_hash?: string;
+          };
+          const who = s(b.approved_by).trim();
+          const clientId = s(b.client_id).trim();
+          if (!who) return json({ error: "Your name is required." }, 400);
+          if (!clientId) return json({ error: "client_id is required." }, 400);
+          if (b.action !== "preview" && b.action !== "confirm")
+            return json({ error: "Unknown action." }, 400);
+          const mode = await switchMode(SWITCH);
+          if (mode === "n8n" || (b.action === "confirm" && mode !== "core"))
+            return json({ error: "Statement preview and confirmation are not switched on." }, 409);
+          const excluded = (Array.isArray(b.excluded_invoices) ? b.excluded_invoices : [])
+            .map((x) => s(x).slice(0, 80))
+            .filter(Boolean)
+            .slice(0, 500);
+          const payload =
+            b.action === "confirm"
+              ? {
+                  client_id: clientId,
+                  excluded_invoices: excluded,
+                  ...(b.expected_hash ? { expected_hash: s(b.expected_hash) } : {}),
+                }
+              : { client_id: clientId, excluded_invoices: excluded };
+          const res = await coreFetch(`/v1/statements/${b.action}`, {
+            method: "POST",
+            actor: who.slice(0, 80),
+            body: payload,
+            timeoutMs: 45_000,
+          });
+          if (b.action === "preview" && res.ok)
+            return new Response(res.body, {
+              status: 200,
+              headers: {
+                "Content-Type": "application/pdf",
+                "X-Content-Hash": res.headers.get("x-content-hash") ?? "",
+                "Cache-Control": "no-store",
+              },
+            });
+          const out = (await res.json().catch(() => ({}))) as { detail?: unknown };
+          if (!res.ok) {
+            const detail = out.detail;
+            const message =
+              typeof detail === "string"
+                ? detail
+                : typeof detail === "object" && detail && "message" in detail
+                  ? s((detail as { message: unknown }).message)
+                  : "The statement could not be made.";
+            return json(
+              { error: message, ...(typeof detail === "object" && detail ? { detail } : {}) },
+              res.status === 409 ? 409 : res.status >= 500 ? 502 : res.status,
+            );
+          }
+          return json(out);
+        } catch (err) {
+          console.error("[statements] POST error:", err);
+          return json({ error: "The statement service is not reachable." }, 502);
+        }
+      },
+    },
+  },
+});

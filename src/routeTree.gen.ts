@@ -55,6 +55,7 @@ import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-
 import { Route as ApiReplyMediaRouteImport } from './routes/api/reply-media'
 import { Route as ApiSmsConversationsRouteImport } from './routes/api/sms-conversations'
 import { Route as ApiSmsSendRouteImport } from './routes/api/sms-send'
+import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiVapiCallAudioRouteImport } from './routes/api/vapi-call-audio'
 import { Route as ApiVapiCallDetailRouteImport } from './routes/api/vapi-call-detail'
 import { Route as ApiVapiCallsListRouteImport } from './routes/api/vapi-calls-list'
@@ -323,6 +324,11 @@ const ApiSmsSendRoute = ApiSmsSendRouteImport.update({
   path: '/api/sms-send',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStatementsRoute = ApiStatementsRouteImport.update({
+  id: '/api/statements',
+  path: '/api/statements',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiVapiCallAudioRoute = ApiVapiCallAudioRouteImport.update({
   id: '/api/vapi-call-audio',
   path: '/api/vapi-call-audio',
@@ -563,6 +569,7 @@ export interface FileRoutesByFullPath {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -648,6 +655,7 @@ export interface FileRoutesByTo {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -734,6 +742,7 @@ export interface FileRoutesById {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -821,6 +830,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -906,6 +916,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -991,6 +1002,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -1077,6 +1089,7 @@ export interface RootRouteChildren {
   ApiReplyMediaRoute: typeof ApiReplyMediaRoute
   ApiSmsConversationsRoute: typeof ApiSmsConversationsRoute
   ApiSmsSendRoute: typeof ApiSmsSendRoute
+  ApiStatementsRoute: typeof ApiStatementsRoute
   ApiVapiCallAudioRoute: typeof ApiVapiCallAudioRoute
   ApiVapiCallDetailRoute: typeof ApiVapiCallDetailRoute
   ApiVapiCallsListRoute: typeof ApiVapiCallsListRoute
@@ -1430,6 +1443,13 @@ declare module '@tanstack/react-router' {
       path: '/api/sms-send'
       fullPath: '/api/sms-send'
       preLoaderRoute: typeof ApiSmsSendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/statements': {
+      id: '/api/statements'
+      path: '/api/statements'
+      fullPath: '/api/statements'
+      preLoaderRoute: typeof ApiStatementsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/vapi-call-audio': {
@@ -1796,6 +1816,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReplyMediaRoute: ApiReplyMediaRoute,
   ApiSmsConversationsRoute: ApiSmsConversationsRoute,
   ApiSmsSendRoute: ApiSmsSendRoute,
+  ApiStatementsRoute: ApiStatementsRoute,
   ApiVapiCallAudioRoute: ApiVapiCallAudioRoute,
   ApiVapiCallDetailRoute: ApiVapiCallDetailRoute,
   ApiVapiCallsListRoute: ApiVapiCallsListRoute,

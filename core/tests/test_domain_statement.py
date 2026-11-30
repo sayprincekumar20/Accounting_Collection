@@ -26,9 +26,6 @@ def client(invoices, name="ACME FOODS", branch="ACME MAIN", **extra):
 
 
 def test_the_real_test_account_statement_has_the_same_content_as_n8n_makes_today():
-    row = (
-        json.loads(open("/tmp/test_pre.json").read()) if False else None
-    )  # the live row is not kept in the repository
     invoices = [
         inv("TEst", 10, date="2026-10-08", due="2026-10-09"),
         inv("test sampleee", 1.12, date="2026-09-29", due="2026-09-29"),

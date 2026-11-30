@@ -61,6 +61,17 @@ table; `GET /v1/dashboard-log` lists recent lines. Switch: `wave1.logs`. Every a
 error report goes through `src/lib/logs-engine.ts`; today each one costs an n8n execution, so moving it saves
 executions. A line stored here but not copied to n8n is never logged a second time.
 
+## Wave 2, slice 1: statement preview and confirmation (built, not switched on)
+
+`POST /v1/statements/preview` draws the statement as the client would receive it (ticked invoices only, PREVIEW
+watermark, nothing saved); `POST /v1/statements/confirm` stores the final PDF as a numbered version (every version
+kept) and records who confirmed it; the confirmation must carry the hash of the preview that was looked at, so the team
+confirms exactly what they saw. Content and look follow n8n's "Generate Statement PDF" (checked against the real
+statement of the test account). Files live on a Docker volume (`STATEMENTS_DIR`). Switch: `wave2.statements`
+(preview in shadow and core, confirm in core). The Contact Approvals screen shows Preview / Confirm buttons only when
+the switch is not on n8n. Nothing sends anything: the live senders (n8n) do not yet use or require the confirmed
+PDF; that comes with the channel waves, or earlier with an n8n change the owner approves.
+
 ## The outbound lock
 
 This backend **cannot send a message or place a call**. `OUTBOUND_ENABLED` is off by default, and every module that

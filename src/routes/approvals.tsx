@@ -13,6 +13,7 @@ import { Pager } from "@/components/collections/Pager";
 import { OtherAccountsContent } from "./other-accounts";
 import { InvoiceTable, InvoiceToggle } from "@/components/collections/InvoiceTable";
 import { StatementLink } from "@/components/collections/StatementLink";
+import { StatementActions } from "@/components/collections/StatementActions";
 
 export const Route = createFileRoute("/approvals")({
   head: () => ({ meta: [{ title: "Contact Approvals | Rare Global Food Collections" }] }),
@@ -647,6 +648,15 @@ function ApprovalsPage() {
                             Data from Zoho: {when(i.refreshed_at)} ·{" "}
                             <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
                           </p>
+                          <p className="mt-1">
+                            <StatementActions
+                              clientId={i.client_id}
+                              clientName={i.client_name}
+                              excluded={[...untickedOf(i)]}
+                              approved={i.approved}
+                              getName={askName}
+                            />
+                          </p>
                         </td>
                         <td className="px-3 py-3 align-top text-xs">
                           <p className="font-semibold">
@@ -854,6 +864,15 @@ function ApprovalsPage() {
                         <p className="mt-1 text-[10px] text-muted-foreground">
                           Data from Zoho: {when(i.refreshed_at)} ·{" "}
                           <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
+                        </p>
+                        <p className="mt-1">
+                          <StatementActions
+                            clientId={i.client_id}
+                            clientName={i.client_name}
+                            excluded={[...untickedOf(i)]}
+                            approved={i.approved}
+                            getName={askName}
+                          />
                         </p>
                       </td>
                       <td className="px-3 py-3 text-xs">
