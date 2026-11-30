@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
     # It is switched on only by an explicit decision of the owner, per environment.
     outbound_enabled: bool = False
+    # Where confirmed statement PDFs are kept (a Docker volume on the server).
+    statements_dir: str = "/data/statements"
 
 
 @lru_cache

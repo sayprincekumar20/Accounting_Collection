@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import FastAPI, Request
 
-from app.api import approvals, audit, groups, health, issues, logs, switches
+from app.api import approvals, audit, groups, health, issues, logs, statements, switches
 from app.config import get_settings
 
 
@@ -31,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(approvals.router)
     app.include_router(issues.router)
     app.include_router(logs.router)
+    app.include_router(statements.router)
     return app
 
 

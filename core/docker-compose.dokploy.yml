@@ -38,6 +38,8 @@ services:
               "--proxy-headers", "--forwarded-allow-ips", "*"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+    volumes:
+      - statements:/data/statements
     networks:
       default: {}
       dokploy-network:
@@ -68,6 +70,7 @@ services:
 
 volumes:
   pgdata:
+  statements:
 
 networks:
   default: {}

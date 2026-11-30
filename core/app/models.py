@@ -8,7 +8,7 @@ before anything depends on it.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Numeric, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -136,3 +136,26 @@ class DashboardLog(Base):
     args: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(30), default="")
     result_summary: Mapped[str] = mapped_column(String(500), default="")
+
+
+class Statement(Base):
+    """A statement PDF the accounting team confirmed. Every version is kept (messages already sent point to them)."""
+
+    __tablename__ = "statements"
+    __table_args__ = (UniqueConstraint("client_id", "version", name="uq_statements_client_version"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200))
+    client_name: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    file_key: Mapped[str] = mapped_column(String(300))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    overdue: Mapped[str] = mapped_column(String(30))
+    current: Mapped[str] = mapped_column(String(30))
+    total: Mapped[str] = mapped_column(String(30))
+    as_of: Mapped[str] = mapped_column(String(10))
+    confirmed_by: Mapped[str] = mapped_column(String(80))
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
