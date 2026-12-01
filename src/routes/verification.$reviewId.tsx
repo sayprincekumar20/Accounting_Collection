@@ -635,7 +635,23 @@ function ChangeRow({
       </td>
       <td className="px-4 py-3 align-top break-words">{row.current_value || <em>empty</em>}</td>
       <td className="px-4 py-3 align-top">
-        <p className="break-words font-semibold text-foreground">{row.proposed_value || "—"}</p>
+        {row.proposed_value ? (
+          <p className="break-words font-semibold text-foreground">{row.proposed_value}</p>
+        ) : row.seen_values?.length ? (
+          <div className="space-y-0.5">
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Seen on the documents (not written)
+            </p>
+            {row.seen_values.map((v) => (
+              <p key={`${v.file}-${v.value}`} className="break-words text-sm text-foreground">
+                {v.value}
+                {v.file ? <span className="text-xs text-muted-foreground"> · {v.file}</span> : null}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="font-semibold text-foreground">—</p>
+        )}
         {open && row.decision === "Edit" ? (
           <div className="mt-2 flex flex-wrap gap-2">
             <label className="sr-only" htmlFor={`edit-${row.id}`}>

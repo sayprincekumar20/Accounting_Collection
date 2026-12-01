@@ -319,8 +319,25 @@ def extracted_view(assessment: dict | None) -> list[dict]:
     return out
 
 
+def _seen_values(assessment: dict | None) -> dict[str, list[dict]]:
+    """Per Zoho field, the distinct values seen on the documents with the file they came from
+    (display only: shown where the row has no value to write, e.g. Account Name that is never
+    changed, or a TIN the documents disagree on)."""
+    out: dict[str, list[dict]] = {}
+    for p in (assessment or {}).get("proposals") or []:
+        seen = out.setdefault(p["zoho_field"], [])
+        for src in p.get("sources") or []:
+            value = str(src.get("value") or "").strip()
+            if value and not any(x["value"] == value and x["file"] == src.get("document")
+                                 for x in seen):
+                seen.append({"value": value, "file": src.get("document")})
+    return out
+
+
 def detail_view(r: Review, assessment: dict | None = None) -> dict:
-    rows = [{**row, "writable": _writable(row)[0], "not_writable_reason": _writable(row)[1]}
+    seen = _seen_values(assessment)
+    rows = [{**row, "writable": _writable(row)[0], "not_writable_reason": _writable(row)[1],
+             "seen_values": [] if row.get("proposed_value") else seen.get(row["zoho_field"], [])}
             for row in r.rows]
     return {**summary_view(r), "job_id": str(r.job_id), "summary": r.summary, "rows": rows,
             "pages": [{k: v for k, v in p.items() if k != "key"}
