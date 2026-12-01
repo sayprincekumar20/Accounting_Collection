@@ -38,6 +38,7 @@ import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
 import { Route as ApiDvExpiryRouteImport } from './routes/api/dv-expiry'
+import { Route as ApiDvProgressRouteImport } from './routes/api/dv-progress'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
 import { Route as ApiEscalationsRouteImport } from './routes/api/escalations'
@@ -236,6 +237,11 @@ const ApiDailyRunLogsRoute = ApiDailyRunLogsRouteImport.update({
 const ApiDvExpiryRoute = ApiDvExpiryRouteImport.update({
   id: '/api/dv-expiry',
   path: '/api/dv-expiry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDvProgressRoute = ApiDvProgressRouteImport.update({
+  id: '/api/dv-progress',
+  path: '/api/dv-progress',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDvRequestsRoute = ApiDvRequestsRouteImport.update({
@@ -546,6 +552,7 @@ export interface FileRoutesByFullPath {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/escalations': typeof ApiEscalationsRoute
@@ -631,6 +638,7 @@ export interface FileRoutesByTo {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/escalations': typeof ApiEscalationsRoute
@@ -717,6 +725,7 @@ export interface FileRoutesById {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/escalations': typeof ApiEscalationsRoute
@@ -804,6 +813,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/escalations'
@@ -889,6 +899,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/escalations'
@@ -974,6 +985,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/escalations'
@@ -1060,6 +1072,7 @@ export interface RootRouteChildren {
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
   ApiDvExpiryRoute: typeof ApiDvExpiryRoute
+  ApiDvProgressRoute: typeof ApiDvProgressRoute
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
   ApiEscalationsRoute: typeof ApiEscalationsRoute
@@ -1311,6 +1324,13 @@ declare module '@tanstack/react-router' {
       path: '/api/dv-expiry'
       fullPath: '/api/dv-expiry'
       preLoaderRoute: typeof ApiDvExpiryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/dv-progress': {
+      id: '/api/dv-progress'
+      path: '/api/dv-progress'
+      fullPath: '/api/dv-progress'
+      preLoaderRoute: typeof ApiDvProgressRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dv-requests': {
@@ -1779,6 +1799,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactsToFixRoute: ApiContactsToFixRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
   ApiDvExpiryRoute: ApiDvExpiryRoute,
+  ApiDvProgressRoute: ApiDvProgressRoute,
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
   ApiEscalationsRoute: ApiEscalationsRoute,
