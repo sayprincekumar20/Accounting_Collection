@@ -42,7 +42,7 @@ def _sheet_with(address, tin=None):
     return DocInput("cis", "CIS.pdf", "CUSTOMER_INFO_SHEET", fields, None, None)
 
 
-def test_one_row_per_billing_field_from_the_bir_2303_only():
+def test_one_row_per_billing_field_from_the_bir_2303_when_the_account_has_one():
     """The BIR 2303 is the only source of the address: the customer sheet is ignored."""
     snap = {**SNAPSHOT, "Billing_Street": None, "Billing_City1": None, "Billing_Province": None}
     docs = [_bir_with("2426 SULU ST., BRGY. STA. CRUZ BLUMENTRITT, MANILA 1014"),
@@ -56,11 +56,18 @@ def test_one_row_per_billing_field_from_the_bir_2303_only():
     assert props["Billing_City1"]["action"] == "FILL"
 
 
-def test_no_bir_2303_means_no_billing_address_rows_and_no_tin():
-    snap = {**SNAPSHOT, "Billing_Street": None, "Tax_Identification_Number_TIN": None}
-    a = assess(snap, [_sheet_with("2426 SULU ST., MANILA 1014", tin="650-759-634-00000")], TODAY)
-    assert _props(a) == {}
-    assert "Tax_Identification_Number_TIN" not in {p["zoho_field"] for p in a["proposals"]}
+def test_without_a_bir_2303_the_other_documents_are_used():
+    snap = {**SNAPSHOT, "Billing_Street": None, "Billing_City1": None,
+            "Billing_Province": None}
+    sheet = _sheet_with("2426 SULU ST., BRGY. STA. CRUZ, MANILA 1014")
+    permit = DocInput("p", "permit.jpg", "MAYORS_PERMIT",
+                      {"business_address": f("99 OTHER ST., CAVITE CITY, CAVITE 4100")},
+                      "VALID", "2026-12-31")
+    props = _props(assess(snap, [sheet, permit], TODAY))
+    assert props["Billing_Street"]["proposed_value"] == "2426 SULU ST."      # sheet before permit
+    assert props["Billing_City1"]["proposed_value"] == "Manila"
+    only_permit = _props(assess(snap, [permit], TODAY))
+    assert only_permit["Billing_City1"]["proposed_value"] == "Cavite City"
 
 
 def test_matching_parts_are_information_only_and_differences_need_a_decision():

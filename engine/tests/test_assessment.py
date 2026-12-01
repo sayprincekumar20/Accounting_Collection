@@ -130,8 +130,9 @@ def test_documents_of_another_person_hold_everything():
     p = by_field(a)
     assert p["Owner_Name"]["action"] == "REVIEW_CONFLICT"
     assert all(x["action"] not in ("FILL", "CORRECT", "ATTACH") for x in a["proposals"])
-    # the BIR 2303 is the only source of the TIN: a TIN on a Government ID is not proposed
-    assert "Tax_Identification_Number_TIN" not in p
+    # no BIR 2303 on this account: the TIN on the Government ID is used (and held for a person)
+    assert p["Tax_Identification_Number_TIN"]["action"] == "HOLD"
+    assert p["Tax_Identification_Number_TIN"]["proposed_value"] == "987-654-321-000"
 
 
 def test_corporation_needs_sec_and_has_no_picklist_value():
@@ -522,3 +523,17 @@ def test_contact_from_the_customer_form_is_proposed():
 def test_customer_form_with_rgf_number_in_its_own_field_is_ignored():
     a = assess({**SNAPSHOT, "Phone": None}, [bir(), _cis(phone="(02) 886 8579")], TODAY)
     assert "Phone" not in _contact_props(a)
+
+
+
+def test_bir_2303_tin_wins_over_other_documents_when_the_account_has_one():
+    sheet = DocInput("cis", "CIS.pdf", "CUSTOMER_INFO_SHEET",
+                     {"tin": f("650-759-634-00000"), "registered_name": f("JUAN'S MEAT SHOP")},
+                     None, None)
+    snap = {**SNAPSHOT, "Tax_Identification_Number_TIN": None}
+    a = assess(snap, [bir(tin="659-759-634-00000"), sheet], TODAY)
+    tin = by_field(a)["Tax_Identification_Number_TIN"]
+    assert tin["proposed_value"] == "659-759-634-00000" and tin["action"] == "FILL"
+    only_sheet = assess(snap, [sheet], TODAY)                   # no BIR 2303: the sheet is used
+    assert by_field(only_sheet)["Tax_Identification_Number_TIN"]["proposed_value"] \
+        == "650-759-634-00000"
