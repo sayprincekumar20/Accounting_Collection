@@ -175,46 +175,61 @@ def _city_label(found: str, had_city_word: bool) -> str:
 
 
 def _parse_flat(text: str, out: dict) -> dict:
-    """An address without separators: find the city by name, the barangay after 'Brgy', the
-    province at the end; the street is what comes before."""
-    key = _key(text)
-    # province / NCR words at the end
+    """An address without separators: find the city by name, the barangay after 'Brgy' (or the
+    words after the last street word), the province at the end, a 4-digit ZIP; the street is
+    what comes before. Works on a length-preserving copy so positions map back to the text."""
+    text = re.sub(r"(?i)[\s,]*\bPHILIPPINES\b\.?\s*$", "", _plain(text)).strip()
+    key = re.sub(r"[^A-Z0-9 ]", " ", text.upper())          # same length as `text`
+    end = len(key.rstrip())
     for w in _NCR_WORDS:
-        if key.endswith(" " + w):
-            out["province"], key = NCR, key[: -len(w)].strip()
+        if key[:end].endswith(" " + w):
+            out["province"], end = NCR, end - len(w)
             break
     else:
         prov = next((p for p in sorted(PROVINCES, key=len, reverse=True)
-                     if key.endswith(" " + _key(p))), None)
+                     if key[:end].endswith(" " + _key(p))), None)
         if prov:
-            out["province"], key = prov, key[: -len(_key(prov))].strip()
-    # city: the last known city name (longest first), with or without "CITY" / "CITY OF"
+            out["province"], end = prov, end - len(_key(prov))
+    head = key[:end].rstrip()
+    # city: the last known city name (longest first), with or without CITY / CITY OF
     names = sorted([*NCR_CITIES, *(_key(c) for c in CITIES)], key=len, reverse=True)
     best = None
     for n in names:
-        for m in re.finditer(rf"(?:\bCITY OF )?\b{re.escape(n)}\b(?: CITY\b)?", key):
+        pat = r"(?:\bCITY\s+OF\s+)?\b" + re.escape(n).replace("\\ ", r"\s+") + r"\b(?:\s+CITY\b)?"
+        for m in re.finditer(pat, head):
             if best is None or m.start() > best[0].start():
                 best = (m, n)
-    if best is None:                              # unknown city name: "<WORD> CITY"
-        found = list(re.finditer(r"\b([A-Z]+) CITY\b", key))
-        m = found[-1] if found else None
-        if m is None:
-            out["street"] = _plain(text).strip(" ,") or None
+    if best is None:                                  # unknown city name: "<WORD> CITY"
+        found = list(re.finditer(r"\b([A-Z]+)\s+CITY\b", head))
+        if not found:
+            out["street"] = text.strip(" ,") or None
             return out
-        best = (m, m.group(1))
+        best = (found[-1], found[-1].group(1))
     m, name = best
     out["city"] = _city_label(name, "CITY" in m.group(0))
     if _key(name) in NCR_CITIES:
         out["province"] = NCR
-    before = key[: m.start()].strip()
-    # map the key positions back to the original text (same length after _plain upper/clean)
-    original = re.sub(r"[^A-Za-z0-9 .#/-]", "", _plain(text))
-    before_text = original[: len(before)] if len(original) >= len(before) else before
-    b = re.search(r"(?i)\b(?:BRGY|BGY|BARANGAY)\.?\s+(.+)$", before_text)
+    before, after = text[: m.start()], key[m.end():end]
+    # ZIP: 4 digits right after the city (end of text) or right before it
+    z = re.search(r"\b(\d{4})\b", after) or None
+    if z is None:
+        z = re.search(r"(?<![\w#-])(\d{4})\s*$", before)
+        if z:
+            before = before[: z.start()]
+    if z:
+        out["zip"] = z.group(1)
+    b = re.search(r"(?i)\b(?:BRGY|BGY|BARANGAY)\.?\s+(.+)$", before)
     if b:
         out["barangay"] = _title(b.group(1))
-        before_text = before_text[: b.start()]
-    out["street"] = before_text.strip(" ,") or None
+        before = before[: b.start()]
+    else:                                   # the words after the last street word
+        hints = list(_STREET_HINT.finditer(before.upper()))
+        h = hints[-1] if hints else None
+        tail = before[h.end():].strip(" ,.") if h else ""
+        if tail and not re.search(r"\d", tail) and len(tail.split()) <= 4:
+            out["barangay"] = _title(tail)
+            before = before[: h.end()]
+    out["street"] = before.strip(" ,") or None
     return out
 
 

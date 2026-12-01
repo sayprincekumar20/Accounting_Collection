@@ -131,10 +131,16 @@ def test_sheet_confirms_tin_and_fills_contacts():
     assert data["CUSTOMER_INFO_SHEET"]["fields"]["tin"] == "123-456-789-00000"
 
 
-def test_sheet_tin_different_from_bir_is_critical():
+def test_sheet_tin_different_from_bir_is_shown_but_the_bir_is_the_authority():
+    """DV-34: a handwritten sheet TIN (650...) vs the BIR 2303 (659...) that matches Zoho."""
     a = assess(SNAPSHOT, [bir(), dti(), permit(), _sheet_doc(tin="999-999-999-00000")], TODAY)
     tin = next(c for c in a["cross_document"] if c["attribute"] == "tin")
-    assert tin["status"] == "CONFLICT" and a["recommendation"] == "MANUAL_REVIEW"
+    assert tin["status"] == "DIFFERS" and "official" in tin["note"]
+    # two official documents still conflict
+    other = bir(tin="999-999-999-00000")
+    other.document_id, other.file_name = "other-bir", "other.jpg"
+    b = assess(SNAPSHOT, [bir(), other], TODAY)
+    assert next(c for c in b["cross_document"] if c["attribute"] == "tin")["status"] == "CONFLICT"
 
 
 def test_existing_zoho_contact_is_not_overwritten():

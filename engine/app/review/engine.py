@@ -36,7 +36,7 @@ class ReviewError(ValueError):
 
 
 def create_engine_review(db: Session, job: VerificationJob, storage: Storage,
-                         max_images: int = 10) -> Review | None:
+                         max_images: int = 40) -> Review | None:
     row = db.get(JobAssessment, job.id)
     if row is None:
         return None
@@ -108,25 +108,31 @@ def needs_decision(assessment: dict, rows: list[dict]) -> bool:
 
 def _copy_pages(db, job, storage, review, max_images) -> list[dict]:
     """Copies of the cleaned page images, kept for the reviewer (the job's own copies are
-    deleted after the job)."""
-    pages = []
+    deleted after the job). Every file gets its first page before any file gets more, so a file
+    is never left out because earlier files used up the limit."""
     docs = db.scalars(select(Document).where(Document.job_id == job.id,
-                                             Document.status == DocumentStatus.STORED)).all()
-    for doc in docs:
-        for page in db.scalars(select(FilePage).where(
-                FilePage.sha256 == doc.sha256, FilePage.pipeline_version == PIPELINE_VERSION)
-                .order_by(FilePage.page_number)):
-            if len(pages) >= max_images or not page.image_key:
-                break
-            key = f"reviews/{review.id}/{len(pages) + 1:02d}.jpg"
-            try:
-                storage.put(key, storage.get(page.image_key), "image/jpeg")
-            except Exception as exc:  # noqa: BLE001 - a missing image must not stop the review
-                log.warning("Review page image not copied: %s", exc)
-                continue
-            pages.append({"n": len(pages) + 1, "file": short_name(doc.file_name),
-                          "page": page.page_number, "key": key})
-    return pages
+                                             Document.status == DocumentStatus.STORED)
+                      .order_by(Document.file_name)).all()
+    per_doc = [(doc, db.scalars(select(FilePage).where(
+        FilePage.sha256 == doc.sha256, FilePage.pipeline_version == PIPELINE_VERSION)
+        .order_by(FilePage.page_number)).all()) for doc in docs]
+    chosen: list[tuple] = []
+    for round_ in range(max((len(p) for _, p in per_doc), default=0)):
+        for doc, pages in per_doc:
+            if round_ < len(pages) and pages[round_].image_key and len(chosen) < max_images:
+                chosen.append((doc, pages[round_]))
+    chosen.sort(key=lambda dp: (dp[0].file_name or "", dp[1].page_number))
+    out = []
+    for doc, page in chosen:
+        key = f"reviews/{review.id}/{len(out) + 1:02d}.jpg"
+        try:
+            storage.put(key, storage.get(page.image_key), "image/jpeg")
+        except Exception as exc:  # noqa: BLE001 - a missing image must not stop the review
+            log.warning("Review page image not copied: %s", exc)
+            continue
+        out.append({"n": len(out) + 1, "file": short_name(doc.file_name),
+                    "page": page.page_number, "key": key})
+    return out
 
 
 def create_problem_review(db: Session, job: VerificationJob, status: str,

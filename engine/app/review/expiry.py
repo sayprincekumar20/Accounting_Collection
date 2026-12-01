@@ -30,14 +30,22 @@ def expiry_overview(db: Session, today: date) -> list[dict]:
         snap = job.account_snapshot or {}
         owner = snap.get("Owner") if isinstance(snap.get("Owner"), dict) else {}
         review = db.query(Review).filter_by(job_id=job.id).first()
-        for r in row.assessment.get("requirements", []):
-            if r["status"] not in ("VALID", "EXPIRED", "NO_EXPIRY"):
-                continue
-            until = r.get("valid_until")
+        docs = row.assessment.get("document_data") or [
+            {"file": r.get("file"), "type": r["document_type"], "valid_until": r.get("valid_until"),
+             "validity": r["status"]}      # results saved before document_data existed
+            for r in row.assessment.get("requirements", [])
+            if r["status"] in ("VALID", "EXPIRED", "NO_EXPIRY")]
+        for d in docs:
+            if d.get("validity") in (None, "UNKNOWN") and not d.get("valid_until"):
+                state_unknown = d.get("validity") == "UNKNOWN"
+            else:
+                state_unknown = False
+            until = d.get("valid_until")
             days = (date.fromisoformat(until) - today).days if until else None
+            dtype = d.get("type") or "OTHER"
             sent = []
             if until:
-                prefix = f"{job.account_id}|{r['document_type']}|{until}|"
+                prefix = f"{job.account_id}|{dtype}|{until}|"
                 sent = (db.query(Notification).filter(Notification.kind == "expiry",
                                                       Notification.ref.startswith(prefix))
                         .order_by(Notification.created_at.desc()).all())
@@ -47,9 +55,10 @@ def expiry_overview(db: Session, today: date) -> list[dict]:
                 "customer_number": snap.get("Inventory_Customer_Number") or job.customer_number,
                 "account_owner": owner.get("name"),
                 "channel": row.assessment.get("channel"),
-                "document_type": r["document_type"], "document": label(r["document_type"]),
-                "file": r.get("file"), "valid_until": until, "days_left": days,
-                "state": _state(days), "reminders_sent": len(sent),
+                "document_type": dtype, "document": label(dtype),
+                "file": d.get("file"), "valid_until": until, "days_left": days,
+                "state": _state(days), "unreadable_expiry": state_unknown,
+                "reminders_sent": len(sent),
                 "last_reminder_at": sent[0].created_at.isoformat() if sent else None,
                 "verified_at": row.created_at.isoformat() if row.created_at else None,
                 "review_id": str(review.id) if review else None,

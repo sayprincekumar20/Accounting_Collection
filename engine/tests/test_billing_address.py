@@ -110,3 +110,10 @@ def test_address_without_commas_from_a_bir_2303():
 def test_numbered_barangay_is_kept():
     p = parse("123 RIZAL AVE BRGY 123 ZONE 9 CALOOCAN CITY 1400")
     assert p["city"] == "Caloocan" and p["barangay"].startswith("123")
+
+
+def test_dv34_famous_group_address():
+    """ZIP before the city, 'PHILIPPINES' at the end, barangay without 'Brgy'."""
+    p = parse("BLK 1 LOT 3 FIRST ST. MAMBUGAN 1870 CITY OF ANTIPOLO RIZAL PHILIPPINES")
+    assert p == {"street": "BLK 1 LOT 3 FIRST ST.", "barangay": "Mambugan",
+                 "city": "Antipolo City", "province": "Rizal", "zip": "1870"}

@@ -415,3 +415,22 @@ def test_weekly_scan_reverifies_accounts_with_new_files(db):
     zoho = FakeZoho(attachments=[{"id": "9002", "File_Name": "renewed permit.pdf"}])
     summary = scan_for_new_files(db, zoho, S, queued.append, TODAY)
     assert summary == {"checked": 1, "rechecks": 1} and len(queued) == 1
+
+
+def test_expiry_overview_lists_every_document_read_not_one_per_type(db):
+    """DV-34: four files read (a permit, an SEC certificate, two BIR-type files)."""
+    from app.db.models import JobAssessment
+    from app.review.expiry import expiry_overview
+    job = _job(db, until=(TODAY + timedelta(days=40)).isoformat())
+    row = db.query(JobAssessment).filter_by(job_id=job.id).one()
+    row.assessment = {**row.assessment, "document_data": [
+        {"file": "BUSINESS PERMIT.pdf", "type": "MAYORS_PERMIT", "validity": "VALID",
+         "valid_until": (TODAY + timedelta(days=40)).isoformat()},
+        {"file": "SEC - FAMOUS.pdf", "type": "SEC_CERT", "validity": "NO_EXPIRY",
+         "valid_until": None},
+        {"file": "COR FGIC.pdf", "type": "BIR_2303", "validity": "VALID", "valid_until": None},
+        {"file": "CIS.pdf", "type": "CUSTOMER_INFO_SHEET", "validity": "NO_EXPIRY",
+         "valid_until": None}]}
+    db.commit()
+    files = [r["file"] for r in expiry_overview(db, TODAY)]
+    assert sorted(files) == ["BUSINESS PERMIT.pdf", "CIS.pdf", "COR FGIC.pdf", "SEC - FAMOUS.pdf"]

@@ -140,7 +140,7 @@ class Settings(BaseSettings):
     alert_repeat_after_days: int = 7           # same issues -> no new task within this window
     # Phase 3: create a "Document Verifications" review record in Zoho for every assessed job
     create_review_records: bool = False
-    review_max_images: int = 10
+    review_max_images: int = 40
 
     sentry_dsn: str | None = None
 

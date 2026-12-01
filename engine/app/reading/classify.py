@@ -8,11 +8,19 @@ the type during extraction; disagreements go to the reviewer. File names are a w
 import re
 from dataclasses import dataclass, field
 
-TYPES = ("BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT", "SEC_CERT", "GIS", "BARANGAY_CLEARANCE",
-         "GOVERNMENT_ID", "FOOD_SAFETY_PERMIT", "OTHER")
+TYPES = ("CUSTOMER_INFO_SHEET", "BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT", "SEC_CERT", "GIS",
+         "BARANGAY_CLEARANCE", "GOVERNMENT_ID", "FOOD_SAFETY_PERMIT", "OTHER")
 
 # (phrase, weight). Phrases are compared after uppercasing and removing non-letters/digits.
 SIGNALS: dict[str, list[tuple[str, float]]] = {
+    # Rare Global Food's own form, scanned or photographed (filled in by the customer). It prints
+    # "BIR Form 2303 attached", "TIN" and "Tax type", so it must outrank the BIR 2303 signals.
+    "CUSTOMER_INFO_SHEET": [("CUSTOMER INFORMATION SHEET", 6), ("CUSTOMER IDENTIFICATION", 4),
+                            ("RARE GLOBAL FOOD TRADING", 2), ("INVOICING CREDIT", 3),
+                            ("AUTHORIZED RECEIVERS OF DELIVERY", 4),
+                            ("COUNTERING RECEIVING OF SALES INVOICE", 4),
+                            ("CONTACTS FOR INVOICE CONCERNS", 4),
+                            ("CUSTOMER CODE RG USE ONLY", 3), ("BACKGROUND CHECK", 2)],
     "BIR_2303": [("CERTIFICATE OF REGISTRATION", 2), ("BIR FORM", 2), ("2303", 1.5),
                  ("TIN BRANCH CODE", 3), ("NAME OF TAXPAYER", 3), ("RENTAS INTERNAS", 2),
                  ("REVENUE DISTRICT OFFICE", 2), ("TAXPAYER TYPE", 2), ("FILING FREQUENCY", 1)],
