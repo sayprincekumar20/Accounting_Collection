@@ -42,6 +42,15 @@ def extraction_version(provider: VisionProvider) -> str:
     return f"{EXTRACTION_PROMPT_VERSION}|{provider.name}:{provider.model}|{PIPELINE_VERSION}"
 
 
+_WORKBOOK_EXTENSIONS = {"xlsx", "xlsm", "xltx", "xltm"}
+
+
+def _is_workbook(stored) -> bool:
+    ext = str(getattr(stored, "extension", "") or "").lower().lstrip(".")
+    mime = str(getattr(stored, "mime_type", "") or "").lower()
+    return ext in _WORKBOOK_EXTENSIONS or "spreadsheetml" in mime
+
+
 def _has_picture(storage: Storage, key: str | None) -> bool:
     """A real photo has contrast; an empty page (white, black, one colour) does not. Blank pages
     are not worth an AI call."""
@@ -86,16 +95,24 @@ def extract_file(db: Session, storage: Storage, sha256: str, provider: VisionPro
 
     if reading.document_type == CIS_TYPE:
         stored = db.get(StoredFile, sha256)
-        sheet = extract_customer_info_sheet(storage.get(stored.storage_key))
-        row.status, row.error = "EXTRACTED", None
-        row.expected_type = row.model_type = row.document_type = CIS_TYPE
-        row.fields, row.other_fields = sheet["fields"], sheet["other_fields"]
-        row.issues, row.validity_status, row.valid_until = [], "NO_EXPIRY", None
-        row.model, row.calls, row.seconds = "spreadsheet-cells", 0, 0.0
-        row.input_tokens = row.output_tokens = 0
-        row = db.merge(row)
-        db.flush()
-        return row
+        # Only a real workbook is read cell by cell. A scanned / photographed / PDF sheet is read
+        # by the AI like any other document (a PDF is not a zip file: BadZipFile crashed DV-36).
+        if _is_workbook(stored):
+            try:
+                sheet = extract_customer_info_sheet(storage.get(stored.storage_key))
+            except Exception as exc:  # noqa: BLE001 - fall back to the AI reading
+                log.warning("Customer sheet not read as a workbook (%s): %s",
+                            type(exc).__name__, exc)
+            else:
+                row.status, row.error = "EXTRACTED", None
+                row.expected_type = row.model_type = row.document_type = CIS_TYPE
+                row.fields, row.other_fields = sheet["fields"], sheet["other_fields"]
+                row.issues, row.validity_status, row.valid_until = [], "NO_EXPIRY", None
+                row.model, row.calls, row.seconds = "spreadsheet-cells", 0, 0.0
+                row.input_tokens = row.output_tokens = 0
+                row = db.merge(row)
+                db.flush()
+                return row
 
     inputs = [PageInput(storage.get(p.image_key), p.grounding_text, p.quality_label)
               for p in pages if second_look or p.quality_label != "UNREADABLE"]

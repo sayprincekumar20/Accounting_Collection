@@ -102,3 +102,21 @@ def test_skip_reason_is_kept():
     alert = next(x for x in build_alerts(a, date(2026, 10, 6))
                  if x["code"] == "UNREADABLE_DOCUMENT")
     assert alert["message"] == "Could not read x.jpg: the file could not be opened"
+
+
+def test_scanned_customer_information_sheet_goes_to_the_ai_not_the_excel_reader(db, settings):
+    """DV-36: a PDF / photo of the Customer Information Sheet crashed with 'BadZipFile': the
+    Excel reader was used for every file of that type."""
+    from app.db.models import FileReading
+    from app.pipeline.read import PIPELINE_VERSION
+    storage = LocalStorage(settings.storage_local_dir)
+    job, sha = _job(db, storage, sd.to_bytes(sd.page_image()))
+    reading = db.get(FileReading, (sha, PIPELINE_VERSION))
+    reading.document_type = "CUSTOMER_INFO_SHEET"            # as the classifier now says
+    db.commit()
+    fake = FakeVision({"company_name": "FAMOUS GROUP OF COMPANIES INC.",
+                       "tin": "650-759-634-00000"}, "CUSTOMER_INFO_SHEET")
+    extract_job(db, job, storage, fake, today=date(2026, 12, 1))
+    row = db.query(DocumentExtraction).one()
+    assert row.status == "EXTRACTED", row.error
+    assert fake.calls and row.model == "fake-vision-1"       # read by the AI, not spreadsheet-cells
