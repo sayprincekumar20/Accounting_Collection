@@ -147,3 +147,13 @@ picklist; Metro Manila cities give "National Capital Region (Manila)") and Billi
 part is a review row: empty -> fill, same -> information only, different -> the reviewer decides.
 On approval the city is written as the Master_Location record found by name (variants: "X City",
 "City of X", without ñ); a city not in the list is not written (row failed with the reason).
+
+
+## BIR 2303 is the only source for TIN and address (Dec 2026)
+
+The TIN and the address (the five billing fields, and the "Billing Address matches the BIR 2303"
+check) come only from the BIR 2303 (`assess.OFFICIAL_SOURCE`). The same values on the Customer
+Information Sheet, Mayor's permit or a Government ID are shown on the review as "Seen on the
+documents (not written)", but never proposed or compared. Without a BIR 2303 there is no TIN
+proposal and no billing address rows; the address check cannot pass and the account goes to a
+reviewer (Wet Market accounts only need the fields filled).
