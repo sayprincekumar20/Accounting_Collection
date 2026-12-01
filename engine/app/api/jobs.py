@@ -48,6 +48,13 @@ def recently_verified(db: Session, account_id: str, hours: int) -> VerificationJ
         .order_by(VerificationJob.created_at.desc()).limit(1))
 
 
+@router.get("/progress/live")
+def live_progress(db: Session = Depends(get_db)) -> dict:
+    """Checks running now, and those finished in the last 90 seconds (dashboard progress bars)."""
+    from app.review.progress import running_and_recent
+    return {"items": running_and_recent(db)}
+
+
 @router.get("/{job_id}", response_model=JobOut)
 def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)) -> VerificationJob:
     job = db.get(VerificationJob, job_id)

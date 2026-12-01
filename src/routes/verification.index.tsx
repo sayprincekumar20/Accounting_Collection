@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
+import { LiveProgress } from "@/components/verification/LiveProgress";
 import { VerificationTabs } from "@/components/verification/VerificationTabs";
 import { Panel, RefreshButton, StatCard } from "@/components/collections/Bits";
 import {
@@ -64,6 +65,7 @@ function VerificationListPage() {
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       <VerificationTabs active="reviews" />
+      <LiveProgress />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {FILTERS.map((f) => (
           <StatCard

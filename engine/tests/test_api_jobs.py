@@ -117,3 +117,34 @@ def test_scheduler_closes_unfinished_jobs_older_than_30_minutes(api, db):
     db.refresh(job)
     assert job.status == JobStatus.FAILED and "Timed out" in job.error
     assert close_stale_jobs(db, datetime.now(UTC) + timedelta(hours=2)) == 0  # already closed
+
+
+def test_live_progress_lists_running_checks_with_name_stage_and_percent(api, db):
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import JobStatus, VerificationJob
+    from app.review.progress import running_and_recent
+    first = api.post("/v1/jobs", json=payload(account={"Account_Name": "SANDY MEAT SHOP"}),
+                     headers=HEADERS)
+    items = api.get("/v1/jobs/progress/live", headers=HEADERS).json()["items"]
+    assert len(items) == 1
+    job = items[0]
+    assert job["account_name"] == "SANDY MEAT SHOP" and job["stage"] == "QUEUED"
+    assert job["finished"] is False and 0 < job["percent"] < job["next_percent"] <= 100
+    row = db.get(VerificationJob, __import__("uuid").UUID(first.json()["job_id"]))
+    percents = []
+    for status in (JobStatus.COLLECTING, JobStatus.READING, JobStatus.EXTRACTING):
+        row.status = status
+        db.commit()
+        percents.append(running_and_recent(db)[0]["percent"])
+    assert percents == sorted(percents) and percents[-1] > 60          # moves forward
+    row.status = JobStatus.ASSESSED
+    db.commit()
+    done = running_and_recent(db)[0]
+    assert done["finished"] is True and done["percent"] == 100 and done["outcome"] == "ok"
+    later = datetime.now(UTC) + timedelta(minutes=5)
+    assert running_and_recent(db, later) == []                          # settles into the list
+
+
+def test_live_progress_needs_the_api_key(api):
+    assert api.get("/v1/jobs/progress/live").status_code == 401
