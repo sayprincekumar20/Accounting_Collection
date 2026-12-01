@@ -177,3 +177,38 @@ def test_account_with_no_documents_is_not_ok_and_can_be_requested(db, settings):
                                                     "MAYORS_PERMIT"}
     assert "DTI (sole proprietor) or SEC (corporation)" in d["body"]
     assert d["to"] == "carla@example.com"
+
+
+def test_every_file_keeps_a_page_in_the_review_even_when_there_are_many_pages(db, settings):
+    """DV-34: files with 2 + 1 + 7 + 3 pages; the BIR 2303 (last) used to lose all its pages."""
+    from app.db.models import Document, FilePage, StoredFile
+    from app.pipeline.read import PIPELINE_VERSION
+    from app.review.engine import _copy_pages
+    storage = build_storage(settings)
+    job = VerificationJob(account_id="1", status=JobStatus.ASSESSED, reason="t")
+    db.add(job)
+    db.flush()
+    review = Review(id=__import__("uuid").uuid4(), job_id=job.id, number=999, account_id="1",
+                    status="Pending Review", rows=[], pages=[], summary={})
+    for i, (name, pages) in enumerate([("CIS.pdf", 2), ("PERMIT.pdf", 1), ("SEC.pdf", 7),
+                                       ("COR.pdf", 3)]):
+        sha = f"{i:064d}"
+        db.add(StoredFile(sha256=sha, size_bytes=1, mime_type="application/pdf",
+                          extension=".pdf", storage_key=f"k{i}"))
+        db.flush()
+        db.add(Document(job_id=job.id, source="attachment", zoho_file_ref=str(i),
+                        file_name=name, sha256=sha, status="STORED"))
+        for n in range(1, pages + 1):
+            key = f"img/{i}/{n}.jpg"
+            storage.put(key, b"jpeg", "image/jpeg")
+            db.add(FilePage(sha256=sha, pipeline_version=PIPELINE_VERSION, page_number=n,
+                            source="pdf_scan", text_method="ocr", text="", grounding_text="",
+                            ocr_conf=90.0, word_count=10, quality_label="GOOD",
+                            quality_score=1.0, quality_reasons=[], document_type="OTHER",
+                            type_confidence=0.5, type_signals=[], image_key=key, seconds=0.1))
+    db.commit()
+    kept = _copy_pages(db, job, storage, review, max_images=40)
+    assert {p["file"] for p in kept} == {"CIS.pdf", "PERMIT.pdf", "SEC.pdf", "COR.pdf"}
+    assert len(kept) == 13
+    tight = _copy_pages(db, job, storage, review, max_images=5)       # even a tight limit:
+    assert {p["file"] for p in tight} == {"CIS.pdf", "PERMIT.pdf", "SEC.pdf", "COR.pdf"}
