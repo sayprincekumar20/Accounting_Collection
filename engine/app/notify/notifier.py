@@ -55,9 +55,9 @@ class Notifier:
         return bool(self.cliq or self.sheets or self.mailer)
 
     def email(self, to: list[str], cc: list[str], subject: str, text: str,
-              html: str | None = None) -> None:
-        if self.mailer:
-            self.mailer.send(to, cc, subject, text, html)
+              html: str | None = None) -> bool:
+        """True when Gmail accepted the message (failures are retried and logged as errors)."""
+        return bool(self.mailer and self.mailer.send(to, cc, subject, text, html))
 
     def links(self, account_id: str, review_id: str | None = None) -> str:
         """Footer with links to the Account in Zoho and the review in the dashboard."""

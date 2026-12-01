@@ -1,5 +1,6 @@
 // Login gate for every request: session cookie check, login / logout, fail-closed when the login
 // settings are missing. Kept separate from server.ts so it can be unit-tested.
+import { clearFailures, clientKey, isBlocked, recordFailure } from "./login-throttle";
 import { getEnv } from "./env";
 import {
   authConfig,
@@ -65,12 +66,21 @@ export async function handleAuth(request: Request): Promise<Response | null> {
     const user = String(form?.get("username") || "").trim();
     const pass = String(form?.get("password") || "");
     const next = safeNext(String(form?.get("next") || "/"));
+    const who = clientKey(request);
+    if (isBlocked(who)) {
+      return new Response(null, {
+        status: 303,
+        headers: { location: `/login?error=locked&next=${encodeURIComponent(next)}` },
+      });
+    }
     if (safeEqual(user, cfg.user) && safeEqual(pass, cfg.password)) {
+      clearFailures(who);
       return new Response(null, {
         status: 303,
         headers: { location: next, "set-cookie": sessionCookie(await createSessionToken(cfg)) },
       });
     }
+    recordFailure(who);
     return new Response(null, {
       status: 303,
       headers: { location: `/login?error=1&next=${encodeURIComponent(next)}` },

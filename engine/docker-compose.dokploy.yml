@@ -92,6 +92,10 @@ services:
 
   redis:
     image: redis:7-alpine
+    # append-only file on a volume: queued jobs survive a restart / redeploy
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - dv_redisdata:/data
     restart: unless-stopped
     networks:
       default:
@@ -100,6 +104,7 @@ services:
 volumes:
   pgdata:
   files:
+  dv_redisdata:
 
 networks:
   dokploy-network:

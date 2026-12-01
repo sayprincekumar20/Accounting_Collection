@@ -52,6 +52,13 @@ def run_due(now: float, last: dict, settings, client, enqueue, notifier=None) ->
             with session_scope() as db:
                 log.info("Weekly new-file scan: %s",
                          scan_for_new_files(db, client, settings, enqueue, manila.date()))
+    if now - last.get("stale_jobs", 0) >= 300:           # every 5 minutes
+        last["stale_jobs"] = now
+        from app.services.jobs import close_stale_jobs
+        with session_scope() as db:
+            closed = close_stale_jobs(db)
+        if closed:
+            log.warning("Closed %d unfinished job(s) as timed out", closed)
     if now - last.get("batches", 0) >= 30:             # batch check: keep 2 accounts going
         last["batches"] = now
         from app.review.batches import advance

@@ -53,23 +53,35 @@ class GmailClient:
         cc = [a for a in dict.fromkeys(cc) if a and a not in to]
         if not to:
             return False
-        msg = EmailMessage()
-        msg["From"] = formataddr((self.sender_name, self.sender))
-        msg["To"] = ", ".join(to)
-        if cc:
-            msg["Cc"] = ", ".join(cc)
-        msg["Subject"] = subject
-        msg.set_content(text)
-        if html:
-            msg.add_alternative(html, subtype="html")   # formatted; text stays as fallback
-        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode().rstrip("=")
         try:
-            r = self.http.post(SEND_URL, json={"raw": raw},
-                               headers={"Authorization": f"Bearer {self._access_token()}"})
-            if r.status_code >= 300:
-                log.warning("Email not sent: HTTP %s %s", r.status_code, r.text[:300])
-                return False
-            return True
-        except (httpx.HTTPError, KeyError, ValueError) as exc:
-            log.warning("Email not sent: %s", exc)
+            msg = EmailMessage()
+            msg["From"] = formataddr((self.sender_name, self.sender))
+            msg["To"] = ", ".join(to)
+            if cc:
+                msg["Cc"] = ", ".join(cc)
+            # a line break in a typed subject would be a header injection / a ValueError
+            msg["Subject"] = " ".join(str(subject).split())[:250]
+            msg.set_content(text)
+            if html:
+                msg.add_alternative(html, subtype="html")   # formatted; text stays as fallback
+            raw = base64.urlsafe_b64encode(msg.as_bytes()).decode().rstrip("=")
+        except (ValueError, TypeError) as exc:
+            log.error("Email not built (%s): %s", subject[:80], exc)
             return False
+        for attempt in range(1, 4):      # transient failures (network, 429, 5xx) are retried
+            try:
+                r = self.http.post(SEND_URL, json={"raw": raw},
+                                   headers={"Authorization": f"Bearer {self._access_token()}"})
+                if r.status_code < 300:
+                    return True
+                transient = r.status_code in (429, 500, 502, 503, 504)
+                log.warning("Email not sent (attempt %d): HTTP %s %s", attempt, r.status_code,
+                            r.text[:300])
+                if not transient:
+                    break
+            except (httpx.HTTPError, KeyError, ValueError) as exc:
+                log.warning("Email not sent (attempt %d): %s", attempt, exc)
+            if attempt < 3:
+                time.sleep(attempt)
+        log.error("EMAIL LOST after retries: to=%s subject=%r", to, subject[:120])
+        return False
