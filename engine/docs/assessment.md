@@ -149,11 +149,12 @@ On approval the city is written as the Master_Location record found by name (var
 "City of X", without ñ); a city not in the list is not written (row failed with the reason).
 
 
-## BIR 2303 is the only source for TIN and address (Dec 2026)
+## BIR 2303 first for TIN and address (Dec 2026)
 
-The TIN and the address (the five billing fields, and the "Billing Address matches the BIR 2303"
-check) come only from the BIR 2303 (`assess.OFFICIAL_SOURCE`). The same values on the Customer
-Information Sheet, Mayor's permit or a Government ID are shown on the review as "Seen on the
-documents (not written)", but never proposed or compared. Without a BIR 2303 there is no TIN
-proposal and no billing address rows; the address check cannot pass and the account goes to a
-reviewer (Wet Market accounts only need the fields filled).
+When the account has a BIR 2303 that gives the value, the TIN and the address (the five billing
+fields and the "Billing Address matches the BIR 2303" check) come only from it
+(`assess.OFFICIAL_SOURCE`); the same values on other documents are shown on the review as "Seen on
+the documents (not written)" but not used. When there is no BIR 2303 (or it does not show that
+value), the other documents are used: for the address the Customer Information Sheet, then the
+Mayor's permit; for the TIN the other documents in their usual order. Proposals are always
+decided by a reviewer.

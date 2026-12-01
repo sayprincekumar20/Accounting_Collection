@@ -374,14 +374,17 @@ def _compare_field(zoho_field: str, current: Any, chosen: Fact | None, proposed:
                      ("Zoho differs from the documents. " + extra_reason).strip(), **extra)
 
 
-# Business decision (Dec 2026): the BIR 2303 is the ONLY source of truth for the TIN and the
-# address (billing address, its parts, and the address check). The same values on other documents
-# (customer sheet, permit, ID) are shown as "seen on the documents" but never proposed or compared.
+# Business decision (Dec 2026): when the account has a BIR 2303 that gives the value, the BIR 2303
+# is the only source of truth for the TIN and the address (billing fields and the address check);
+# the same value on other documents is shown as "seen on the documents" but not used. Only when the
+# BIR 2303 is missing (or does not show that value) are the other documents used.
 OFFICIAL_SOURCE = "BIR_2303"
+ADDRESS_FALLBACK = ("CUSTOMER_INFO_SHEET", "MAYORS_PERMIT")     # when there is no BIR 2303
 
 
 def official(facts: list[Fact]) -> list[Fact]:
-    return [f for f in facts if f.document_type == OFFICIAL_SOURCE]
+    """The BIR 2303's values if it gives any, otherwise every document's values."""
+    return [f for f in facts if f.document_type == OFFICIAL_SOURCE] or list(facts)
 
 
 def _lookup_name(value):
@@ -390,7 +393,13 @@ def _lookup_name(value):
 
 def billing_address_proposals(snap: dict, address_facts: list[Fact]) -> list[dict]:
     from app.assessment.address import parse, same_part
-    source = _best(official(address_facts))
+    source = _best([f for f in address_facts if f.document_type == OFFICIAL_SOURCE])
+    if source is None:                    # no BIR 2303 address: the next best document
+        for doc_type in ADDRESS_FALLBACK:
+            source = _best([f for f in address_facts if f.document_type == doc_type])
+            if source:
+                break
+        source = source or _best(address_facts)
     if source is None:
         return []
     parts = parse(source.value)
@@ -441,7 +450,7 @@ def assess(snapshot: dict, docs: list[DocInput], today: date) -> dict:
         if p:
             proposals.append(p)
 
-    # TIN: the BIR 2303 only (see OFFICIAL_SOURCE)
+    # TIN: the BIR 2303 when it gives one, else the other documents (see OFFICIAL_SOURCE)
     tin = _best(official(facts["tin"]))
     if tin:
         tin_value = (next((d.fields["tin"].get("normalized") for d in docs
