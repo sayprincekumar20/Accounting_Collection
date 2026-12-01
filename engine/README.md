@@ -29,8 +29,8 @@ Next: Phase 2 (Verify Account button in Zoho) and Phase 3 (review module in Zoho
 
 ## Deploy
 
-One server, local PostgreSQL, automatic HTTPS, no document copies kept:
-`docs/deployment.md` (`docker-compose.prod.yml`).
+Runs on Dokploy (Docker Compose, Traefik HTTPS), no document copies kept:
+`docs/deployment-dokploy.md` (`docker-compose.dokploy.yml`).
 
 ## Test on a customer
 
