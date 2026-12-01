@@ -70,3 +70,43 @@ def test_many_invoices_continue_on_more_pages_with_the_header_repeated():
     pages = PdfReader(io.BytesIO(pdf)).pages
     assert len(pages) >= 2 and "Transaction Type" in pages[1].extract_text()
     assert "TOTAL" in text_of(pdf) and "80.00" in text_of(pdf)
+
+
+# --- the logo (today's statement has the RARE GLOBAL FOOD logo centred at the top)
+
+
+def test_the_logo_file_is_there_with_a_transparent_background():
+    from PIL import Image
+
+    from app.services import statement_pdf
+
+    assert statement_pdf.LOGO.is_file()
+    image = Image.open(statement_pdf.LOGO)
+    assert image.size == (473, 180) and image.mode == "RGBA"
+    assert image.getpixel((0, 0))[3] == 0  # the corner is transparent, so it sits cleanly on the page
+
+
+def test_the_pdf_carries_the_logo_above_the_address():
+    from pypdf import PdfReader
+
+    pdf = render_statement(data_for([inv("A", 5)]))
+    page = PdfReader(io.BytesIO(pdf)).pages[0]
+    assert len(page.images) == 1  # exactly the logo
+    assert text_of(pdf).index("Address:") < text_of(pdf).index("Statement of Account")
+
+
+def test_a_missing_logo_file_never_stops_a_statement_from_being_made(monkeypatch, tmp_path):
+    from pypdf import PdfReader
+
+    from app.services import statement_pdf
+
+    monkeypatch.setattr(statement_pdf, "LOGO", tmp_path / "nothing.png")
+    pdf = render_statement(data_for([inv("A", 5)]))
+    assert len(PdfReader(io.BytesIO(pdf)).pages[0].images) == 0 and "TOTAL" in text_of(pdf)
+
+
+def test_the_logo_is_listed_as_package_data_so_the_docker_image_ships_it():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert "[tool.setuptools.package-data]" in text and "assets/*.png" in text
