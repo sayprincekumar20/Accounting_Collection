@@ -170,3 +170,35 @@ def test_the_shadow_report_counts_and_describes_dry_runs(db):
 def test_an_empty_shadow_report_says_so(db):
     text = shadow_report.render(shadow_report.build_report(db, datetime.now(UTC) - timedelta(hours=1)))
     assert "(none yet)" in text and json.dumps(text)
+
+
+# --- finding the migrations folder (the first real deployment failed here: in the container the code is installed
+# --- elsewhere than the migrations folder)
+
+
+def test_the_migrations_folder_is_found_where_it_really_is_not_next_to_the_installed_code(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    home = tmp_path / "srv"
+    (home / "migrations" / "versions").mkdir(parents=True)
+    (home / "alembic.ini").write_text("[alembic]\n")
+    assert preflight._find_home([empty, home]) == home
+    assert preflight._find_home([empty]) is None
+
+
+def test_the_head_revision_is_found_through_core_home_even_when_run_from_another_folder(
+    monkeypatch, tmp_path
+):
+    from pathlib import Path
+
+    source = Path(preflight.__file__).resolve().parents[2]
+    monkeypatch.setenv("CORE_HOME", str(source))
+    monkeypatch.chdir(tmp_path)
+    assert preflight._head_revision() == "0005"
+
+
+def test_an_unfindable_migrations_folder_is_a_warning_and_the_other_checks_still_run(db, monkeypatch):
+    monkeypatch.setattr(preflight, "_head_revision", lambda: None)
+    checks = by_name(preflight.run_checks(db, Settings(**OK_SETTINGS), n8n_with_test_data()))
+    assert checks["database"].status == "WARN" and "not compared" in checks["database"].detail
+    assert checks["switches"].status == "PASS" and checks["n8n read access"].status == "PASS"

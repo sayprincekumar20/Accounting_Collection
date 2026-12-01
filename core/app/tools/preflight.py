@@ -8,6 +8,7 @@ account (give its entry_id) and reads it back. It is only needed before a piece 
 """
 
 import argparse
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,9 +34,23 @@ class Check:
     detail: str = ""
 
 
-def _head_revision() -> str:
-    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
-    config.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+def _find_home(candidates: list[Path]) -> Path | None:
+    """The folder that holds alembic.ini and migrations/: /srv in the container, the project folder in development."""
+    for folder in candidates:
+        if (folder / "alembic.ini").is_file() and (folder / "migrations" / "versions").is_dir():
+            return folder
+    return None
+
+
+def _head_revision() -> str | None:
+    """The newest migration the code knows, or None when the migrations folder cannot be found."""
+    candidates = [Path(p) for p in [os.environ.get("CORE_HOME", "")] if p]
+    candidates += [Path.cwd(), Path("/srv"), Path(__file__).resolve().parents[2]]
+    home = _find_home(candidates)
+    if home is None:
+        return None
+    config = Config(str(home / "alembic.ini"))
+    config.set_main_option("script_location", str(home / "migrations"))
     return ScriptDirectory.from_config(config).get_current_head() or ""
 
 
@@ -81,15 +96,28 @@ def run_checks(
     # 4. database and migrations
     try:
         session.execute(text("select 1"))
-        current = session.execute(text("select version_num from alembic_version")).scalar()
-        head = _head_revision()
-        if current == head:
-            out.append(Check("PASS", "database", f"reachable, migrations up to date ({current})"))
-        else:
-            out.append(Check("FAIL", "database", f"migrations are at {current}, the code expects {head}"))
     except Exception as exc:
         out.append(Check("FAIL", "database", f"not usable: {str(exc)[:120]}"))
         return out
+    try:
+        current = session.execute(text("select version_num from alembic_version")).scalar()
+    except Exception:
+        session.rollback()
+        out.append(Check("FAIL", "database", "reachable, but the migrations have not been applied"))
+        return out
+    head = _head_revision()
+    if head is None:
+        out.append(
+            Check(
+                "WARN",
+                "database",
+                f"reachable, migrations at {current} (the migrations folder was not found, so the version was not compared)",
+            )
+        )
+    elif current == head:
+        out.append(Check("PASS", "database", f"reachable, migrations up to date ({current})"))
+    else:
+        out.append(Check("FAIL", "database", f"migrations are at {current}, the code expects {head}"))
 
     # 5. switches
     modes: dict[str, int] = {}

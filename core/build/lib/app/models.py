@@ -8,7 +8,7 @@ before anything depends on it.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -67,3 +67,95 @@ class N8nRow(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Approval(Base):
+    """The accounting team's approval of a company for the current cycle (latest approval per company only).
+    The history of every change is in audit_log."""
+
+    __tablename__ = "approvals"
+
+    company_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(250))
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_by: Mapped[str] = mapped_column(String(80))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(String(500), default="")
+    allow_multibranch: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Invoice numbers unticked at approval: not sent this cycle.
+    excluded_invoices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+
+
+class ApprovalBatch(Base):
+    """One approval action = one batch: the clients approved in that request, with their balance at that moment."""
+
+    __tablename__ = "approval_batches"
+
+    batch_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[str] = mapped_column(String(80))
+    source: Mapped[str] = mapped_column(String(40), default="dashboard")
+    client_count: Mapped[int] = mapped_column(Integer)
+    balance_at_approval: Mapped[float] = mapped_column(Numeric(14, 2))
+    overdue_at_approval: Mapped[float] = mapped_column(Numeric(14, 2))
+    clients: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    note: Mapped[str] = mapped_column(String(500), default="")
+
+
+class IssueEvent(Base):
+    """History of an escalation or a system notification: the AI's diagnosis, actions, status changes and the
+    final resolution, with who and when (replaces n8n's issue_log table)."""
+
+    __tablename__ = "issue_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    issue_id: Mapped[str] = mapped_column(String(200), index=True)
+    issue_kind: Mapped[str] = mapped_column(String(12))
+    ref: Mapped[str] = mapped_column(String(80), default="")
+    event: Mapped[str] = mapped_column(String(12))
+    summary: Mapped[str] = mapped_column(String(1000))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    actor: Mapped[str] = mapped_column(String(80), default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DashboardLog(Base):
+    """The assistant's audit log and the browser error reports (replaces n8n's assistant_audit_log table)."""
+
+    __tablename__ = "dashboard_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    timestamp_text: Mapped[str] = mapped_column(String(40), default="")
+    user_name: Mapped[str] = mapped_column(String(80), default="")
+    session_id: Mapped[str] = mapped_column(String(80), default="")
+    page: Mapped[str] = mapped_column(String(200), default="")
+    action_id: Mapped[str] = mapped_column(String(60), default="", index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="")
+    args: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(30), default="")
+    result_summary: Mapped[str] = mapped_column(String(500), default="")
+
+
+class Statement(Base):
+    """A statement PDF the accounting team confirmed. Every version is kept (messages already sent point to them)."""
+
+    __tablename__ = "statements"
+    __table_args__ = (UniqueConstraint("client_id", "version", name="uq_statements_client_version"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200))
+    client_name: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    file_key: Mapped[str] = mapped_column(String(300))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    overdue: Mapped[str] = mapped_column(String(30))
+    current: Mapped[str] = mapped_column(String(30))
+    total: Mapped[str] = mapped_column(String(30))
+    as_of: Mapped[str] = mapped_column(String(10))
+    confirmed_by: Mapped[str] = mapped_column(String(80))
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

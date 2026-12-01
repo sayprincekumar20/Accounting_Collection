@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
 from app.db import get_session
 from app.models import FeatureSwitch
 from app.security import acting_user, require_service
+from app.services.switches import UnknownSwitch, change_switch
 
 router = APIRouter(prefix="/v1", tags=["switches"], dependencies=[Depends(require_service)])
 
@@ -37,28 +37,14 @@ def list_switches(session: Session = Depends(get_session)) -> dict[str, list[dic
 
 
 @router.put("/switches/{key}")
-def change_switch(
+def put_switch(
     key: str,
     body: SwitchChange,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    row = session.get(FeatureSwitch, key)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Unknown switch")
-    before = row.mode
-    row.mode = body.mode
-    row.updated_by = actor
-    if body.note:
-        row.note = body.note
-    audit.record(
-        session,
-        actor=actor,
-        action="switch.changed",
-        subject_type="switch",
-        subject_id=key,
-        detail={"from": before, "to": body.mode},
-    )
-    session.commit()
-    session.refresh(row)
+    try:
+        row = change_switch(session, key=key, mode=body.mode, actor=actor, note=body.note)
+    except UnknownSwitch as exc:
+        raise HTTPException(status_code=404, detail="Unknown switch") from exc
     return _dump(row)
