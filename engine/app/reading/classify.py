@@ -8,18 +8,30 @@ the type during extraction; disagreements go to the reviewer. File names are a w
 import re
 from dataclasses import dataclass, field
 
-TYPES = ("BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT", "SEC_CERT", "GIS", "BARANGAY_CLEARANCE",
-         "GOVERNMENT_ID", "FOOD_SAFETY_PERMIT", "OTHER")
+TYPES = ("CUSTOMER_INFO_SHEET", "BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT", "SEC_CERT", "GIS",
+         "BARANGAY_CLEARANCE", "GOVERNMENT_ID", "FOOD_SAFETY_PERMIT", "OTHER")
 
 # (phrase, weight). Phrases are compared after uppercasing and removing non-letters/digits.
 SIGNALS: dict[str, list[tuple[str, float]]] = {
+    # Rare Global Food's own form, scanned or photographed (filled in by the customer). It prints
+    # "BIR Form 2303 attached", "TIN" and "Tax type", so it must outrank the BIR 2303 signals.
+    "CUSTOMER_INFO_SHEET": [("CUSTOMER INFORMATION SHEET", 6), ("CUSTOMER IDENTIFICATION", 4),
+                            ("RARE GLOBAL FOOD TRADING", 2), ("INVOICING CREDIT", 3),
+                            ("AUTHORIZED RECEIVERS OF DELIVERY", 4),
+                            ("COUNTERING RECEIVING OF SALES INVOICE", 4),
+                            ("CONTACTS FOR INVOICE CONCERNS", 4),
+                            ("CUSTOMER CODE RG USE ONLY", 3), ("BACKGROUND CHECK", 2)],
     "BIR_2303": [("CERTIFICATE OF REGISTRATION", 2), ("BIR FORM", 2), ("2303", 1.5),
                  ("TIN BRANCH CODE", 3), ("NAME OF TAXPAYER", 3), ("RENTAS INTERNAS", 2),
                  ("REVENUE DISTRICT OFFICE", 2), ("TAXPAYER TYPE", 2), ("FILING FREQUENCY", 1)],
     "DTI_BN_CERT": [("BUSINESS NAME REGISTRATION", 4), ("BUSINESS NAME NO", 3),
                     ("ACT 3883", 3), ("REPUBLIC ACT NO 863", 2), ("DEPARTMENT OF TRADE", 2),
                     ("THIS CERTIFICATE ISSUED TO", 2), ("NOT A LICENSE TO ENGAGE", 2)],
-    "MAYORS_PERMIT": [("MAYORS PERMIT", 4), ("MAYORS BUSINESS PERMIT", 4), ("BUSINESS PERMIT", 2),
+    "MAYORS_PERMIT": [("PERMISO NG PUNONG BAYAN", 5), ("PERMISO NG PUNONG LUNGSOD", 5),
+                      ("PERMISO NG ALKALDE", 4), ("TANGGAPAN NG PUNONG BAYAN", 2),
+                      ("PANGALAN NG NEGOSYO", 2), ("KINATATAYUAN NG NEGOSYO", 2),
+                      ("PERMISO SA NEGOSYO", 3), ("PUNONG BAYAN", 1),
+                      ("MAYORS PERMIT", 4), ("MAYORS BUSINESS PERMIT", 4), ("BUSINESS PERMIT", 2),
                       ("BUSINESS LICENSE", 2), ("PERMIT NO", 1.5), ("LINE OF BUSINESS", 1),
                       ("NATURE OF BUSINESS", 1), ("MUNICIPAL TAX ORDINANCE", 2),
                       ("CITY MAYOR", 2), ("PROPRIETOR", 1), ("LOCAL GOVERNMENT CODE", 1),

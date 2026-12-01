@@ -45,7 +45,7 @@ proposals and page images.
 
 ## 1. Engine reachable from Zoho
 
-**Production:** the one-server setup (`docs/deployment.md`), e.g. `https://dv.yourcompany.com`.
+**Production:** the Dokploy setup (`docs/deployment-dokploy.md`): `https://accounting.rareglobalfood.com/dv-engine`.
 
 **Sandbox test from your PC** (before the server exists):
 

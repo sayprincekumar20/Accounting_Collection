@@ -19,6 +19,17 @@ class FieldSpec:
 
 
 SPECS: dict[str, list[FieldSpec]] = {
+    # Rare Global Food's Customer Information Sheet (customer-declared, often handwritten)
+    "CUSTOMER_INFO_SHEET": [
+        FieldSpec("company_name", "Company Name (Legal Entity)", "name"),
+        FieldSpec("business_style", "Business Style / Trade Name", "text"),
+        FieldSpec("tin", "TIN (incl. branch code) as written by the customer", "tin"),
+        FieldSpec("billing_address", "Billing Address as written by the customer", "address"),
+        FieldSpec("email", "Customer Email Address", "text"),
+        FieldSpec("phone", "Customer contact / telephone / mobile number written in the form "
+                  "(never Rare Global Food's own letterhead number)", "text"),
+        FieldSpec("contact_person", "Primary Contact Person (full name)", "name"),
+    ],
     "BIR_2303": [
         FieldSpec("tin", "TIN & Branch Code, e.g. 601-088-612-00000", "tin", True,
                   "Tax_Identification_Number_TIN"),

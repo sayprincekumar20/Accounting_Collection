@@ -3,10 +3,11 @@ whenever wording or fields change, so cached results are recomputed."""
 
 from app.extraction.fields import FieldSpec
 
-EXTRACTION_PROMPT_VERSION = "ph-docs-4"
+EXTRACTION_PROMPT_VERSION = "ph-docs-5"
 
-DOCUMENT_TYPES = ["BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT", "SEC_CERT", "GIS",
-                  "BARANGAY_CLEARANCE", "GOVERNMENT_ID", "FOOD_SAFETY_PERMIT", "OTHER"]
+DOCUMENT_TYPES = ["CUSTOMER_INFO_SHEET", "BIR_2303", "DTI_BN_CERT", "MAYORS_PERMIT",
+                  "SEC_CERT", "GIS", "BARANGAY_CLEARANCE", "GOVERNMENT_ID",
+                  "FOOD_SAFETY_PERMIT", "OTHER"]
 
 SYSTEM = """You read Philippine business documents (BIR Form 2303, DTI Business Name
 certificates, Mayor's/Business Permits and similar) from page images and return their fields.

@@ -179,7 +179,7 @@ def cross_check(facts: dict[str, list[Fact]]) -> list[dict]:
         items = facts.get(attribute, [])
         if len(items) < 2:
             continue
-        pairs, worst = [], SAME
+        pairs, worst, sheet_differs = [], SAME, False
         for i in range(len(items)):
             for j in range(i + 1, len(items)):
                 a, b = items[i], items[j]
@@ -188,12 +188,20 @@ def cross_check(facts: dict[str, list[Fact]]) -> list[dict]:
                 verdict = matcher(a.value, b.value) or SAME
                 pairs.append({"a": f"{a.document_type}:{a.value}",
                               "b": f"{b.document_type}:{b.value}", "result": verdict})
+                # the customer's own sheet (handwritten, self-declared) never outranks an
+                # official document: its difference is shown, but is not a conflict
+                if "CUSTOMER_INFO_SHEET" in (a.document_type, b.document_type) and \
+                        a.document_type != b.document_type and attribute in ("tin", "owner_name"):
+                    sheet_differs = sheet_differs or verdict == DIFFERENT
+                    continue
                 if verdict == DIFFERENT or (verdict == LIKELY_SAME and worst == SAME):
                     worst = verdict
         if not pairs:
             continue
         status = {SAME: "CONSISTENT", LIKELY_SAME: "LIKELY_CONSISTENT",
                   DIFFERENT: "CONFLICT"}[worst]
+        if sheet_differs and status != "CONFLICT":
+            status = "DIFFERS"      # only the customer's own sheet differs: shown, not a conflict
         if status == "CONFLICT" and _SEVERITY[attribute] == "INFO":
             status = "DIFFERS"  # normal differences (several emails, branch vs residence)
         results.append({
@@ -202,7 +210,9 @@ def cross_check(facts: dict[str, list[Fact]]) -> list[dict]:
             "values": [{"document": f.file_name, "type": f.document_type, "value": f.value,
                         "confidence": f.confidence} for f in items],
             "pairs": pairs,
-            "note": _REASONS.get(attribute) if status in ("CONFLICT", "DIFFERS") else None,
+            "note": (_REASONS.get(attribute) if status in ("CONFLICT", "DIFFERS") else None)
+            if not sheet_differs else "The customer's own sheet differs from the official "
+                                      "document (handwriting?); the official document is used.",
         })
     return results
 

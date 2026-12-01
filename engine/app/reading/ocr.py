@@ -1,11 +1,27 @@
 """Tesseract OCR with per-word confidence and positions."""
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 import pytesseract
 
-DEFAULT_LANG = "eng"  # documents are English; add "+fil" for Filipino text
+WANTED_LANG = "eng+fil"  # English and Filipino (permits and forms mix both)
+
+
+@lru_cache
+def available_lang(wanted: str = WANTED_LANG) -> str:
+    """The wanted Tesseract languages that are installed (Filipino needs tesseract-ocr-fil; the
+    Dockerfile installs it). Falls back to English so reading never fails on a missing pack."""
+    try:
+        installed = set(pytesseract.get_languages(config=""))
+    except Exception:  # noqa: BLE001 - tesseract not queryable: keep the old default
+        return "eng"
+    have = [lang for lang in wanted.split("+") if lang in installed]
+    return "+".join(have) or "eng"
+
+
+DEFAULT_LANG = available_lang()
 
 
 @dataclass

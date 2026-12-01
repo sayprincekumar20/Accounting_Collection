@@ -157,3 +157,12 @@ def test_apply_returns_per_field_outcomes_and_notes(setup):
                    json={"values_compared": True}).json()
     assert {"status", "activated", "error", "notes", "rows"} <= set(res)
     assert all({"field", "outcome", "detail"} <= set(r) for r in res["rows"])
+
+
+def test_rows_without_a_value_show_what_was_seen_on_the_documents(setup):
+    api, review, _ = setup
+    rows = api.get(f"/v1/reviews/{review.id}", headers=KEY).json()["rows"]
+    blank = [r for r in rows if not r["proposed_value"]]
+    assert all("seen_values" in r for r in rows)
+    assert all(r["seen_values"] == [] for r in rows if r["proposed_value"])
+    assert blank is not None

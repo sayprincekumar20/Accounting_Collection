@@ -54,6 +54,8 @@ export interface ReviewRow {
   /** Whether approving this row writes it to Zoho (from the engine), and why not */
   writable?: boolean;
   not_writable_reason?: string | null;
+  /** values seen on the documents when the row has nothing to write (display only) */
+  seen_values?: { value: string; file: string | null }[];
 }
 
 export interface ReviewDetail extends ReviewSummary {
