@@ -130,8 +130,8 @@ def test_documents_of_another_person_hold_everything():
     p = by_field(a)
     assert p["Owner_Name"]["action"] == "REVIEW_CONFLICT"
     assert all(x["action"] not in ("FILL", "CORRECT", "ATTACH") for x in a["proposals"])
-    assert p["Tax_Identification_Number_TIN"]["action"] == "HOLD"
-    assert p["Tax_Identification_Number_TIN"]["proposed_value"] == "987-654-321-000"
+    # the BIR 2303 is the only source of the TIN: a TIN on a Government ID is not proposed
+    assert "Tax_Identification_Number_TIN" not in p
 
 
 def test_corporation_needs_sec_and_has_no_picklist_value():

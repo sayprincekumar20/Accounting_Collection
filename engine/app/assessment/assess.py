@@ -374,7 +374,14 @@ def _compare_field(zoho_field: str, current: Any, chosen: Fact | None, proposed:
                      ("Zoho differs from the documents. " + extra_reason).strip(), **extra)
 
 
-ADDRESS_PRIORITY = ("CUSTOMER_INFO_SHEET", "BIR_2303", "MAYORS_PERMIT")
+# Business decision (Dec 2026): the BIR 2303 is the ONLY source of truth for the TIN and the
+# address (billing address, its parts, and the address check). The same values on other documents
+# (customer sheet, permit, ID) are shown as "seen on the documents" but never proposed or compared.
+OFFICIAL_SOURCE = "BIR_2303"
+
+
+def official(facts: list[Fact]) -> list[Fact]:
+    return [f for f in facts if f.document_type == OFFICIAL_SOURCE]
 
 
 def _lookup_name(value):
@@ -383,12 +390,7 @@ def _lookup_name(value):
 
 def billing_address_proposals(snap: dict, address_facts: list[Fact]) -> list[dict]:
     from app.assessment.address import parse, same_part
-    source = None
-    for doc_type in ADDRESS_PRIORITY:
-        source = _best([f for f in address_facts if f.document_type == doc_type])
-        if source:
-            break
-    source = source or _best(address_facts)
+    source = _best(official(address_facts))
     if source is None:
         return []
     parts = parse(source.value)
@@ -439,13 +441,13 @@ def assess(snapshot: dict, docs: list[DocInput], today: date) -> dict:
         if p:
             proposals.append(p)
 
-    # TIN (BIR 2303 is authoritative; TIN ID can only fill the 9-digit TIN)
-    tin = _best(facts["tin"])
+    # TIN: the BIR 2303 only (see OFFICIAL_SOURCE)
+    tin = _best(official(facts["tin"]))
     if tin:
         tin_value = (next((d.fields["tin"].get("normalized") for d in docs
                            if d.document_id == tin.document_id), None) or tin.value)
         p = _compare_field("Tax_Identification_Number_TIN", snap.get(
-            "Tax_Identification_Number_TIN"), tin, tin_value, match_tin, facts["tin"],
+            "Tax_Identification_Number_TIN"), tin, tin_value, match_tin, official(facts["tin"]),
             "tin" in conflict)
         if p:
             proposals.append(p)
@@ -718,14 +720,15 @@ def activation_checks(snap: dict, facts: dict, proposals: list[dict], form: str,
                 "detail": detail})
 
     zoho_tin = snap.get("Tax_Identification_Number_TIN")
-    if wet_market and not facts["tin"]:
+    if wet_market and not official(facts["tin"]):
         out.append({"key": "tin", "label": "TIN matches the BIR 2303", "status": "PASS",
                     "field": "Tax_Identification_Number_TIN",
                     "detail": (f"Zoho has {zoho_tin}; no TIN on the documents" if zoho_tin else
                                "no TIN (not required for Wet Market)")})
     else:
         out.append(_field_check("tin", "TIN matches the BIR 2303",
-                                "Tax_Identification_Number_TIN", zoho_tin, _best(facts["tin"]),
+                                "Tax_Identification_Number_TIN", zoho_tin,
+                                _best(official(facts["tin"])),
                                 lambda a, b: match_tin(a, b) or DIFFERENT, proposals))
     if wet_market:
         city = snap.get("Billing_City") or (snap.get("Billing_City1") or {}).get("name") \
@@ -749,8 +752,8 @@ def activation_checks(snap: dict, facts: dict, proposals: list[dict], form: str,
                                          snap.get("Billing_Province") or snap.get("Billing_State"),
                                          snap.get("Billing_Code"))
                         if v not in (None, "", "-None-"))
-    out.append(_field_check("billing_address", "Billing Address matches the documents",
-                            "Billing_Street", address or None, _best(facts["address"]),
+    out.append(_field_check("billing_address", "Billing Address matches the BIR 2303",
+                            "Billing_Street", address or None, _best(official(facts["address"])),
                             lambda a, b: match_address(a, b) or DIFFERENT, proposals))
     return out
 
