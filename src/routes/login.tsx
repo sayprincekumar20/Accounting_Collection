@@ -64,7 +64,11 @@ function LoginPage() {
                   className="flex gap-2.5 rounded-xl border border-[#d7685d]/20 bg-[#f9d9d3] p-3 text-sm font-medium text-[#8a2d28]"
                 >
                   <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>Wrong login ID or password. Please try again.</span>
+                  <span>
+                    {error === "locked"
+                      ? "Too many wrong attempts. Please wait 10 minutes and try again."
+                      : "Wrong login ID or password. Please try again."}
+                  </span>
                 </div>
               ) : null}
 

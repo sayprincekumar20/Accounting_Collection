@@ -102,3 +102,18 @@ def test_button_is_never_skipped(api, db):
     db.commit()
     again = api.post("/v1/jobs", json=payload(), headers=HEADERS)            # a person clicks
     assert again.status_code == 202 and len(api.queued) == 2
+
+
+def test_scheduler_closes_unfinished_jobs_older_than_30_minutes(api, db):
+    """A job lost from the queue (redeploy, dead worker) must not stay 'in progress' forever."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import JobStatus, VerificationJob
+    from app.services.jobs import close_stale_jobs
+    first = api.post("/v1/jobs", json=payload(), headers=HEADERS)
+    job = db.get(VerificationJob, __import__("uuid").UUID(first.json()["job_id"]))
+    assert close_stale_jobs(db, datetime.now(UTC)) == 0                      # still fresh
+    assert close_stale_jobs(db, datetime.now(UTC) + timedelta(minutes=31)) == 1
+    db.refresh(job)
+    assert job.status == JobStatus.FAILED and "Timed out" in job.error
+    assert close_stale_jobs(db, datetime.now(UTC) + timedelta(hours=2)) == 0  # already closed

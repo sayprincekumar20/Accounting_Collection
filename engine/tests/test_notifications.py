@@ -434,3 +434,36 @@ def test_expiry_overview_lists_every_document_read_not_one_per_type(db):
     db.commit()
     files = [r["file"] for r in expiry_overview(db, TODAY)]
     assert sorted(files) == ["BUSINESS PERMIT.pdf", "CIS.pdf", "COR FGIC.pdf", "SEC - FAMOUS.pdf"]
+
+
+def test_gmail_subject_with_a_line_break_is_cleaned_and_transient_errors_retry(monkeypatch):
+    import httpx
+
+    from app.notify.gmail import GmailClient
+    calls = []
+
+    class Http:
+        def post(self, url, **kw):
+            calls.append(kw)
+            return httpx.Response(503 if len(calls) < 3 else 200, text="busy")
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    g = GmailClient("sender@example.com", "id", "secret", "refresh", http=Http())
+    g._token = ("tok", 9e12)
+    assert g.send(["a@example.com"], [], "Documents\nBcc: evil@example.com", "hi") is True
+    assert len(calls) == 3                                   # two 503s, then accepted
+
+
+def test_gmail_gives_up_on_a_permanent_error_without_retrying(monkeypatch):
+    import httpx
+
+    from app.notify.gmail import GmailClient
+    calls = []
+
+    class Http:
+        def post(self, url, **kw):
+            calls.append(1)
+            return httpx.Response(403, text="forbidden")
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    g = GmailClient("sender@example.com", "id", "secret", "refresh", http=Http())
+    g._token = ("tok", 9e12)
+    assert g.send(["a@example.com"], [], "Subject", "hi") is False and len(calls) == 1
