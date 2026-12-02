@@ -58,7 +58,7 @@ def test_refused_on_n8n_logged_only_on_shadow_applied_on_core(client, db):
     db.expire_all()
     assert db.get(Invoice, "99").deleted is True
     s = client.get("/v1/zoho/status", headers=H).json()
-    assert s["invoices"] == 0 and s["events_by_kind"]["invoice"] == 4
+    assert s["collectible"] == 0 and s["events_by_kind"]["invoice"] == 4
 
 
 def test_account_event_updates_the_filter_fields_and_unknown_is_only_logged(client, db):
@@ -86,7 +86,7 @@ def test_voided_invoices_are_not_in_the_open_balance(client, db):
         headers=H,
     )
     s = client.get("/v1/zoho/status", headers=H).json()
-    assert s["invoices"] == 2 and s["open_balance"] == 400.5
+    assert s["invoices_stored"] == 2 and s["collectible_total"] == 400.5
 
 
 def _feed(client, pages_by_filter, status=200):
@@ -138,3 +138,21 @@ def test_invoice_sync_pages_loads_and_closes_what_is_no_longer_open(client, db, 
     finally:
         client.app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_small_leftover_balances_are_ignored_by_the_business_rule(client, db):
+    from app.domain.invoice_rules import is_collectible
+
+    assert is_collectible(600, 60000, "overdue") is False  # 1% withholding leftover
+    assert is_collectible(660, 60000, "overdue") is True  # exactly 1.1%
+    assert is_collectible(19.24, 32477, "overdue") is False
+    assert is_collectible(5000, 36703.8, "overdue") is True
+    assert is_collectible(0, 100, "overdue") is False and is_collectible(50, 0, "overdue") is True
+    assert (
+        is_collectible(500, 1000, "void") is False
+        and is_collectible(500, 1000, "overdue", deleted=True) is False
+    )
+    _mode(db, "core")
+    client.post("/v1/zoho/events", json={"invoice": {**INV, "total": 60000, "balance": 600}}, headers=H)
+    s = client.get("/v1/zoho/status", headers=H).json()
+    assert s["collectible"] == 0 and s["ignored_small_balance"] == 1 and s["ignored_total"] == 600.0

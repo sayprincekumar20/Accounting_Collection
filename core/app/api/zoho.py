@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.accounts import name_key
+from app.domain.invoice_rules import is_collectible
 from app.domain.zoho_events import invoice_fields, parse_event
 from app.models import AuditLog, CrmAccount, FeatureSwitch, Invoice, ZohoEvent
 from app.security import acting_user, require_service
@@ -77,17 +78,23 @@ def receive_event(body: dict[str, Any], session: Session = Depends(get_session))
 
 
 @router.get("/zoho/status")
-def status(session: Session = Depends(get_session)) -> dict[str, Any]:
+def status(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
     last = session.scalar(select(func.max(ZohoEvent.received_at)))
     by_kind = dict(session.execute(select(ZohoEvent.kind, func.count()).group_by(ZohoEvent.kind)).all())
-    live = session.scalar(select(func.count()).select_from(Invoice).where(Invoice.deleted.is_(False))) or 0
-    open_balance = session.scalar(
-        select(func.coalesce(func.sum(Invoice.balance), 0)).where(
-            Invoice.deleted.is_(False), Invoice.balance > 0, Invoice.status != "void"
-        )
-    )
-    return {"last_event_at": last.isoformat() if last else None, "events_by_kind": by_kind,
-            "invoices": live, "open_balance": float(open_balance or 0)}  # fmt: skip
+    stored = list(session.scalars(select(Invoice).where(Invoice.deleted.is_(False))))
+    keep = [
+        i for i in stored if is_collectible(i.balance, i.total, i.status, False, settings.min_balance_pct)
+    ]
+    open_ = [i for i in stored if float(i.balance or 0) > 0 and i.status not in ("void", "closed")]
+    ignored = [i for i in open_ if i not in keep]
+    return {
+        "last_event_at": last.isoformat() if last else None, "events_by_kind": by_kind,
+        "invoices_stored": len(stored), "min_balance_pct": settings.min_balance_pct,
+        "collectible": len(keep), "collectible_total": round(sum(float(i.balance or 0) for i in keep), 2),
+        "ignored_small_balance": len(ignored), "ignored_total": round(sum(float(i.balance or 0) for i in ignored), 2),
+    }  # fmt: skip
 
 
 FEED_FILTERS = ("Status.Unpaid", "Status.OverDue", "Status.PartiallyPaid")

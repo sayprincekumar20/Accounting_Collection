@@ -13,10 +13,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_engine
 from app.domain.accounts import name_key
 from app.domain.common import parse_json, s
 from app.domain.groups import is_retired
+from app.domain.invoice_rules import is_collectible
 from app.models import Invoice, N8nRow
 
 
@@ -76,9 +78,12 @@ def main() -> int:
         if not rows:
             print("No n8n clients landed: run  python -m app.tools.import_n8n --tables clients  first")
             return 1
-        inv = session.scalars(select(Invoice).where(Invoice.deleted.is_(False), Invoice.balance > 0))
+        pct = get_settings().min_balance_pct
+        inv = list(session.scalars(select(Invoice).where(Invoice.deleted.is_(False))))
         backend = {
-            i.invoice_number: float(i.balance or 0) for i in inv if i.invoice_number and i.status != "void"
+            i.invoice_number: float(i.balance or 0)
+            for i in inv
+            if i.invoice_number and is_collectible(i.balance, i.total, i.status, False, pct)
         }
     result = compare(n8n_invoices(rows), backend)
     if "--explain" in sys.argv:

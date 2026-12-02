@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
     # It is switched on only by an explicit decision of the owner, per environment.
     outbound_enabled: bool = False
+    # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
+    min_balance_pct: float = 1.1
     # Where confirmed statement PDFs are kept (a Docker volume on the server).
     statements_dir: str = "/data/statements"
 
