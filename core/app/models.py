@@ -178,3 +178,45 @@ class CrmAccount(Base):
     collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     modified_time: Mapped[str | None] = mapped_column(String(40))
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ZohoEvent(Base):
+    """Every webhook Zoho sent, kept as received (audit and replay). Nothing here is ever sent back to Zoho."""
+
+    __tablename__ = "zoho_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    source: Mapped[str] = mapped_column(String(20))  # inventory | crm
+    kind: Mapped[str] = mapped_column(String(30))  # invoice | account | payment | creditnote | unknown
+    action: Mapped[str] = mapped_column(String(20))  # upsert | delete | refresh
+    record_id: Mapped[str | None] = mapped_column(String(60), index=True)
+    applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(String(200))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class Invoice(Base):
+    """Live copy of a Zoho Inventory invoice, kept current by webhooks (and the safety poll)."""
+
+    __tablename__ = "invoices"
+
+    invoice_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    invoice_number: Mapped[str | None] = mapped_column(String(60), index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    customer_name: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str | None] = mapped_column(String(30))
+    invoice_date: Mapped[str | None] = mapped_column(String(10))
+    due_date: Mapped[str | None] = mapped_column(String(10))
+    total: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    balance: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    currency_code: Mapped[str | None] = mapped_column(String(8))
+    salesperson_name: Mapped[str | None] = mapped_column(String(120))
+    last_modified: Mapped[str | None] = mapped_column(String(40))
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

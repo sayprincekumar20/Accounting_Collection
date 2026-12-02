@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import FastAPI, Request
 
-from app.api import accounts, approvals, audit, groups, health, issues, logs, statements, switches
+from app.api import accounts, approvals, audit, groups, health, issues, logs, statements, switches, zoho
 from app.config import get_settings
 
 
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     app.include_router(logs.router)
     app.include_router(statements.router)
     app.include_router(accounts.router)
+    app.include_router(zoho.router)
     return app
 
 

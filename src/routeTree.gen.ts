@@ -66,6 +66,7 @@ import { Route as ApiWhatsappConversationsRouteImport } from './routes/api/whats
 import { Route as ApiWhatsappSendRouteImport } from './routes/api/whatsapp-send'
 import { Route as ApiWhatsappTemplateRouteImport } from './routes/api/whatsapp-template'
 import { Route as ApiWorklistRouteImport } from './routes/api/worklist'
+import { Route as ApiZohoEventsRouteImport } from './routes/api/zoho-events'
 import { Route as ClientsIndexRouteImport } from './routes/clients.index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients.$clientId'
 import { Route as UploadTokenRouteImport } from './routes/upload.$token'
@@ -381,6 +382,11 @@ const ApiWorklistRoute = ApiWorklistRouteImport.update({
   path: '/api/worklist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiZohoEventsRoute = ApiZohoEventsRouteImport.update({
+  id: '/api/zoho-events',
+  path: '/api/zoho-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ClientsIndexRoute = ClientsIndexRouteImport.update({
   id: '/clients/',
   path: '/clients/',
@@ -586,6 +592,7 @@ export interface FileRoutesByFullPath {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
@@ -673,6 +680,7 @@ export interface FileRoutesByTo {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
@@ -761,6 +769,7 @@ export interface FileRoutesById {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
@@ -850,6 +859,7 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
     | '/upload/$token'
     | '/verification/$reviewId'
@@ -937,6 +947,7 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
     | '/upload/$token'
     | '/verification/$reviewId'
@@ -1024,6 +1035,7 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
     | '/upload/$token'
     | '/verification/$reviewId'
@@ -1112,6 +1124,7 @@ export interface RootRouteChildren {
   ApiWhatsappSendRoute: typeof ApiWhatsappSendRoute
   ApiWhatsappTemplateRoute: typeof ApiWhatsappTemplateRoute
   ApiWorklistRoute: typeof ApiWorklistRoute
+  ApiZohoEventsRoute: typeof ApiZohoEventsRoute
   ClientsClientIdRoute: typeof ClientsClientIdRoute
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
@@ -1535,6 +1548,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorklistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/zoho-events': {
+      id: '/api/zoho-events'
+      path: '/api/zoho-events'
+      fullPath: '/api/zoho-events'
+      preLoaderRoute: typeof ApiZohoEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/clients/': {
       id: '/clients/'
       path: '/clients'
@@ -1847,6 +1867,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWhatsappSendRoute: ApiWhatsappSendRoute,
   ApiWhatsappTemplateRoute: ApiWhatsappTemplateRoute,
   ApiWorklistRoute: ApiWorklistRoute,
+  ApiZohoEventsRoute: ApiZohoEventsRoute,
   ClientsClientIdRoute: ClientsClientIdRoute,
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
