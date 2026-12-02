@@ -202,3 +202,16 @@ def test_an_unfindable_migrations_folder_is_a_warning_and_the_other_checks_still
     checks = by_name(preflight.run_checks(db, Settings(**OK_SETTINGS), n8n_with_test_data()))
     assert checks["database"].status == "WARN" and "not compared" in checks["database"].detail
     assert checks["switches"].status == "PASS" and checks["n8n read access"].status == "PASS"
+
+
+def test_invoice_parity_compares_numbers_and_balances():
+    import json
+
+    from app.tools.invoice_parity import compare, n8n_invoices
+
+    rows = [{"branches_data": json.dumps([{"invoice_details": json.dumps([
+        {"invoice_number": "1", "balance": 100}, {"invoice_number": "2", "balance": 50}])}])}]  # fmt: skip
+    n8n = n8n_invoices(rows)
+    assert n8n == {"1": 100.0, "2": 50.0}
+    r = compare(n8n, {"1": 100.0, "2": 40.0, "3": 9.0})
+    assert (r["in_both"], r["only_in_n8n"], r["only_in_backend"], r["different_balance"]) == (2, 0, 1, 1)
