@@ -4,11 +4,13 @@ reads Zoho; nothing here calls Zoho or sends a message."""
 from collections import Counter
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.accounts import UNSET, match_account, name_key, passes
 from app.models import AuditLog, CrmAccount, N8nRow
@@ -44,14 +46,10 @@ def _parent(value: Any) -> str | None:
     return value or None
 
 
-@router.post("/accounts/import")
-def import_accounts(
-    body: ImportRequest, session: Session = Depends(get_session), user: str = Depends(acting_user),
-) -> dict[str, Any]:  # fmt: skip
-    require_core_or_dry_run(session, SWITCH, body.dry_run)
-    if body.dry_run:
-        return {"dry_run": True, "would_import": len(body.accounts)}
-    for a in body.accounts:
+def _store(
+    session: Session, accounts: list[AccountIn], complete: bool, user: str, source: str
+) -> dict[str, Any]:
+    for a in accounts:
         session.merge(CrmAccount(
             zoho_id=a.id, name=a.Account_Name, name_key=name_key(a.Account_Name), customer_status=a.Customer_Status,
             channel=a.Channel, sub_channel=a.Sub_Channel, account_level=a.Account_Level,
@@ -59,13 +57,59 @@ def import_accounts(
             modified_time=a.Modified_Time,
         ))  # fmt: skip
     removed = 0
-    if body.complete:
-        keep = [a.id for a in body.accounts]
+    if complete:
+        keep = [a.id for a in accounts]
         removed = session.execute(delete(CrmAccount).where(CrmAccount.zoho_id.not_in(keep))).rowcount or 0
     session.add(AuditLog(actor=user, action="accounts.import", subject_type="crm_accounts",
-                         detail={"count": len(body.accounts), "removed": removed, "complete": body.complete}))  # fmt: skip
+                         detail={"count": len(accounts), "removed": removed, "complete": complete, "source": source}))  # fmt: skip
     session.commit()
-    return {"imported": len(body.accounts), "removed": removed}
+    return {"imported": len(accounts), "removed": removed}
+
+
+@router.post("/accounts/import")
+def import_accounts(
+    body: ImportRequest, session: Session = Depends(get_session), user: str = Depends(acting_user)
+) -> dict[str, Any]:
+    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    if body.dry_run:
+        return {"dry_run": True, "would_import": len(body.accounts)}
+    return _store(session, body.accounts, body.complete, user, "import")
+
+
+def get_feed_client() -> httpx.Client:
+    return httpx.Client(timeout=120)
+
+
+class SyncRequest(BaseModel):
+    dry_run: bool = False
+
+
+@router.post("/accounts/sync")
+def sync_accounts(
+    body: SyncRequest, session: Session = Depends(get_session), user: str = Depends(acting_user),
+    settings: Settings = Depends(get_settings), http: httpx.Client = Depends(get_feed_client),
+) -> dict[str, Any]:  # fmt: skip
+    """Reads the whole Account list from the read-only n8n feed (workflow 36) and stores it. Never writes to Zoho."""
+    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    if not settings.accounts_feed_secret:
+        raise HTTPException(status_code=503, detail="ACCOUNTS_FEED_SECRET is not configured")
+    try:
+        res = http.post(f"{settings.n8n_webhook_base.rstrip('/')}/accounts-feed",
+                        headers={"x-feed-secret": settings.accounts_feed_secret}, json={})  # fmt: skip
+        res.raise_for_status()
+        feed = res.json()
+        accounts = [AccountIn.model_validate(a) for a in feed["accounts"]]
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            status_code=502, detail=f"The accounts feed could not be read: {str(exc)[:150]}"
+        ) from exc
+    complete = bool(feed.get("complete"))
+    existing = session.scalar(select(func.count()).select_from(CrmAccount)) or 0
+    if complete and existing and len(accounts) < existing * 0.5:
+        raise HTTPException(status_code=409, detail=f"The feed has {len(accounts)} accounts but {existing} are stored: refusing to drop more than half")  # fmt: skip
+    if body.dry_run:
+        return {"dry_run": True, "would_import": len(accounts), "complete": complete, "stored_now": existing}
+    return _store(session, accounts, complete, user, "feed") | {"complete": complete}
 
 
 def _accounts(session: Session) -> list[dict[str, Any]]:

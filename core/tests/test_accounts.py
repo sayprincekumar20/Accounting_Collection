@@ -78,3 +78,39 @@ def test_import_options_and_filter(client, db):
     assert client.get("/v1/accounts/filter", params={"status": "Unset"}, headers=H).json()["client_ids"] == [
         "B"
     ]
+
+
+def _feed(client, accounts, complete=True, status=200):
+    import httpx
+
+    from app.api.accounts import get_feed_client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-feed-secret"] == "feed-secret"
+        return httpx.Response(status, json={"accounts": accounts, "complete": complete})
+
+    client.app.dependency_overrides[get_feed_client] = lambda: httpx.Client(
+        transport=httpx.MockTransport(handler)
+    )
+
+
+def test_sync_reads_the_feed_and_never_drops_more_than_half(client, db, monkeypatch):
+    from app.config import get_settings
+    from app.models import CrmAccount
+
+    monkeypatch.setenv("ACCOUNTS_FEED_SECRET", "feed-secret")
+    get_settings.cache_clear()
+    try:
+        _feed(client, ACC)
+        r = client.post("/v1/accounts/sync", json={"dry_run": True}, headers=H).json()
+        assert r["would_import"] == len(ACC) and db.query(CrmAccount).count() == 0
+        assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 409  # switch not on core
+        _set_core(db)
+        assert client.post("/v1/accounts/sync", json={}, headers=H).json()["imported"] == len(ACC)
+        _feed(client, ACC[:1])
+        assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 409
+        _feed(client, ACC, status=500)
+        assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 502
+    finally:
+        client.app.dependency_overrides.clear()
+        get_settings.cache_clear()
