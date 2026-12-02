@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     outbound_enabled: bool = False
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
+    # Automatic reload of Zoho accounts and invoices. 0 = off. Needs wave2.zoho_sync on `core`.
+    auto_refresh_hours: float = 0
+    # Address the backend uses to call itself (the refresh calls its own sync endpoints).
+    core_local_url: str = "http://127.0.0.1:8000"
     # Where confirmed statement PDFs are kept (a Docker volume on the server).
     statements_dir: str = "/data/statements"
 

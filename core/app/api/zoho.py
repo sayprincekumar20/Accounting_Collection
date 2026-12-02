@@ -4,7 +4,9 @@ nothing here calls Zoho, sends a message or places a call.
 Switch wave2.zoho_sync: n8n = refused (409), shadow = every event is logged but nothing is applied,
 core = logged and applied (invoice copy / CRM account fields updated)."""
 
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -94,6 +96,44 @@ def status(
         "invoices_stored": len(stored), "min_balance_pct": settings.min_balance_pct,
         "collectible": len(keep), "collectible_total": round(sum(float(i.balance or 0) for i in keep), 2),
         "ignored_small_balance": len(ignored), "ignored_total": round(sum(float(i.balance or 0) for i in ignored), 2),
+    }  # fmt: skip
+
+
+@router.get("/invoices/summary")
+def invoice_summary(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings),
+    today: str | None = None,
+) -> dict[str, Any]:  # fmt: skip
+    """Open balance per customer from the live copy, after the business rule (small leftovers ignored).
+    Overdue = due date before `today` (default: today in Manila). Read-only."""
+    day = today or datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    stored = session.scalars(select(Invoice).where(Invoice.deleted.is_(False)))
+    by_customer: dict[str, dict[str, Any]] = {}
+    for i in stored:
+        if not is_collectible(i.balance, i.total, i.status, False, settings.min_balance_pct):
+            continue
+        row = by_customer.setdefault(
+            str(i.customer_id or i.customer_name),
+            {"customer_id": i.customer_id, "customer_name": i.customer_name, "open_count": 0,
+             "open_balance": 0.0, "overdue_count": 0, "overdue_balance": 0.0, "oldest_due": None},
+        )  # fmt: skip
+        bal = float(i.balance or 0)
+        row["open_count"] += 1
+        row["open_balance"] += bal
+        if i.due_date and i.due_date < day:
+            row["overdue_count"] += 1
+            row["overdue_balance"] += bal
+            if row["oldest_due"] is None or i.due_date < row["oldest_due"]:
+                row["oldest_due"] = i.due_date
+    rows = sorted(by_customer.values(), key=lambda r: -r["overdue_balance"])
+    for r in rows:
+        r["open_balance"] = round(r["open_balance"], 2)
+        r["overdue_balance"] = round(r["overdue_balance"], 2)
+    return {
+        "as_of": day, "customers": len(rows),
+        "open_total": round(sum(r["open_balance"] for r in rows), 2),
+        "overdue_total": round(sum(r["overdue_balance"] for r in rows), 2),
+        "rows": rows,
     }  # fmt: skip
 
 

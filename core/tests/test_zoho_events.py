@@ -156,3 +156,40 @@ def test_small_leftover_balances_are_ignored_by_the_business_rule(client, db):
     client.post("/v1/zoho/events", json={"invoice": {**INV, "total": 60000, "balance": 600}}, headers=H)
     s = client.get("/v1/zoho/status", headers=H).json()
     assert s["collectible"] == 0 and s["ignored_small_balance"] == 1 and s["ignored_total"] == 600.0
+
+
+def test_summary_groups_collectible_invoices_per_customer_and_marks_overdue(client, db):
+    from app.models import Invoice
+
+    def mk(n, cust, bal, due, total=1000):
+        db.add(Invoice(invoice_id=str(n), invoice_number=f"INV{n}", customer_id=cust, customer_name=f"C{cust}",
+                       status="overdue", due_date=due, total=total, balance=bal, raw={}))  # fmt: skip
+
+    mk(1, "a", 500, "2026-11-01")
+    mk(2, "a", 300, "2026-12-20")
+    mk(3, "a", 5, "2026-10-01")  # 0.5% of the total: ignored
+    mk(4, "b", 200, "2026-11-15")
+    db.commit()
+    out = client.get("/v1/invoices/summary?today=2026-12-02", headers=H).json()
+    assert out["customers"] == 2
+    assert out["open_total"] == 1000.0 and out["overdue_total"] == 700.0
+    a = next(r for r in out["rows"] if r["customer_id"] == "a")
+    assert (a["open_count"], a["overdue_count"], a["oldest_due"]) == (2, 1, "2026-11-01")
+
+
+def test_refresh_calls_both_syncs_and_survives_a_failure(monkeypatch):
+    import httpx
+
+    from app import refresh
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path.endswith("accounts/sync"):
+            raise httpx.ConnectError("down")
+        return httpx.Response(409, text="wave2.zoho_sync is on 'n8n'")
+
+    out = refresh.run_once("http://x", "k", httpx.Client(transport=httpx.MockTransport(handler)))
+    assert seen == ["/v1/accounts/sync", "/v1/invoices/sync"]
+    assert out["accounts"].startswith("failed") and out["invoices"].startswith("409")
