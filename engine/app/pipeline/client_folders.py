@@ -45,9 +45,9 @@ def sync_client_folder(wd: WorkDriveClient, parent_folder_id: str, account_name:
     copied, existing = [], []
     if files:
         have = {(c["name"] or "").lower() for c in wd.list_children(subs[COMPANY_DOCUMENTS])}
-        sent: dict[str, bytes] = {}          # name -> content copied in this run
+        sent: dict[str, list[bytes]] = {}     # name -> contents copied in this run
         for file_name, data in files:
-            if sent.get(file_name.lower()) == data:
+            if data in sent.get(file_name.lower(), []):
                 continue                     # the very same file attached twice
             if file_name.lower() in have and file_name.lower() not in sent:
                 existing.append(file_name)   # copied by an earlier check
@@ -63,6 +63,6 @@ def sync_client_folder(wd: WorkDriveClient, parent_folder_id: str, account_name:
                     n += 1
             wd.upload_file(subs[COMPANY_DOCUMENTS], target, data)
             have.add(target.lower())
-            sent.setdefault(file_name.lower(), data)
+            sent.setdefault(file_name.lower(), []).append(data)
             copied.append(target)
     return {"folder": name, "folder_id": client_id, "copied": copied, "already_there": existing}
