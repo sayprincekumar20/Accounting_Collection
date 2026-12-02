@@ -233,6 +233,8 @@ def document_identity(docs: list[DocInput], facts: dict[str, list[Fact]],
     zoho_tin = snap.get("Tax_Identification_Number_TIN")
     account_names = [snap.get("Account_Name"), snap.get("Invoice_Company_Name")]
     owner = snap.get("Owner_Name")
+    # a Government ID names a person: also compare it with the Account's contacts
+    contact_names = [c.get("name") for c in (snap.get("_contacts") or []) if c.get("name")]
     per_doc: dict[str, dict[str, list[str]]] = {d.document_id: {} for d in docs}
     for attr in _IDENTITY:
         for f in facts.get(attr, []):
@@ -251,9 +253,11 @@ def document_identity(docs: list[DocInput], facts: dict[str, list[Fact]],
         elif zoho_tin and any(match_tin(t, zoho_tin, ignore_branch=True) == SAME for t in tins):
             verdict[d.document_id] = ("MATCH", None)
         elif any(match_business(n, a) in (SAME, LIKELY_SAME)
-                 for n in names_of(v) for a in account_names if a) or (
-                owner and any(match_person(o, owner) in (SAME, LIKELY_SAME)
-                              for o in v.get("owner_name", []))):
+                 for n in names_of(v) for a in account_names if a) or any(
+                match_person(o, p) in (SAME, LIKELY_SAME)
+                for o in v.get("owner_name", [])
+                for p in ([owner] + (contact_names if d.document_type == "GOVERNMENT_ID" else []))
+                if p):
             verdict[d.document_id] = ("MATCH", None)
     # documents that agree with a matching document match too; those that conflict are OTHER
     anchors = [per_doc.get(i, {}) for i, (x, _) in verdict.items() if x == "MATCH"]
@@ -583,7 +587,10 @@ def assess(snapshot: dict, docs: list[DocInput], today: date) -> dict:
                         and d.document_type in policy.WET_MARKET_DOCUMENTS
                         and d.validity_status in ("VALID", "NO_EXPIRY", "EXPIRED")
                         and identity.get(d.document_id, ("UNCONFIRMED",))[0]
-                        not in ("OTHER", "CONFLICT")})
+                        not in ("OTHER", "CONFLICT")
+                        # an ID proves nothing unless its name is this customer's / contact's
+                        and (d.document_type != "GOVERNMENT_ID"
+                             or identity.get(d.document_id, ("UNCONFIRMED",))[0] == "MATCH")})
     recommendation, reasons = _recommend(checks, requirements, docs, wet_valid)
     activation = activation_checks(snap, facts, proposals, form, wet)
     failed = [c for c in activation if c["status"] == "FAIL"]

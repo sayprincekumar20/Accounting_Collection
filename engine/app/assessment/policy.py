@@ -5,7 +5,7 @@ import re
 
 # rules-1.0 (2026-10-22): approved by the business = rules-draft-1 unchanged, plus the
 # "Corporation" value in Type of Business Organization.
-RULES_VERSION = "rules-1.5"
+RULES_VERSION = "rules-1.7"
 # rules-1.2 (2026-10-28): activation also needs Payment Terms = COD, an Accounting contact with
 # name, mobile and email, and TIN / Invoice Company Name / Billing Address matching the documents.
 # rules-1.1 (2026-10-22): no assumed expiry dates. A document without a printed expiry date is
@@ -132,9 +132,12 @@ def ph_mobile(value) -> str | None:
 # document of this customer is enough; TIN only checked when there is one; Invoice Company Name
 # and Billing Address only need to be filled. All channels: the contact needs a name and a PH
 # mobile OR an email.
-WET_MARKET_CHANNELS = {"GENERAL TRADE - WET MARKET"}
+# rules-1.7: the real Zoho Channel value is "General Trade - Traders/Wet Market" (the old
+# "General Trade - Wet Market" is kept too); a valid Government ID (driver's license, etc.)
+# whose name matches the customer or its contact also counts.
+WET_MARKET_CHANNELS = {"GENERAL TRADE - WET MARKET", "GENERAL TRADE - TRADERS/WET MARKET"}
 WET_MARKET_DOCUMENTS = ("BIR_2303", "DTI_BN_CERT", "SEC_CERT", "MAYORS_PERMIT",
-                        "BARANGAY_CLEARANCE", "FOOD_SAFETY_PERMIT")
+                        "BARANGAY_CLEARANCE", "FOOD_SAFETY_PERMIT", "GOVERNMENT_ID")
 
 
 def channel_of(snapshot: dict | None) -> str | None:
@@ -149,6 +152,7 @@ def channel_of(snapshot: dict | None) -> str | None:
 
 def _norm_channel(value: str | None) -> str:
     text = re.sub(r"\s+", " ", (value or "").upper())
+    text = re.sub(r"\s*/\s*", "/", text)
     return re.sub(r"\s*[-\u2013\u2014]\s*", " - ", text).strip()
 
 

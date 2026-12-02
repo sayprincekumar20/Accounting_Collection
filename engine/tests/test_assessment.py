@@ -537,3 +537,38 @@ def test_bir_2303_tin_wins_over_other_documents_when_the_account_has_one():
     only_sheet = assess(snap, [sheet], TODAY)                   # no BIR 2303: the sheet is used
     assert by_field(only_sheet)["Tax_Identification_Number_TIN"]["proposed_value"] \
         == "650-759-634-00000"
+
+
+# ---- rules-1.7: the real Zoho Channel value; Government ID counts for Wet Market -----------
+def _id(name):
+    return DocInput("gid", "id.png", "GOVERNMENT_ID", {
+        "id_type": f("Driver's License"), "full_name": f(name), "id_number": f("N01-23-456789")},
+        "VALID", "2028-01-01")
+
+
+def test_zoho_channel_value_traders_wet_market_is_recognised():
+    from app.assessment import policy
+    for value in ("General Trade - Traders/Wet Market", "general trade – traders / wet market",
+                  "General Trade - Wet Market"):
+        assert policy.is_wet_market(value), value
+    assert not policy.is_wet_market("General Trade - Traders")
+    assert not policy.is_wet_market("Key Accounts - Food Service")
+    a = assess({**WET, "Channel": "General Trade - Traders/Wet Market"}, [_wet_permit()], TODAY)
+    assert a["channel_rule"] == "WET_MARKET" and a["recommendation"] == "ACTIVE"
+
+
+def test_wet_market_government_id_with_matching_name_counts():
+    snap = {**WET, "Channel": "General Trade - Traders/Wet Market"}
+    a = assess(snap, [_id("WARREN OMATANG")], TODAY)       # name = the Account's contact
+    assert a["recommendation"] == "ACTIVE" and a["channel_rule"] == "WET_MARKET"
+
+
+def test_wet_market_government_id_of_someone_else_does_not_count():
+    snap = {**WET, "Channel": "General Trade - Traders/Wet Market"}
+    a = assess(snap, [_id("MARIA CLARA REYES")], TODAY)
+    assert a["recommendation"] != "ACTIVE"
+
+
+def test_government_id_does_not_count_outside_wet_market():
+    a = assess({**SNAPSHOT, "Channel": "Key Accounts - Food Service"}, [_id("JUAN DELA CRUZ")], TODAY)
+    assert a["recommendation"] != "ACTIVE"
