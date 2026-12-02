@@ -18,6 +18,20 @@ from app.domain.common import parse_json, s
 from app.models import Invoice, N8nRow
 
 
+def n8n_details(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """invoice number -> the invoice record exactly as n8n holds it (plus the client name)."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        branches = parse_json(row.get("branches_data"), [])
+        for b in branches if isinstance(branches, list) else []:
+            details = parse_json(b.get("invoice_details"), [])
+            for d in details if isinstance(details, list) else []:
+                number = s(d.get("invoice_number"))
+                if number:
+                    out[number] = {**d, "_client": row.get("client_name"), "_branch": b.get("branch_name")}
+    return out
+
+
 def n8n_invoices(rows: list[dict[str, Any]]) -> dict[str, float]:
     """invoice number -> balance, from every client row's branches (the same data the dashboard shows)."""
     out: dict[str, float] = {}
@@ -60,8 +74,51 @@ def main() -> int:
         backend = {
             i.invoice_number: float(i.balance or 0) for i in inv if i.invoice_number and i.status != "void"
         }
-    print(json.dumps(compare(n8n_invoices(rows), backend), indent=1, default=str))
+    result = compare(n8n_invoices(rows), backend)
+    if "--explain" in sys.argv:
+        result["explain"] = explain(rows)
+    print(json.dumps(result, indent=1, default=str))
     return 0
+
+
+def explain(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Why the two sides differ: what n8n says about the invoices only it has, and the two records side by side."""
+    from collections import Counter
+
+    det = n8n_details(rows)
+    with Session(get_engine()) as session:
+        stored = {i.invoice_number: i for i in session.scalars(select(Invoice)) if i.invoice_number}
+    open_back = {
+        n for n, i in stored.items() if not i.deleted and float(i.balance or 0) > 0 and i.status != "void"
+    }
+    only_n8n = [n for n in det if n not in open_back]
+    only_back = [n for n in open_back if n not in det]
+    diff = [
+        n
+        for n in det
+        if n in open_back and abs(float(det[n].get("balance") or 0) - float(stored[n].balance or 0)) > 0.01
+    ]
+    keys = (
+        "invoice_number",
+        "status",
+        "balance",
+        "amount",
+        "due_date",
+        "invoice_date",
+        "transaction_type",
+        "_client",
+    )
+    return {
+        "only_n8n_by_n8n_status": dict(Counter(s(det[n].get("status")) for n in only_n8n)),
+        "only_n8n_by_transaction_type": dict(Counter(s(det[n].get("transaction_type")) for n in only_n8n)),
+        "only_n8n_in_backend_but_closed": sum(1 for n in only_n8n if n in stored),
+        "only_n8n_total": round(sum(float(det[n].get("balance") or 0) for n in only_n8n), 2),
+        "only_n8n_examples": [{k: det[n].get(k) for k in keys} | {"backend": stored[n].status if n in stored else None} for n in only_n8n[:6]],
+        "only_backend_by_status": dict(Counter(stored[n].status for n in only_back)),
+        "only_backend_total": round(sum(float(stored[n].balance or 0) for n in only_back), 2),
+        "only_backend_examples": [{"n": n, "status": stored[n].status, "customer": stored[n].customer_name, "balance": float(stored[n].balance or 0), "due": stored[n].due_date} for n in only_back[:6]],
+        "different_examples": [{"n8n": {k: det[n].get(k) for k in keys}, "backend": {"status": stored[n].status, "total": float(stored[n].total or 0), "balance": float(stored[n].balance or 0), "last_modified": stored[n].last_modified}} for n in diff[:5]],
+    }  # fmt: skip
 
 
 if __name__ == "__main__":

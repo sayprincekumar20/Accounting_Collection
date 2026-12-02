@@ -215,3 +215,35 @@ def test_invoice_parity_compares_numbers_and_balances():
     assert n8n == {"1": 100.0, "2": 50.0}
     r = compare(n8n, {"1": 100.0, "2": 40.0, "3": 9.0})
     assert (r["in_both"], r["only_in_n8n"], r["only_in_backend"], r["different_balance"]) == (2, 0, 1, 1)
+
+
+def test_invoice_parity_explain_shows_why(db):
+    import json
+
+    from app.models import Invoice, N8nRow
+    from app.tools.invoice_parity import explain
+
+    det = json.dumps(
+        [
+            {"invoice_number": "1", "balance": 100, "status": "OVERDUE"},
+            {"invoice_number": "2", "balance": 5, "status": "OVERDUE"},
+        ]
+    )
+    db.add(
+        N8nRow(
+            table_name="clients",
+            row_key="c",
+            data={
+                "client_name": "X",
+                "branches_data": json.dumps([{"branch_name": "b", "invoice_details": det}]),
+            },
+        )
+    )
+    db.add(Invoice(invoice_id="a", invoice_number="1", balance=10, total=100, status="overdue", raw={}))
+    db.add(Invoice(invoice_id="z", invoice_number="9", balance=7, status="sent", raw={}))
+    db.commit()
+    rows = [r.data for r in db.query(N8nRow).all()]
+    db.rollback()
+    r = explain(rows)
+    assert r["only_n8n_by_n8n_status"] == {"OVERDUE": 1} and r["only_backend_by_status"] == {"sent": 1}
+    assert r["different_examples"][0]["backend"]["balance"] == 10.0
