@@ -247,3 +247,14 @@ def test_invoice_parity_explain_shows_why(db):
     r = explain(rows)
     assert r["only_n8n_by_n8n_status"] == {"OVERDUE": 1} and r["only_backend_by_status"] == {"sent": 1}
     assert r["different_examples"][0]["backend"]["balance"] == 10.0
+
+
+def test_invoice_parity_ignores_retired_n8n_rows():
+    import json
+
+    from app.tools.invoice_parity import n8n_invoices
+
+    det = json.dumps([{"invoice_number": "1", "balance": 100}])
+    live = {"status": "ACTIVE", "branches_data": json.dumps([{"invoice_details": det}])}
+    retired = {**live, "status": "INACTIVE"}
+    assert n8n_invoices([live]) == {"1": 100.0} and n8n_invoices([retired]) == {}

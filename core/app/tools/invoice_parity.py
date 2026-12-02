@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_engine
 from app.domain.common import parse_json, s
+from app.domain.groups import is_retired
 from app.models import Invoice, N8nRow
 
 
@@ -22,6 +23,8 @@ def n8n_details(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """invoice number -> the invoice record exactly as n8n holds it (plus the client name)."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
+        if is_retired(row):  # n8n's INACTIVE = no open balance any more: the dashboard ignores these rows
+            continue
         branches = parse_json(row.get("branches_data"), [])
         for b in branches if isinstance(branches, list) else []:
             details = parse_json(b.get("invoice_details"), [])
@@ -36,6 +39,8 @@ def n8n_invoices(rows: list[dict[str, Any]]) -> dict[str, float]:
     """invoice number -> balance, from every client row's branches (the same data the dashboard shows)."""
     out: dict[str, float] = {}
     for row in rows:
+        if is_retired(row):
+            continue
         branches = parse_json(row.get("branches_data"), [])
         for b in branches if isinstance(branches, list) else []:
             details = parse_json(b.get("invoice_details"), [])
