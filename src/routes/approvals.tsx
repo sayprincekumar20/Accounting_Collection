@@ -109,7 +109,7 @@ function ApprovalsPage() {
   });
   // Clients whose CRM Account Owner is not in the 'Sales Team' group are never contacted: they are on the
   // 'Other Accounts' tab, not here.
-  const accountFilter = useAccountFilter();
+  const accountFilter = useAccountFilter(data ?? []);
   const allowByAccount = accountFilter.allow;
   const all = useMemo(
     () => (data ?? []).filter((i) => i.sales_team !== false && allowByAccount(i.client_id)),

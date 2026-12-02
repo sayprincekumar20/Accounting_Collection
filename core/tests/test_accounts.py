@@ -114,3 +114,18 @@ def test_sync_reads_the_feed_and_never_drops_more_than_half(client, db, monkeypa
     finally:
         client.app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_match_uses_the_clients_sent_not_the_stored_copy(client, db):
+    _set_core(db)
+    client.post("/v1/accounts/import", json={"accounts": ACC, "complete": True}, headers=H)
+    sent = [
+        {"client_id": "A", "client_name": "HANN PHILIPPINES, INC.", "parent_name": "x"},
+        {"client_id": "B", "client_name": "Nobody Co"},
+    ]
+    r = client.post("/v1/accounts/match", json={"clients": sent, "status": ["Active"]}, headers=H).json()
+    assert r == {"client_ids": ["A"], "matched": 1, "unmatched": 1, "clients": 2}
+    assert client.post("/v1/accounts/match", json={"clients": sent}, headers=H).json()["client_ids"] == [
+        "A",
+        "B",
+    ]

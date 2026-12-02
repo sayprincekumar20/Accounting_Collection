@@ -160,3 +160,32 @@ def filter_clients(
         if passes(account, f):
             ids.append(row.get("client_id"))
     return {"client_ids": ids, "matched": len(rows) - unmatched, "unmatched": unmatched, "clients": len(rows)}
+
+
+class ClientRef(BaseModel):
+    client_id: str = Field(max_length=250)
+    client_name: str = Field(default="", max_length=300)
+    parent_name: str = Field(default="", max_length=300)
+
+
+class MatchRequest(BaseModel):
+    clients: list[ClientRef] = Field(max_length=10000)
+    channel: list[str] = Field(default_factory=list)
+    sub_channel: list[str] = Field(default_factory=list)
+    status: list[str] = Field(default_factory=list)
+    level: list[str] = Field(default_factory=list)
+
+
+@router.post("/accounts/match")
+def match_clients(body: MatchRequest, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Same as GET /accounts/filter, but for the clients the screen is showing (sent by the caller), so it does not
+    depend on the backend's own copy of the clients table."""
+    f = {"channel": body.channel, "sub_channel": body.sub_channel, "status": body.status, "level": body.level}
+    by_key = _index(_accounts(session))
+    ids, unmatched = [], 0
+    for c in body.clients:
+        account = match_account(c.model_dump(), by_key)
+        unmatched += account is None
+        if passes(account, f):
+            ids.append(c.client_id)
+    return {"client_ids": ids, "matched": len(body.clients) - unmatched, "unmatched": unmatched, "clients": len(body.clients)}  # fmt: skip

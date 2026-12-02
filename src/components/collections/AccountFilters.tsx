@@ -19,7 +19,13 @@ const LABELS: Record<keyof AccountFilter, string> = {
 };
 
 /** `allow(client_id)` is true for every client when no filter is set; the bar is `null` while the switch is on n8n. */
-export function useAccountFilter() {
+export interface FilterableClient {
+  client_id: string;
+  client_name: string;
+  parent_name: string;
+}
+
+export function useAccountFilter(clients: FilterableClient[] = []) {
   const [value, setValue] = useState<AccountFilter>(EMPTY);
   const active = Object.values(value).some(Boolean);
   const options = useQuery({
@@ -31,21 +37,29 @@ export function useAccountFilter() {
     },
   });
   const ids = useQuery({
-    queryKey: ["account-filter-ids", value],
-    enabled: active && options.data?.mode !== "n8n",
+    queryKey: [
+      "account-filter-ids",
+      value,
+      clients.length,
+      clients[0]?.client_id ?? "",
+      clients.at(-1)?.client_id ?? "",
+    ],
+    enabled: active && options.data?.mode !== "n8n" && clients.length > 0,
     staleTime: 60_000,
     queryFn: async () => {
-      const qs = (Object.keys(value) as (keyof AccountFilter)[])
-        .filter((k) => value[k])
-        .map((k) => `${k}=${encodeURIComponent(value[k])}`)
-        .join("&");
-      const r = await fetch(`/api/account-filters?${qs}`);
-      const out = (await r.json()) as {
-        client_ids?: string[];
-        matched?: number;
-        unmatched?: number;
-      };
-      return out;
+      const r = await fetch("/api/account-filters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clients: clients.map((c) => ({
+            client_id: c.client_id,
+            client_name: c.client_name,
+            parent_name: c.parent_name,
+          })),
+          ...value,
+        }),
+      });
+      return (await r.json()) as { client_ids?: string[]; matched?: number; unmatched?: number };
     },
   });
   const set = useMemo(

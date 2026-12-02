@@ -13,6 +13,42 @@ const json = (body: unknown, status = 200) =>
 export const Route = createFileRoute("/api/account-filters")({
   server: {
     handlers: {
+      /** The clients the screen shows, and the filters: the client_ids that pass (matched by company name). */
+      POST: async ({ request }) => {
+        const mode = await switchMode(SWITCH);
+        if (mode === "n8n") return json({ mode });
+        try {
+          const b = (await request.json()) as Record<string, unknown>;
+          const list = (v: unknown) => (typeof v === "string" && v ? [v.slice(0, 200)] : []);
+          const clients = (Array.isArray(b["clients"]) ? b["clients"] : [])
+            .slice(0, 10000)
+            .map((c) => {
+              const o = (c ?? {}) as Record<string, unknown>;
+              return {
+                client_id: String(o.client_id ?? "").slice(0, 250),
+                client_name: String(o.client_name ?? "").slice(0, 300),
+                parent_name: String(o.parent_name ?? "").slice(0, 300),
+              };
+            });
+          const res = await coreFetch("/v1/accounts/match", {
+            method: "POST",
+            actor: "dashboard",
+            timeoutMs: 15_000,
+            body: {
+              clients,
+              channel: list(b["channel"]),
+              sub_channel: list(b["sub_channel"]),
+              status: list(b["status"]),
+              level: list(b["level"]),
+            },
+          });
+          if (!res.ok) throw new Error(`backend ${res.status}`);
+          return json({ mode, ...((await res.json()) as object) });
+        } catch (err) {
+          console.warn("[account-filters] match failed:", String(err).slice(0, 120));
+          return json({ mode: "n8n" });
+        }
+      },
       /** No query: the dropdown values. With channel / sub_channel / status / level: the client_ids that pass. */
       GET: async ({ request }) => {
         const mode = await switchMode(SWITCH);
