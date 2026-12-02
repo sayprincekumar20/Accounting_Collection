@@ -17,10 +17,16 @@ export const Route = createFileRoute("/api/dv-batches/$")({
       GET: async ({ request, params }) => {
         const path = (params._splat || "").replace(/\/+$/, "");
         if (path === "") return dvEngine("/v1/batches");
-        if (path === "overview") {
-          const channel = new URL(request.url).searchParams.get("channel") || "";
+        if (path === "overview" || path === "accounts") {
+          const q = new URL(request.url).searchParams;
+          const channel = q.get("channel") || "";
           if (!channel || channel.length > 120) return badRequest("Choose a channel");
-          return dvEngine(`/v1/batches/overview?channel=${encodeURIComponent(channel)}`);
+          const status = q.get("status") === "Inactive" ? "Inactive" : "Active";
+          const search = (q.get("q") || "").slice(0, 80);
+          return dvEngine(
+            `/v1/batches/${path}?channel=${encodeURIComponent(channel)}&status=${status}` +
+              (path === "accounts" ? `&q=${encodeURIComponent(search)}` : ""),
+          );
         }
         if (!GET_PATHS.some((r) => r.test(path))) return badRequest("Not found", 404);
         return dvEngine(`/v1/batches/${path}`);

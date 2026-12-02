@@ -12,6 +12,8 @@ export const Route = createFileRoute("/verification/batches/")({
 });
 
 type Overview = { channel: string; active: number; checked: number; left: number };
+type Choice = { id: string; name: string | null; number: string | null; checked: boolean };
+type Choices = { total: number; items: Choice[] };
 
 function BatchesPage() {
   const navigate = useNavigate();
@@ -25,16 +27,38 @@ function BatchesPage() {
     refetchInterval: 15000,
   });
   const [channel, setChannel] = useState("");
+  const [status, setStatus] = useState<"Active" | "Inactive">("Active");
+  const [mode, setMode] = useState<"next" | "pick">("next");
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<string[]>([]); // account ids, in the order chosen = priority
   const [size, setSize] = useState(20);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const overview = useQuery({
-    queryKey: ["dv-batch-overview", channel],
+    queryKey: ["dv-batch-overview", channel, status],
     enabled: !!channel,
     queryFn: () =>
-      dvRequest<Overview>(`/api/dv-batches/overview?channel=${encodeURIComponent(channel)}`),
+      dvRequest<Overview>(
+        `/api/dv-batches/overview?channel=${encodeURIComponent(channel)}&status=${status}`,
+      ),
   });
   const o = overview.data;
+  const choices = useQuery({
+    queryKey: ["dv-batch-accounts", channel, status, search],
+    enabled: !!channel && mode === "pick",
+    queryFn: () =>
+      dvRequest<Choices>(
+        `/api/dv-batches/accounts?channel=${encodeURIComponent(channel)}&status=${status}` +
+          `&q=${encodeURIComponent(search)}`,
+      ),
+  });
+  const names = new Map((choices.data?.items ?? []).map((c) => [c.id, c.name || c.number || c.id]));
+  const toggle = (id: string) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(0, 200)));
+  const changeFilter = (fn: () => void) => {
+    fn();
+    setPicked([]); // the chosen customers belong to one channel + status
+  };
 
   async function start() {
     setBusy(true);
@@ -42,7 +66,9 @@ function BatchesPage() {
     try {
       const b = await dvRequest<BatchReport>("/api/dv-batches", {
         method: "POST",
-        body: JSON.stringify({ channel, size }),
+        body: JSON.stringify(
+          mode === "pick" ? { channel, status, account_ids: picked } : { channel, status, size },
+        ),
       });
       await navigate({ to: "/verification/batches/$batchId", params: { batchId: b.id } });
     } catch (e) {
@@ -56,18 +82,21 @@ function BatchesPage() {
   return (
     <AppShell
       title="Document Verification"
-      subtitle="Check the documents of Active accounts, one channel at a time (no status changes, no emails)"
+      subtitle="Check the documents of accounts by channel and Customer Status, or pick customers yourself (no status changes, no emails)"
       actions={<RefreshButton isFetching={list.isFetching} onRefresh={() => list.refetch()} />}
     >
       <VerificationTabs active="batches" />
 
-      <Panel title="New batch" description="Active accounts not checked in the last 12 months">
+      <Panel
+        title="New batch"
+        description="Accounts not checked in the last 12 months (or pick the customers yourself)"
+      >
         <div className="flex flex-wrap items-end gap-3 px-4 py-4">
           <label className="text-sm">
             <span className="block text-xs font-semibold text-muted-foreground">Channel</span>
             <select
               value={channel}
-              onChange={(e) => setChannel(e.target.value)}
+              onChange={(e) => changeFilter(() => setChannel(e.target.value))}
               className={`${field} min-w-[260px]`}
             >
               <option value="">Choose a channel…</option>
@@ -79,36 +108,144 @@ function BatchesPage() {
             </select>
           </label>
           <label className="text-sm">
-            <span className="block text-xs font-semibold text-muted-foreground">Batch size</span>
-            <input
-              type="number"
-              min={1}
-              max={200}
-              value={size}
-              onChange={(e) => setSize(Number(e.target.value) || 20)}
-              className={`${field} w-24`}
-            />
+            <span className="block text-xs font-semibold text-muted-foreground">
+              Customer Status
+            </span>
+            <select
+              value={status}
+              onChange={(e) =>
+                changeFilter(() => setStatus(e.target.value as "Active" | "Inactive"))
+              }
+              className={`${field} w-32`}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
           </label>
+          <label className="text-sm">
+            <span className="block text-xs font-semibold text-muted-foreground">Accounts</span>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as "next" | "pick")}
+              className={`${field} w-48`}
+            >
+              <option value="next">Next accounts not checked</option>
+              <option value="pick">Pick customers by name</option>
+            </select>
+          </label>
+          {mode === "next" ? (
+            <label className="text-sm">
+              <span className="block text-xs font-semibold text-muted-foreground">Batch size</span>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={size}
+                onChange={(e) => setSize(Number(e.target.value) || 20)}
+                className={`${field} w-24`}
+              />
+            </label>
+          ) : null}
           <button
             type="button"
-            disabled={!channel || busy || !o || o.left === 0}
+            disabled={
+              !channel || busy || (mode === "pick" ? picked.length === 0 : !o || o.left === 0)
+            }
             onClick={start}
             className="h-9 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
-            {busy ? "Starting…" : "Start batch"}
+            {busy
+              ? "Starting…"
+              : mode === "pick"
+                ? `Start batch (${picked.length} chosen)`
+                : "Start batch"}
           </button>
         </div>
         {channel ? (
           <div className="grid grid-cols-3 gap-3 px-4 pb-4 text-sm sm:max-w-xl">
             {overview.isLoading ? (
-              <p className="col-span-3 text-muted-foreground">Counting Active accounts…</p>
+              <p className="col-span-3 text-muted-foreground">Counting {status} accounts…</p>
             ) : o ? (
               <>
-                <Count label="Active accounts" value={o.active} />
+                <Count label={`${status} accounts`} value={o.active} />
                 <Count label="Checked" value={o.checked} />
                 <Count label="Left to check" value={o.left} strong />
               </>
             ) : null}
+          </div>
+        ) : null}
+        {channel && mode === "pick" ? (
+          <div className="mx-4 mb-4 rounded-lg border border-border">
+            <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search customer name or number…"
+                className={`${field} w-72`}
+              />
+              <span className="text-xs text-muted-foreground">
+                {choices.data ? `${choices.data.items.length} of ${choices.data.total} shown` : ""}
+                {" · click names in the order you want them checked (first = highest priority)"}
+              </span>
+              {picked.length ? (
+                <button
+                  type="button"
+                  onClick={() => setPicked([])}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Clear chosen
+                </button>
+              ) : null}
+            </div>
+            {picked.length ? (
+              <ol className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2 text-xs">
+                {picked.map((id, i) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      onClick={() => toggle(id)}
+                      title="Remove"
+                      className="rounded-full bg-primary/10 px-2.5 py-1 font-semibold text-primary"
+                    >
+                      {i + 1}. {names.get(id) ?? id} ×
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            <div className="max-h-72 overflow-y-auto">
+              {choices.isLoading ? (
+                <p className="px-3 py-4 text-sm text-muted-foreground">Loading customers…</p>
+              ) : !choices.data?.items.length ? (
+                <p className="px-3 py-4 text-sm text-muted-foreground">No customers found.</p>
+              ) : (
+                <ul className="divide-y divide-border text-sm">
+                  {choices.data.items.map((c) => {
+                    const at = picked.indexOf(c.id);
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggle(c.id)}
+                          className={`flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 ${at >= 0 ? "bg-primary/5" : ""}`}
+                        >
+                          <span className="w-6 text-xs font-bold tabular-nums text-primary">
+                            {at >= 0 ? at + 1 : ""}
+                          </span>
+                          <span className="flex-1 font-medium">{c.name || "(no name)"}</span>
+                          <span className="text-xs text-muted-foreground">{c.number || ""}</span>
+                          {c.checked ? (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                              checked
+                            </span>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         ) : null}
         {overview.error ? (
@@ -150,7 +287,14 @@ function BatchesPage() {
                           Batch {b.number}
                         </Link>
                       </td>
-                      <td className="px-4 py-3">{b.channel}</td>
+                      <td className="px-4 py-3">
+                        {b.channel}
+                        {b.customer_status === "Inactive" ? (
+                          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">
+                            Inactive
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3 tabular-nums">
                         {b.done} / {b.size}
                       </td>

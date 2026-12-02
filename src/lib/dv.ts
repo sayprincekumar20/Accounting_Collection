@@ -322,6 +322,8 @@ export interface BatchHead {
   id: string;
   number: number;
   channel: string;
+  /** Customer Status of the accounts in the batch (older batches: Active) */
+  customer_status?: "Active" | "Inactive";
   status: "Running" | "Paused" | "Completed";
   size: number;
   done: number;
