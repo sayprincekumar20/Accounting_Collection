@@ -109,3 +109,10 @@ def test_collect_survives_workdrive_errors(db, settings, monkeypatch):
     fake.attachments = [{"id": "187", "name": "permit.jpg", "data": JPEG + b"a"}]
     job2, _ = run(db, s, fake)
     assert any(w["code"] == "WORKDRIVE_FAILED" for w in job2.warnings)
+
+
+def test_two_attachments_with_the_same_name_are_both_kept():
+    wd = FakeWD()
+    out = client_folders.sync_client_folder(wd, "root", "A", "RGFC-1", [
+        ("scan.jpg", b"1"), ("scan.jpg", b"2"), ("scan.jpg", b"2"), ("scan", b"3")])
+    assert out["copied"] == ["scan.jpg", "scan (2).jpg", "scan"]
