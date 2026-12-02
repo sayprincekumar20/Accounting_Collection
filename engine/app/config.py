@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     zoho_client_secret: SecretStr
     zoho_refresh_token: SecretStr
     zoho_max_retries: int = 5
+    # ---- Zoho WorkDrive: a folder per client (see docs/workdrive.md) ----
+    workdrive_enabled: bool = False
+    zoho_workdrive_url: str = "https://workdrive.zoho.com/api/v1"
+    # refresh token with WorkDrive.files.ALL + WorkDrive.team.READ; empty = the CRM token
+    zoho_workdrive_refresh_token: SecretStr | None = None
+    # id of the "Client Documents" team folder (the long id in its WorkDrive web address)
+    workdrive_parent_folder_id: str = ""
+    workdrive_sources: list[str] = ["ATTACHMENT"]   # which Zoho files are copied
     zoho_timeout_seconds: float = 60.0
     zoho_file_fields: list[str] = DEFAULT_FILE_FIELDS
     zoho_snapshot_fields: list[str] = DEFAULT_SNAPSHOT_FIELDS

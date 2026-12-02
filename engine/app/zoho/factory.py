@@ -14,3 +14,14 @@ def get_zoho_client() -> ZohoClient:
     s = get_settings()
     cache = RedisTokenCache(redis.Redis.from_url(s.redis_url), credentials_fingerprint(s))
     return ZohoClient(s, ZohoTokenProvider(s, cache))
+
+
+@lru_cache
+def get_workdrive_client():
+    from app.zoho.workdrive import WorkDriveClient
+    s = get_settings()
+    token = s.zoho_workdrive_refresh_token
+    s2 = s.model_copy(update={"zoho_refresh_token": token}) if token else s
+    cache = RedisTokenCache(redis.Redis.from_url(s.redis_url),
+                            "wd" + credentials_fingerprint(s2))
+    return WorkDriveClient(s, ZohoTokenProvider(s2, cache))
