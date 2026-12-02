@@ -25,9 +25,9 @@ export const Route = createFileRoute("/api/account-filters")({
             .map((c) => {
               const o = (c ?? {}) as Record<string, unknown>;
               return {
-                client_id: String(o.client_id ?? "").slice(0, 250),
-                client_name: String(o.client_name ?? "").slice(0, 300),
-                parent_name: String(o.parent_name ?? "").slice(0, 300),
+                client_id: String(o["client_id"] ?? "").slice(0, 250),
+                client_name: String(o["client_name"] ?? "").slice(0, 300),
+                parent_name: String(o["parent_name"] ?? "").slice(0, 300),
               };
             });
           const res = await coreFetch("/v1/accounts/match", {
