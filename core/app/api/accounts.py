@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.domain.accounts import match_account, name_key, passes
+from app.domain.accounts import UNSET, match_account, name_key, passes
 from app.models import AuditLog, CrmAccount, N8nRow
 from app.security import acting_user, require_service
 from app.switch_gate import require_core_or_dry_run
@@ -89,7 +89,8 @@ def options(session: Session = Depends(get_session)) -> dict[str, Any]:
     accounts = _accounts(session)
 
     def count(field: str) -> list[dict[str, Any]]:
-        c = Counter(a[field] for a in accounts if a[field])
+        c = Counter(a[field] or (UNSET if field == "customer_status" else None) for a in accounts)
+        c.pop(None, None)
         return [{"value": k, "accounts": n} for k, n in sorted(c.items())]
 
     return {

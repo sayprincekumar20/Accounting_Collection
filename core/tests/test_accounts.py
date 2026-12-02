@@ -7,6 +7,8 @@ H = {"X-API-Key": "test-key", "X-Acting-User": "tester"}
 ACC = [
     {"id": "1", "Account_Name": "Hann Philippines, Inc.", "Customer_Status": "Active", "Channel": "Key Accounts - Food Service",
      "Sub_Channel": None, "Account_Level": "Standalone"},
+    {"id": "3", "Account_Name": "Pending Foods", "Customer_Status": "Pending Review"},
+    {"id": "4", "Account_Name": "Blank Status Inc"},
     {"id": "2", "Account_Name": "Raspberry Kitchen Group", "Customer_Status": "Inactive", "Channel": "General Trade - Food Service",
      "Account_Level": "Parent"},
 ]  # fmt: skip
@@ -42,19 +44,16 @@ def _set_core(db):
 def test_import_needs_core_but_dry_run_is_free(client, db):
     assert client.post("/v1/accounts/import", json={"accounts": ACC}, headers=H).status_code == 409
     r = client.post("/v1/accounts/import", json={"accounts": ACC, "dry_run": True}, headers=H)
-    assert r.json() == {"dry_run": True, "would_import": 2}
+    assert r.json() == {"dry_run": True, "would_import": len(ACC)}
 
 
 def test_import_options_and_filter(client, db):
     from app.models import N8nRow
 
     _set_core(db)
-    assert (
-        client.post("/v1/accounts/import", json={"accounts": ACC, "complete": True}, headers=H).json()[
-            "imported"
-        ]
-        == 2
-    )
+    assert client.post("/v1/accounts/import", json={"accounts": ACC, "complete": True}, headers=H).json()[
+        "imported"
+    ] == len(ACC)
     for cid, name in (("HANN___a", "Hann Philippines, Inc."), ("X___b", "Unknown Co")):
         db.add(
             N8nRow(
@@ -65,7 +64,17 @@ def test_import_options_and_filter(client, db):
         )
     db.commit()
     opts = client.get("/v1/accounts/options", headers=H).json()
-    assert opts["status"] == [{"value": "Active", "accounts": 1}, {"value": "Inactive", "accounts": 1}]
+    assert opts["status"] == [
+        {"value": "Active", "accounts": 1}, {"value": "Inactive", "accounts": 1},
+        {"value": "Pending Review", "accounts": 1}, {"value": "Unset", "accounts": 1},
+    ]  # fmt: skip
     r = client.get("/v1/accounts/filter", params={"status": "Active"}, headers=H).json()
     assert r["client_ids"] == ["HANN___a"] and r["unmatched"] == 1
     assert len(client.get("/v1/accounts/filter", headers=H).json()["client_ids"]) == 2
+    db.add(
+        N8nRow(table_name="clients", row_key="B", data={"client_id": "B", "client_name": "Blank Status Inc"})
+    )
+    db.commit()
+    assert client.get("/v1/accounts/filter", params={"status": "Unset"}, headers=H).json()["client_ids"] == [
+        "B"
+    ]

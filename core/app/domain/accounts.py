@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domain.common import s
 
+UNSET = "Unset"  # shown in the Customer Status filter for accounts where Zoho has no status
 _NOISE = re.compile(r"\b(inc|corp|corporation|co|ltd|incorporated|the|company|phils?|philippines)\b")
 
 
@@ -38,6 +39,7 @@ def passes(account: dict[str, Any] | None, f: dict[str, Any]) -> bool:
         ("level", "account_level"),
     ):
         allowed = f.get(key)
-        if allowed and s(account.get(field)) not in allowed:
+        value = s(account.get(field)) or (UNSET if field == "customer_status" else "")
+        if allowed and value not in allowed:
             return False
     return True
