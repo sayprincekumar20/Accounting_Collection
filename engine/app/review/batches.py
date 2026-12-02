@@ -25,8 +25,18 @@ CHECK_AGAIN_DAYS = 365      # an account checked more than a year ago counts as 
 PARALLEL = 2                # accounts checked at the same time per batch
 
 
+STATUSES = ("Active", "Inactive")     # Customer Status a batch can be made of
+
+
 class BatchError(ValueError):
     pass
+
+
+def _status(value: str | None) -> str:
+    value = (value or "Active").strip().capitalize()
+    if value not in STATUSES:
+        raise BatchError("Customer Status must be Active or Inactive")
+    return value
 
 
 # ------------------------------------------------------------------ Zoho
@@ -49,9 +59,12 @@ def _escape(value: str) -> str:
     return "".join(f"\\{c}" if c in "(),\\" else c for c in value)
 
 
-def active_accounts(client, channel: str) -> list[dict]:
+def active_accounts(client, channel: str, status: str = "Active") -> list[dict]:
+    """Accounts of one channel with the given Customer Status (the name is kept: it was Active
+    only at first)."""
     rows = client.search_records(
-        "Accounts", f"((Customer_Status:equals:Active)and(Channel:equals:{_escape(channel)}))")
+        "Accounts", f"((Customer_Status:equals:{_status(status)})"
+                    f"and(Channel:equals:{_escape(channel)}))")
     return [{"id": str(r.get("id")), "name": r.get("Account_Name"),
              "number": r.get("Inventory_Customer_Number")} for r in rows if r.get("id")]
 
@@ -75,29 +88,60 @@ def _checked(db: Session, account_ids: list[str], today: datetime) -> set[str]:
     return {r[0] for r in assessed} | {r[0] for r in empty}
 
 
-def overview(db: Session, client, channel: str) -> dict:
-    accounts = active_accounts(client, channel)
+def overview(db: Session, client, channel: str, status: str = "Active") -> dict:
+    accounts = active_accounts(client, channel, status)
     checked = _checked(db, [a["id"] for a in accounts], datetime.now(UTC))
     last = db.scalar(select(BatchRun).where(BatchRun.channel == channel)
                      .order_by(BatchRun.created_at.desc()).limit(1))
-    return {"channel": channel, "active": len(accounts), "checked": len(checked),
+    return {"channel": channel, "status": _status(status), "active": len(accounts),
+            "checked": len(checked),
             "left": len(accounts) - len(checked),
             "last_batch": _batch_head(db, last) if last else None}
 
 
-def start(db: Session, client, channel: str, size: int, by: str) -> BatchRun:
+def pick_list(db: Session, client, channel: str, status: str = "Active", q: str = "",
+              limit: int = 500) -> dict:
+    """Customer names of a channel + Customer Status to choose from (A-Z, optional search by
+    name or customer number), each marked checked (last 12 months) or not."""
+    accounts = sorted(active_accounts(client, channel, status),
+                      key=lambda a: (a["name"] or "").lower())
+    done = _checked(db, [a["id"] for a in accounts], datetime.now(UTC))
+    needle = (q or "").strip().lower()
+    if needle:
+        accounts = [a for a in accounts if needle in (a["name"] or "").lower()
+                    or needle in (a["number"] or "").lower()]
+    items = [{**a, "checked": a["id"] in done} for a in accounts[:max(1, min(limit, 1000))]]
+    return {"channel": channel, "status": _status(status), "total": len(accounts),
+            "items": items}
+
+
+def start(db: Session, client, channel: str, size: int, by: str, status: str = "Active",
+          account_ids: list[str] | None = None) -> BatchRun:
+    """A batch of `size` accounts not checked yet, or - account_ids - exactly the chosen
+    customers in the order given (the priority; also ones checked before)."""
     running = db.scalar(select(BatchRun).where(BatchRun.status.in_(("Running", "Paused"))))
     if running:
         raise BatchError(f"Batch {running.number} ({running.channel}) is not finished yet; "
                          "finish or complete it first")
+    status = _status(status)
     size = max(1, min(int(size or 20), 200))
-    accounts = active_accounts(client, channel)
-    done = _checked(db, [a["id"] for a in accounts], datetime.now(UTC))
-    left = [a for a in accounts if a["id"] not in done][:size]
+    accounts = active_accounts(client, channel, status)
+    if account_ids:
+        by_id = {a["id"]: a for a in accounts}
+        chosen = list(dict.fromkeys(str(i) for i in account_ids))[:200]
+        unknown = [i for i in chosen if i not in by_id]
+        if unknown:
+            raise BatchError(f"{len(unknown)} chosen customer(s) are not {status} accounts of "
+                             f"{channel} any more; reload the list")
+        left = [by_id[i] for i in chosen]
+    else:
+        done = _checked(db, [a["id"] for a in accounts], datetime.now(UTC))
+        left = [a for a in accounts if a["id"] not in done][:size]
     if not left:
-        raise BatchError(f"No Active account of {channel} is left to check")
+        raise BatchError(f"No {status} account of {channel} is left to check")
     batch = BatchRun(number=(db.scalar(select(func.max(BatchRun.number))) or 0) + 1,
-                     channel=channel, size=len(left), status="Running", created_by=by)
+                     channel=channel, customer_status=status, size=len(left), status="Running",
+                     created_by=by)
     db.add(batch)
     db.flush()
     for i, a in enumerate(left, 1):
@@ -195,7 +239,8 @@ def advance(db: Session, enqueue, parallel: int = PARALLEL) -> dict:
                 continue
             job, created = create_or_get_active_job(db, JobCreate(
                 account_id=item.account_id, customer_number=item.customer_number or None,
-                reason=f"Batch check {batch.number} ({batch.channel})", document_status="YES",
+                reason=(f"Batch check {batch.number} ({batch.channel}"
+                        f"{', ' + batch.customer_status if batch.customer_status == 'Inactive' else ''})"), document_status="YES",
                 source="batch"))
             if created:
                 enqueue(str(job.id))
@@ -253,6 +298,7 @@ def _batch_head(db: Session, b: BatchRun) -> dict:
         BatchItem.batch_id == b.id).group_by(BatchItem.status)).all())
     total = sum(counts.values())
     return {"id": str(b.id), "number": b.number, "channel": b.channel, "status": b.status,
+            "customer_status": b.customer_status or "Active",
             "size": total, "done": sum(counts.get(s, 0) for s in TERMINAL), "counts": counts,
             "created_by": b.created_by,
             "created_at": b.created_at.isoformat() if b.created_at else None,

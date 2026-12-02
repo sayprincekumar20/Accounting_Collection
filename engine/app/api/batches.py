@@ -43,6 +43,8 @@ def _batch(batch_id: uuid.UUID, db: Session) -> BatchRun:
 class StartIn(BaseModel):
     channel: str
     size: int = 20
+    status: str = "Active"                  # Customer Status: Active | Inactive
+    account_ids: list[str] | None = None    # chosen customers, in priority order
 
 
 class SpotIn(BaseModel):
@@ -56,9 +58,16 @@ def channel_list() -> dict:
 
 
 @router.get("/overview")
-def channel_overview(channel: str = Query(..., min_length=2),
+def channel_overview(channel: str = Query(..., min_length=2), status: str = "Active",
                      db: Session = Depends(get_db)) -> dict:
-    return _guard(lambda: svc.overview(db, _client(), channel))
+    return _guard(lambda: svc.overview(db, _client(), channel, status))
+
+
+@router.get("/accounts")
+def account_choices(channel: str = Query(..., min_length=2), status: str = "Active",
+                    q: str = "", db: Session = Depends(get_db)) -> dict:
+    """Customer names to build a batch from."""
+    return _guard(lambda: svc.pick_list(db, _client(), channel, status, q))
 
 
 @router.get("")
@@ -70,7 +79,8 @@ def batch_list(db: Session = Depends(get_db)) -> dict:
 def batch_start(body: StartIn, x_reviewer: str | None = Header(None),
                 db: Session = Depends(get_db)) -> dict:
     who = _reviewer(x_reviewer)
-    b = _guard(lambda: svc.start(db, _client(), body.channel, body.size, who))
+    b = _guard(lambda: svc.start(db, _client(), body.channel, body.size, who,
+                                      body.status, body.account_ids))
     return svc.report(db, b)
 
 

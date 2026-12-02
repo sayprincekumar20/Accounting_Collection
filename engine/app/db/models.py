@@ -374,6 +374,7 @@ class BatchRun(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     number: Mapped[int] = mapped_column(BigInteger, unique=True)
     channel: Mapped[str] = mapped_column(String(120), index=True)
+    customer_status: Mapped[str | None] = mapped_column(String(20))   # Active | Inactive
     size: Mapped[int] = mapped_column()
     status: Mapped[str] = mapped_column(String(20), default="Running", index=True)
     created_by: Mapped[str | None] = mapped_column(String(255))

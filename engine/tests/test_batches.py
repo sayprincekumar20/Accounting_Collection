@@ -212,3 +212,30 @@ def test_every_file_keeps_a_page_in_the_review_even_when_there_are_many_pages(db
     assert len(kept) == 13
     tight = _copy_pages(db, job, storage, review, max_images=5)       # even a tight limit:
     assert {p["file"] for p in tight} == {"CIS.pdf", "PERMIT.pdf", "SEC.pdf", "COR.pdf"}
+
+
+def test_customer_status_filter_and_chosen_customers_in_priority_order(db):
+    zoho = Zoho()
+    batch = svc.start(db, zoho, WET, 20, "Prince", status="Inactive")
+    assert zoho.criteria == f"((Customer_Status:equals:Inactive)and(Channel:equals:{WET}))"
+    assert batch.customer_status == "Inactive" and svc.list_batches(db)[0]["customer_status"] == "Inactive"
+    with pytest.raises(svc.BatchError):
+        svc.start(db, zoho, WET, 20, "Prince", status="Closed")
+    svc.complete(db, batch)
+
+    ids = [zoho.accounts[7]["id"], zoho.accounts[2]["id"], zoho.accounts[7]["id"]]
+    picked = svc.start(db, zoho, WET, 20, "Prince", account_ids=ids)
+    names = [i.account_name for i in db.query(BatchItem).filter_by(batch_id=picked.id)
+             .order_by(BatchItem.position)]
+    assert names == ["STALL 7", "STALL 2"]               # chosen order, no repeats
+    svc.complete(db, picked)
+    with pytest.raises(svc.BatchError):                  # not an account of this list
+        svc.start(db, zoho, WET, 20, "Prince", account_ids=["59062380099999999"])
+
+
+def test_pick_list_is_sorted_searchable_and_marks_checked(db):
+    zoho = Zoho(5)
+    out = svc.pick_list(db, zoho, WET, "Active")
+    assert [i["name"] for i in out["items"]] == [f"STALL {i}" for i in range(5)]
+    assert out["total"] == 5 and not any(i["checked"] for i in out["items"])
+    assert [i["name"] for i in svc.pick_list(db, zoho, WET, q="rgfc-00003")["items"]] == ["STALL 3"]
