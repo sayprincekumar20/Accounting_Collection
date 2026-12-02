@@ -193,3 +193,83 @@ def test_refresh_calls_both_syncs_and_survives_a_failure(monkeypatch):
     out = refresh.run_once("http://x", "k", httpx.Client(transport=httpx.MockTransport(handler)))
     assert seen == ["/v1/accounts/sync", "/v1/invoices/sync"]
     assert out["accounts"].startswith("failed") and out["invoices"].startswith("409")
+
+
+def _zoho_transport():
+    import httpx
+
+    calls = {"token": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method in ("GET", "POST")  # nothing here may change a record in Zoho
+        path = request.url.path
+        if path == "/oauth/v2/token":
+            calls["token"] += 1
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        assert request.headers["authorization"] == "Zoho-oauthtoken t"
+        if path == "/inventory/v1/invoices":
+            q = request.url.params
+            page = int(q["page"])
+            inv = {"invoice_id": f"{q['filter_by']}-{page}", "invoice_number": "X", "customer_id": "c",
+                   "customer_name": "C", "status": "overdue", "date": "2026-11-01", "due_date": "2026-11-15",
+                   "total": 1000, "balance": 500}  # fmt: skip
+            return httpx.Response(200, json={"invoices": [inv], "page_context": {"has_more_page": page < 2}})
+        if path == "/crm/v6/Accounts":
+            first = "page_token" not in request.url.params
+            rec = {"id": "a1" if first else "a2", "Account_Name": "A", "Customer_Status": "Active",
+                   "Parent_Account": {"name": "P", "id": "9"}}  # fmt: skip
+            info = {"more_records": first, "next_page_token": "n"}
+            return httpx.Response(200, json={"data": [rec], "info": info})
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler), calls
+
+
+def test_direct_zoho_connection_reads_invoices_and_accounts_without_n8n(client, db, monkeypatch):
+    import httpx
+
+    from app.api import zoho as zoho_api
+    from app.config import get_settings
+    from app.models import CrmAccount, Invoice
+    from app.zoho_client import ZohoClient
+
+    _mode(db, "core")
+    for k, v in (("ZOHO_CLIENT_ID", "i"), ("ZOHO_CLIENT_SECRET", "s"), ("ZOHO_REFRESH_TOKEN", "r"),
+                 ("ZOHO_ORG_ID", "1")):  # fmt: skip
+        monkeypatch.setenv(k, v)
+    get_settings.cache_clear()
+    transport, calls = _zoho_transport()
+    monkeypatch.setattr(zoho_api, "zoho_factory", lambda s: ZohoClient(s, httpx.Client(transport=transport)))
+    try:
+        r = client.post("/v1/invoices/sync", json={}, headers=H)
+        assert r.status_code == 200, r.text
+        assert r.json()["synced"] == 6  # 3 filters x 2 pages
+        r = client.post("/v1/accounts/sync", json={}, headers=H)
+        assert r.status_code == 200, r.text
+        assert r.json()["imported"] == 2
+    finally:
+        get_settings.cache_clear()
+    assert (
+        db.query(Invoice).count() == 6 and calls["token"] == 2
+    )  # one token per sync, reused for all its pages
+    assert db.query(CrmAccount).filter_by(zoho_id="a1").one().parent_account == "P"
+
+
+def test_direct_zoho_refused_token_is_a_clear_502(client, db, monkeypatch):
+    import httpx
+
+    from app.api import zoho as zoho_api
+    from app.config import get_settings
+    from app.zoho_client import ZohoClient
+
+    _mode(db, "core")
+    for k in ("ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN"):
+        monkeypatch.setenv(k, "x")
+    get_settings.cache_clear()
+    bad = httpx.MockTransport(lambda r: httpx.Response(400, json={"error": "invalid_code"}))
+    monkeypatch.setattr(zoho_api, "zoho_factory", lambda s: ZohoClient(s, httpx.Client(transport=bad)))
+    try:
+        r = client.post("/v1/invoices/sync", json={}, headers=H)
+    finally:
+        get_settings.cache_clear()
+    assert r.status_code == 502 and "invalid_code" in r.text

@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     outbound_enabled: bool = False
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
+    # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).
+    zoho_client_id: str = ""
+    zoho_client_secret: str = ""
+    zoho_refresh_token: str = ""
+    zoho_org_id: str = ""
+    zoho_accounts_url: str = "https://accounts.zoho.com"
+    zoho_inventory_url: str = "https://www.zohoapis.com"
+    zoho_crm_url: str = "https://www.zohoapis.com"
     # Automatic reload of Zoho accounts and invoices. 0 = off. Needs wave2.zoho_sync on `core`.
     auto_refresh_hours: float = 0
     # Address the backend uses to call itself (the refresh calls its own sync endpoints).

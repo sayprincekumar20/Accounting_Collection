@@ -1,0 +1,92 @@
+"""Direct, read-only connection to Zoho (Inventory invoices, CRM accounts) with the backend's own API client.
+
+Replaces the n8n read-only feeds (workflows 36 and 37) once ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET and ZOHO_REFRESH_TOKEN
+are set. Only GET requests (and the token refresh) are ever made: nothing here can change a record in Zoho.
+"""
+
+import time
+from collections.abc import Iterator
+from typing import Any
+
+import httpx
+
+from app.config import Settings
+
+INVOICE_FILTERS = ("Status.Unpaid", "Status.OverDue", "Status.PartiallyPaid")
+ACCOUNT_FIELDS = "Account_Name,Customer_Status,Channel,Sub_Channel,Account_Level,Parent_Account,Collection_Schedule,Modified_Time"
+MAX_PAGES = 60
+
+
+class ZohoError(Exception):
+    pass
+
+
+def direct_enabled(settings: Settings) -> bool:
+    return bool(settings.zoho_client_id and settings.zoho_client_secret and settings.zoho_refresh_token)
+
+
+class ZohoClient:
+    def __init__(self, settings: Settings, http: httpx.Client | None = None):
+        self.s = settings
+        self.http = http or httpx.Client(timeout=60)
+        self._token = ""
+        self._expires = 0.0
+
+    def _access_token(self) -> str:
+        if self._token and time.time() < self._expires - 60:
+            return self._token
+        res = self.http.post(
+            f"{self.s.zoho_accounts_url.rstrip('/')}/oauth/v2/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": self.s.zoho_refresh_token,
+                "client_id": self.s.zoho_client_id,
+                "client_secret": self.s.zoho_client_secret,
+            },
+        )
+        body = res.json() if res.content else {}
+        if res.status_code != 200 or "access_token" not in body:
+            raise ZohoError(f"Zoho refused the token request: {str(body.get('error', res.status_code))[:80]}")
+        self._token = body["access_token"]
+        self._expires = time.time() + float(body.get("expires_in", 3600))
+        return self._token
+
+    def _get(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
+        res = self.http.get(
+            url, params=params, headers={"Authorization": f"Zoho-oauthtoken {self._access_token()}"}
+        )
+        if res.status_code == 204:
+            return {}
+        if res.status_code != 200:
+            raise ZohoError(f"Zoho answered {res.status_code} for {url.rsplit('/', 1)[-1]}")
+        return res.json()
+
+    def open_invoices(self) -> Iterator[tuple[str, dict[str, Any]]]:
+        """Every unpaid, overdue and partly paid invoice, page by page: (filter, invoice)."""
+        url = f"{self.s.zoho_inventory_url.rstrip('/')}/inventory/v1/invoices"
+        for flt in INVOICE_FILTERS:
+            for page in range(1, MAX_PAGES + 1):
+                data = self._get(
+                    url,
+                    {"organization_id": self.s.zoho_org_id, "filter_by": flt, "per_page": 200, "page": page},
+                )
+                for inv in data.get("invoices", []):
+                    yield flt, inv
+                if not (data.get("page_context") or {}).get("has_more_page"):
+                    break
+            else:
+                raise ZohoError(f"{flt}: more than {MAX_PAGES} pages, stopped")
+
+    def accounts(self) -> list[dict[str, Any]]:
+        """Every CRM Account (the page token lets Zoho go past 2,000 records)."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/Accounts"
+        out: list[dict[str, Any]] = []
+        params: dict[str, Any] = {"fields": ACCOUNT_FIELDS, "per_page": 200}
+        for _ in range(MAX_PAGES):
+            data = self._get(url, params)
+            out.extend(data.get("data", []))
+            info = data.get("info") or {}
+            if not info.get("more_records"):
+                return out
+            params = {**params, "page_token": info.get("next_page_token")}
+        raise ZohoError(f"Accounts: more than {MAX_PAGES} pages, stopped")

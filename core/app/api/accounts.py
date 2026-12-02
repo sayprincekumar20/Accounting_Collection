@@ -10,12 +10,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.api import zoho as zoho_api
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.accounts import UNSET, match_account, name_key, passes
 from app.models import AuditLog, CrmAccount, N8nRow
 from app.security import acting_user, require_service
 from app.switch_gate import require_core_or_dry_run
+from app.zoho_client import ZohoError, direct_enabled
 
 router = APIRouter(prefix="/v1", tags=["accounts"], dependencies=[Depends(require_service)])
 SWITCH = "wave2.zoho_sync"
@@ -91,18 +93,25 @@ def sync_accounts(
 ) -> dict[str, Any]:  # fmt: skip
     """Reads the whole Account list from the read-only n8n feed (workflow 36) and stores it. Never writes to Zoho."""
     require_core_or_dry_run(session, SWITCH, body.dry_run)
-    if not settings.accounts_feed_secret:
-        raise HTTPException(status_code=503, detail="ACCOUNTS_FEED_SECRET is not configured")
-    try:
-        res = http.post(f"{settings.n8n_webhook_base.rstrip('/')}/accounts-feed",
-                        headers={"x-feed-secret": settings.accounts_feed_secret}, json={})  # fmt: skip
-        res.raise_for_status()
-        feed = res.json()
-        accounts = [AccountIn.model_validate(a) for a in feed["accounts"]]
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
-        raise HTTPException(
-            status_code=502, detail=f"The accounts feed could not be read: {str(exc)[:150]}"
-        ) from exc
+    if direct_enabled(settings):
+        try:
+            accounts = [AccountIn.model_validate(a) for a in zoho_api.zoho_factory(settings).accounts()]
+        except (httpx.HTTPError, ZohoError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=f"Zoho could not be read: {str(exc)[:150]}") from exc
+        feed = {"complete": True}
+    else:
+        if not settings.accounts_feed_secret:
+            raise HTTPException(status_code=503, detail="ACCOUNTS_FEED_SECRET is not configured")
+        try:
+            res = http.post(f"{settings.n8n_webhook_base.rstrip('/')}/accounts-feed",
+                            headers={"x-feed-secret": settings.accounts_feed_secret}, json={})  # fmt: skip
+            res.raise_for_status()
+            feed = res.json()
+            accounts = [AccountIn.model_validate(a) for a in feed["accounts"]]
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise HTTPException(
+                status_code=502, detail=f"The accounts feed could not be read: {str(exc)[:150]}"
+            ) from exc
     complete = bool(feed.get("complete"))
     existing = session.scalar(select(func.count()).select_from(CrmAccount)) or 0
     if complete and existing and len(accounts) < existing * 0.5:
