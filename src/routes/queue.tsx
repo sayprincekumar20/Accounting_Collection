@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pager } from "@/components/collections/Pager";
 import { createFileRoute } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
+import { useAccountFilter } from "@/components/collections/AccountFilters";
 import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -103,7 +104,18 @@ function useQueue() {
 
 function QueuePage() {
   const { data, isLoading, isFetching, error, refetch } = useQueue();
-  const all = data ?? [];
+  const accountFilter = useAccountFilter(
+    (data ?? []).map((q) => ({
+      client_id: q.client_id,
+      client_name: q.client_name,
+      parent_name: "",
+    })),
+  );
+  const allowByAccount = accountFilter.allow;
+  const all = useMemo(
+    () => (data ?? []).filter((q) => allowByAccount(q.client_id)),
+    [data, allowByAccount],
+  );
   // Live queue = THIS cycle's rows (created, attempted or sent since Wednesday 00:00 Manila), not retired.
   // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this cycle"
   // (Nov 26: 204 shown, 177 real); they stay available through the "Earlier cycles" filter, Stale likewise.
@@ -228,6 +240,7 @@ function QueuePage() {
       </div>
 
       <div className="mt-5">
+        {accountFilter.bar && <div className="mb-5">{accountFilter.bar}</div>}
         <LogFilterBar
           filters={filters}
           onChange={setFilters}
