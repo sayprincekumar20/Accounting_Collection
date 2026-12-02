@@ -132,10 +132,9 @@ def ph_mobile(value) -> str | None:
 # document of this customer is enough; TIN only checked when there is one; Invoice Company Name
 # and Billing Address only need to be filled. All channels: the contact needs a name and a PH
 # mobile OR an email.
-# rules-1.7: the real Zoho Channel value is "General Trade - Traders/Wet Market" (the old
-# "General Trade - Wet Market" is kept too); a valid Government ID (driver's license, etc.)
-# whose name matches the customer or its contact also counts.
-WET_MARKET_CHANNELS = {"GENERAL TRADE - WET MARKET", "GENERAL TRADE - TRADERS/WET MARKET"}
+# rules-1.7: a valid Government ID (driver's license, etc.) whose name matches the customer or
+# its contact also counts. Channel values are compared ignoring case, spacing and dash style.
+WET_MARKET_CHANNELS = {"GENERAL TRADE - WET MARKET"}
 WET_MARKET_DOCUMENTS = ("BIR_2303", "DTI_BN_CERT", "SEC_CERT", "MAYORS_PERMIT",
                         "BARANGAY_CLEARANCE", "FOOD_SAFETY_PERMIT", "GOVERNMENT_ID")
 

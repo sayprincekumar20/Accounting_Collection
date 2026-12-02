@@ -159,12 +159,12 @@ value), the other documents are used: for the address the Customer Information S
 Mayor's permit; for the TIN the other documents in their usual order. Proposals are always
 decided by a reviewer.
 
-## rules-1.7 (2026-12-02): real Channel value; Government ID for Wet Market
+## rules-1.7 (2026-12-02): Government ID for Wet Market
 
-- Zoho's Channel picklist value is **"General Trade - Traders/Wet Market"**. The 1.5 rule only
-  matched "General Trade - Wet Market", so real Wet Market accounts were checked with the full
-  business rules. Both values (spacing and dash variants ignored) now use the Wet Market rule.
-- Wet Market: a valid **Government ID** (driver's license, etc.) also counts, but only when the
-  name on it matches the Account's Owner Name or its Accounting / primary contact.
+- Wet Market (Channel "General Trade - Wet Market"): a valid **Government ID** (driver's license,
+  etc.) also counts, but only when the name on it matches the Account's Owner Name or its
+  Accounting / primary contact.
+- The Wet Market rule applies only when the Account's Channel field says Wet Market. An empty
+  Channel, or "General Trade - Traders", uses the standard business rules.
 - Unchanged: COD and the contact (name + PH mobile or email) are still required; other channels
   do not count a Government ID.
