@@ -79,7 +79,7 @@ def status(session: Session = Depends(get_session)) -> dict[str, Any]:
     live = session.scalar(select(func.count()).select_from(Invoice).where(Invoice.deleted.is_(False))) or 0
     open_balance = session.scalar(
         select(func.coalesce(func.sum(Invoice.balance), 0)).where(
-            Invoice.deleted.is_(False), Invoice.balance > 0
+            Invoice.deleted.is_(False), Invoice.balance > 0, Invoice.status != "void"
         )
     )
     return {"last_event_at": last.isoformat() if last else None, "events_by_kind": by_kind,
