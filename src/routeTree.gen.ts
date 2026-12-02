@@ -25,6 +25,7 @@ import { Route as ViberRouteImport } from './routes/viber'
 import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as WhatsappRouteImport } from './routes/whatsapp'
 import { Route as WorklistRouteImport } from './routes/worklist'
+import { Route as ApiAccountFiltersRouteImport } from './routes/api/account-filters'
 import { Route as ApiApprovalBatchReportRouteImport } from './routes/api/approval-batch-report'
 import { Route as ApiApprovalBatchesRouteImport } from './routes/api/approval-batches'
 import { Route as ApiCallNowRouteImport } from './routes/api/call-now'
@@ -172,6 +173,11 @@ const WhatsappRoute = WhatsappRouteImport.update({
 const WorklistRoute = WorklistRouteImport.update({
   id: '/worklist',
   path: '/worklist',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAccountFiltersRoute = ApiAccountFiltersRouteImport.update({
+  id: '/api/account-filters',
+  path: '/api/account-filters',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiApprovalBatchReportRoute = ApiApprovalBatchReportRouteImport.update({
@@ -539,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -625,6 +632,7 @@ export interface FileRoutesByTo {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -712,6 +720,7 @@ export interface FileRoutesById {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -800,6 +809,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -886,6 +896,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -972,6 +983,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -1059,6 +1071,7 @@ export interface RootRouteChildren {
   VoiceRoute: typeof VoiceRoute
   WhatsappRoute: typeof WhatsappRoute
   WorklistRoute: typeof WorklistRoute
+  ApiAccountFiltersRoute: typeof ApiAccountFiltersRoute
   ApiApprovalBatchReportRoute: typeof ApiApprovalBatchReportRoute
   ApiApprovalBatchesRoute: typeof ApiApprovalBatchesRoute
   ApiCallNowRoute: typeof ApiCallNowRoute
@@ -1233,6 +1246,13 @@ declare module '@tanstack/react-router' {
       path: '/worklist'
       fullPath: '/worklist'
       preLoaderRoute: typeof WorklistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/account-filters': {
+      id: '/api/account-filters'
+      path: '/api/account-filters'
+      fullPath: '/api/account-filters'
+      preLoaderRoute: typeof ApiAccountFiltersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/approval-batch-report': {
@@ -1786,6 +1806,7 @@ const rootRouteChildren: RootRouteChildren = {
   VoiceRoute: VoiceRoute,
   WhatsappRoute: WhatsappRoute,
   WorklistRoute: WorklistRoute,
+  ApiAccountFiltersRoute: ApiAccountFiltersRoute,
   ApiApprovalBatchReportRoute: ApiApprovalBatchReportRoute,
   ApiApprovalBatchesRoute: ApiApprovalBatchesRoute,
   ApiCallNowRoute: ApiCallNowRoute,

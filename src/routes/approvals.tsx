@@ -1,5 +1,6 @@
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useAccountFilter } from "@/components/collections/AccountFilters";
 import { createFileRoute } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -108,7 +109,12 @@ function ApprovalsPage() {
   });
   // Clients whose CRM Account Owner is not in the 'Sales Team' group are never contacted: they are on the
   // 'Other Accounts' tab, not here.
-  const all = useMemo(() => (data ?? []).filter((i) => i.sales_team !== false), [data]);
+  const accountFilter = useAccountFilter();
+  const allowByAccount = accountFilter.allow;
+  const all = useMemo(
+    () => (data ?? []).filter((i) => i.sales_team !== false && allowByAccount(i.client_id)),
+    [data, allowByAccount],
+  );
   // 5+ branch accounts are never texted or called (AR handles them): not in the approval list, shown apart.
   const items = useMemo(() => all.filter((i) => !i.multibranch), [all]);
   const multibranch = useMemo(() => all.filter((i) => i.multibranch), [all]);
@@ -431,6 +437,7 @@ function ApprovalsPage() {
         />
       </div>
 
+      {accountFilter.bar && <div className="mt-5">{accountFilter.bar}</div>}
       <div className="surface-card mt-5 flex flex-wrap items-center gap-2.5 p-3">
         <input
           value={q}
