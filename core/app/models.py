@@ -159,3 +159,22 @@ class Statement(Base):
     as_of: Mapped[str] = mapped_column(String(10))
     confirmed_by: Mapped[str] = mapped_column(String(80))
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CrmAccount(Base):
+    """Read-only copy of the Zoho CRM Accounts fields the dashboard filters on (Channel, Sub Channel, Customer Status,
+    Account Level). Zoho stays the source; nothing is ever written back to it."""
+
+    __tablename__ = "crm_accounts"
+
+    zoho_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(300))
+    name_key: Mapped[str] = mapped_column(String(300), index=True)
+    customer_status: Mapped[str | None] = mapped_column(String(40))
+    channel: Mapped[str | None] = mapped_column(String(120))
+    sub_channel: Mapped[str | None] = mapped_column(String(200))
+    account_level: Mapped[str | None] = mapped_column(String(40))
+    parent_account: Mapped[str | None] = mapped_column(String(300))
+    collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    modified_time: Mapped[str | None] = mapped_column(String(40))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

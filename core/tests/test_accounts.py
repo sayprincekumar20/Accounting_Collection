@@ -1,0 +1,71 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.domain.accounts import match_account, name_key, passes
+
+H = {"X-API-Key": "test-key", "X-Acting-User": "tester"}
+ACC = [
+    {"id": "1", "Account_Name": "Hann Philippines, Inc.", "Customer_Status": "Active", "Channel": "Key Accounts - Food Service",
+     "Sub_Channel": None, "Account_Level": "Standalone"},
+    {"id": "2", "Account_Name": "Raspberry Kitchen Group", "Customer_Status": "Inactive", "Channel": "General Trade - Food Service",
+     "Account_Level": "Parent"},
+]  # fmt: skip
+
+
+def test_name_key_ignores_case_punctuation_and_suffixes():
+    assert name_key("Hann Philippines, Inc.") == name_key("HANN PHILIPPINES INC") == "hann"
+
+
+def test_match_and_filters():
+    by_key = {name_key(a["Account_Name"]): [{"channel": a.get("Channel"), "customer_status": a.get("Customer_Status"),
+                                              "sub_channel": None, "account_level": a.get("Account_Level")}] for a in ACC}  # fmt: skip
+    acct = match_account({"client_name": "HANN PHILIPPINES, INC."}, by_key)
+    assert acct and passes(acct, {"status": ["Active"]}) and not passes(acct, {"status": ["Inactive"]})
+    assert passes(None, {}) and not passes(None, {"channel": ["x"]})
+    assert match_account({"client_name": "Nobody", "parent_name": "Nobody"}, by_key) is None
+
+
+@pytest.fixture()
+def client(db):
+    from app.main import create_app
+
+    return TestClient(create_app())
+
+
+def _set_core(db):
+    from app.models import FeatureSwitch
+
+    db.get(FeatureSwitch, "wave2.zoho_sync").mode = "core"
+    db.commit()
+
+
+def test_import_needs_core_but_dry_run_is_free(client, db):
+    assert client.post("/v1/accounts/import", json={"accounts": ACC}, headers=H).status_code == 409
+    r = client.post("/v1/accounts/import", json={"accounts": ACC, "dry_run": True}, headers=H)
+    assert r.json() == {"dry_run": True, "would_import": 2}
+
+
+def test_import_options_and_filter(client, db):
+    from app.models import N8nRow
+
+    _set_core(db)
+    assert (
+        client.post("/v1/accounts/import", json={"accounts": ACC, "complete": True}, headers=H).json()[
+            "imported"
+        ]
+        == 2
+    )
+    for cid, name in (("HANN___a", "Hann Philippines, Inc."), ("X___b", "Unknown Co")):
+        db.add(
+            N8nRow(
+                table_name="clients",
+                row_key=cid,
+                data={"client_id": cid, "client_name": name, "parent_name": name},
+            )
+        )
+    db.commit()
+    opts = client.get("/v1/accounts/options", headers=H).json()
+    assert opts["status"] == [{"value": "Active", "accounts": 1}, {"value": "Inactive", "accounts": 1}]
+    r = client.get("/v1/accounts/filter", params={"status": "Active"}, headers=H).json()
+    assert r["client_ids"] == ["HANN___a"] and r["unmatched"] == 1
+    assert len(client.get("/v1/accounts/filter", headers=H).json()["client_ids"]) == 2
