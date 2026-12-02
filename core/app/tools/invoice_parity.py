@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
+from app.domain.accounts import name_key
 from app.domain.common import parse_json, s
 from app.domain.groups import is_retired
 from app.models import Invoice, N8nRow
@@ -103,6 +104,26 @@ def explain(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for n in det
         if n in open_back and abs(float(det[n].get("balance") or 0) - float(stored[n].balance or 0)) > 0.01
     ]
+    # Where do the backend-only invoices' customers sit in n8n? (by company name, any branch)
+    where: dict[str, str] = {}
+    for row in rows:
+        state = "retired in n8n (no open balance there)" if is_retired(row) else "active in n8n"
+        names = [row.get("client_name"), row.get("parent_name")]
+        branches = parse_json(row.get("branches_data"), [])
+        names += [b.get("branch_name") for b in branches if isinstance(b, dict)]
+        for nm in names:
+            k = name_key(nm)
+            if k and where.get(k) != "active in n8n":
+                where[k] = state
+    place: Counter[str] = Counter()
+    place_total: dict[str, float] = {}
+    size: Counter[str] = Counter()
+    for n in only_back:
+        w = where.get(name_key(stored[n].customer_name), "not in n8n at all")
+        bal = float(stored[n].balance or 0)
+        place[w] += 1
+        place_total[w] = round(place_total.get(w, 0) + bal, 2)
+        size["under 100" if bal < 100 else "100 to 1,000" if bal < 1000 else "over 1,000"] += 1
     keys = (
         "invoice_number",
         "status",
@@ -120,6 +141,9 @@ def explain(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "only_n8n_total": round(sum(float(det[n].get("balance") or 0) for n in only_n8n), 2),
         "only_n8n_examples": [{k: det[n].get(k) for k in keys} | {"backend": stored[n].status if n in stored else None} for n in only_n8n[:6]],
         "only_backend_by_status": dict(Counter(stored[n].status for n in only_back)),
+        "only_backend_customer_in_n8n": dict(place),
+        "only_backend_total_by_place": place_total,
+        "only_backend_by_size": dict(size),
         "only_backend_total": round(sum(float(stored[n].balance or 0) for n in only_back), 2),
         "only_backend_examples": [{"n": n, "status": stored[n].status, "customer": stored[n].customer_name, "balance": float(stored[n].balance or 0), "due": stored[n].due_date} for n in only_back[:6]],
         "different_examples": [{"n8n": {k: det[n].get(k) for k in keys}, "backend": {"status": stored[n].status, "total": float(stored[n].total or 0), "balance": float(stored[n].balance or 0), "last_modified": stored[n].last_modified}} for n in diff[:5]],
