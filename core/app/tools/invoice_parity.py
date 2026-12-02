@@ -99,9 +99,8 @@ def explain(rows: list[dict[str, Any]]) -> dict[str, Any]:
     det = n8n_details(rows)
     with Session(get_engine()) as session:
         stored = {i.invoice_number: i for i in session.scalars(select(Invoice)) if i.invoice_number}
-    open_back = {
-        n for n, i in stored.items() if not i.deleted and float(i.balance or 0) > 0 and i.status != "void"
-    }
+    pct = get_settings().min_balance_pct
+    open_back = {n for n, i in stored.items() if is_collectible(i.balance, i.total, i.status, i.deleted, pct)}
     only_n8n = [n for n in det if n not in open_back]
     only_back = [n for n in open_back if n not in det]
     diff = [
