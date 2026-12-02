@@ -6,15 +6,19 @@ core = logged and applied (invoice copy / CRM account fields updated)."""
 
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.accounts import name_key
 from app.domain.zoho_events import invoice_fields, parse_event
-from app.models import CrmAccount, FeatureSwitch, Invoice, ZohoEvent
-from app.security import require_service
+from app.models import AuditLog, CrmAccount, FeatureSwitch, Invoice, ZohoEvent
+from app.security import acting_user, require_service
+from app.switch_gate import require_core_or_dry_run
 
 router = APIRouter(prefix="/v1", tags=["zoho"], dependencies=[Depends(require_service)])
 SWITCH = "wave2.zoho_sync"
@@ -84,3 +88,76 @@ def status(session: Session = Depends(get_session)) -> dict[str, Any]:
     )
     return {"last_event_at": last.isoformat() if last else None, "events_by_kind": by_kind,
             "invoices": live, "open_balance": float(open_balance or 0)}  # fmt: skip
+
+
+FEED_FILTERS = ("Status.Unpaid", "Status.OverDue", "Status.PartiallyPaid")
+MAX_CALLS_PER_FILTER = 30
+
+
+def get_feed_client() -> httpx.Client:
+    return httpx.Client(timeout=150)
+
+
+class InvoiceSyncRequest(BaseModel):
+    dry_run: bool = False
+
+
+@router.post("/invoices/sync")
+def sync_invoices(
+    body: InvoiceSyncRequest, session: Session = Depends(get_session), user: str = Depends(acting_user),
+    settings: Settings = Depends(get_settings), http: httpx.Client = Depends(get_feed_client),
+) -> dict[str, Any]:  # fmt: skip
+    """First load and safety poll: reads every open invoice through the read-only n8n feed (workflow 37), page by page.
+    Open invoices that are no longer in the list (paid or voided since) are closed here. Never writes to Zoho."""
+    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    if not settings.accounts_feed_secret:
+        raise HTTPException(status_code=503, detail="ACCOUNTS_FEED_SECRET is not configured")
+    url = f"{settings.n8n_webhook_base.rstrip('/')}/invoices-feed"
+    seen: dict[str, dict[str, Any]] = {}
+    calls = 0
+    try:
+        for flt in FEED_FILTERS:
+            page: int | None = 1
+            for _ in range(MAX_CALLS_PER_FILTER):
+                if page is None:
+                    break
+                res = http.post(url, headers={"x-feed-secret": settings.accounts_feed_secret},
+                                json={"filter": flt, "page": page})  # fmt: skip
+                res.raise_for_status()
+                out = res.json()
+                calls += 1
+                for inv in out["invoices"]:
+                    seen[str(inv["invoice_id"])] = inv
+                page = out.get("next_page")
+            else:
+                raise HTTPException(
+                    status_code=502, detail=f"{flt}: more pages than {MAX_CALLS_PER_FILTER} calls, stopped"
+                )
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            status_code=502, detail=f"The invoices feed could not be read: {str(exc)[:150]}"
+        ) from exc
+    open_now = list(session.scalars(select(Invoice).where(Invoice.deleted.is_(False), Invoice.balance > 0)))
+    gone = [i for i in open_now if i.invoice_id not in seen and i.status != "void"]
+    if open_now and len(gone) > max(20, len(open_now) * 0.5):
+        raise HTTPException(status_code=409, detail=f"{len(gone)} of {len(open_now)} stored open invoices are missing from the feed: refusing to close them")  # fmt: skip
+    summary = {
+        "feed_calls": calls,
+        "open_in_zoho": len(seen),
+        "stored_open_before": len(open_now),
+        "would_close": len(gone),
+    }
+    if body.dry_run:
+        return {"dry_run": True, **summary}
+    for inv_id, rec in seen.items():
+        inv = session.get(Invoice, inv_id) or Invoice(invoice_id=inv_id, raw={})
+        for k, v in invoice_fields(rec).items():
+            setattr(inv, k, v)
+        inv.deleted = False
+        inv.raw = rec
+        session.add(inv)
+    for inv in gone:
+        inv.status, inv.balance = "closed", 0
+    session.add(AuditLog(actor=user, action="invoices.sync", subject_type="invoices", detail=summary))
+    session.commit()
+    return {"synced": len(seen), "closed": len(gone), **summary}

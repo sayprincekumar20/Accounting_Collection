@@ -87,3 +87,54 @@ def test_voided_invoices_are_not_in_the_open_balance(client, db):
     )
     s = client.get("/v1/zoho/status", headers=H).json()
     assert s["invoices"] == 2 and s["open_balance"] == 400.5
+
+
+def _feed(client, pages_by_filter, status=200):
+    import httpx
+
+    from app.api.zoho import get_feed_client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-feed-secret"] == "feed-secret"
+        b = json.loads(request.content)
+        pages = pages_by_filter.get(b["filter"], [[]])
+        i = b["page"] - 1
+        return httpx.Response(
+            status, json={"invoices": pages[i], "next_page": b["page"] + 1 if i + 1 < len(pages) else None}
+        )
+
+    client.app.dependency_overrides[get_feed_client] = lambda: httpx.Client(
+        transport=httpx.MockTransport(handler)
+    )
+
+
+def test_invoice_sync_pages_loads_and_closes_what_is_no_longer_open(client, db, monkeypatch):
+    from app.config import get_settings
+    from app.models import Invoice
+
+    monkeypatch.setenv("ACCOUNTS_FEED_SECRET", "feed-secret")
+    get_settings.cache_clear()
+
+    def mk(n, bal=100):
+        return {**INV, "invoice_id": str(n), "invoice_number": f"I{n}", "balance": bal, "status": "overdue"}
+
+    try:
+        _feed(client, {"Status.Unpaid": [[mk(1), mk(2)], [mk(3)]], "Status.OverDue": [[mk(2)]]})
+        assert client.post("/v1/invoices/sync", json={"dry_run": True}, headers=H).json()["open_in_zoho"] == 3
+        assert client.post("/v1/invoices/sync", json={}, headers=H).status_code == 409  # switch not on core
+        _mode(db, "core")
+        r = client.post("/v1/invoices/sync", json={}, headers=H).json()
+        assert r["synced"] == 3 and r["feed_calls"] == 4 and db.query(Invoice).count() == 3
+        _feed(client, {"Status.Unpaid": [[mk(1), mk(2)]]})  # invoice 3 was paid meanwhile
+        r = client.post("/v1/invoices/sync", json={}, headers=H).json()
+        db.expire_all()
+        assert (
+            r["closed"] == 1
+            and db.get(Invoice, "3").status == "closed"
+            and float(db.get(Invoice, "3").balance) == 0
+        )
+        _feed(client, {}, status=500)
+        assert client.post("/v1/invoices/sync", json={}, headers=H).status_code == 502
+    finally:
+        client.app.dependency_overrides.clear()
+        get_settings.cache_clear()
