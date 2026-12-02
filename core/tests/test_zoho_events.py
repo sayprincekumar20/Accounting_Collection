@@ -75,3 +75,15 @@ def test_account_event_updates_the_filter_fields_and_unknown_is_only_logged(clie
     assert db.get(CrmAccount, "5").customer_status == "Inactive"
     r = client.post("/v1/zoho/events", json={"nothing": 1}, headers=H).json()
     assert r["kind"] == "unknown" and r["applied"] is False
+
+
+def test_voided_invoices_are_not_in_the_open_balance(client, db):
+    _mode(db, "core")
+    client.post("/v1/zoho/events", json={"invoice": INV}, headers=H)
+    client.post(
+        "/v1/zoho/events",
+        json={"invoice": {**INV, "invoice_id": "100", "status": "void", "balance": 50}},
+        headers=H,
+    )
+    s = client.get("/v1/zoho/status", headers=H).json()
+    assert s["invoices"] == 2 and s["open_balance"] == 400.5
