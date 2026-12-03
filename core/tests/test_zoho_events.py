@@ -192,7 +192,7 @@ def test_refresh_calls_both_syncs_and_survives_a_failure(monkeypatch):
         return httpx.Response(409, text="wave2.zoho_sync is on 'n8n'")
 
     out = refresh.run_once("http://x", "k", httpx.Client(transport=httpx.MockTransport(handler)))
-    assert seen == ["/v1/accounts/sync", "/v1/invoices/sync", "/v1/contacts/sync"]
+    assert seen == ["/v1/accounts/sync", "/v1/invoices/sync", "/v1/contacts/sync", "/v1/sales-team/sync"]
     assert out["accounts"].startswith("failed") and out["invoices"].startswith("409")
 
 

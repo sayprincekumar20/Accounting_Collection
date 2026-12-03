@@ -185,6 +185,18 @@ class CrmAccount(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class SalesTeamMember(Base):
+    """CRM users who belong to the 'Sales Team' group. A client whose Account Owner is not in this list is never
+    contacted (it goes to 'Other accounts'). Read-only copy of Zoho."""
+
+    __tablename__ = "sales_team_members"
+
+    name_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    full_name: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str] = mapped_column(String(40))
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CrmContact(Base):
     """Read-only copy of the Zoho CRM Contacts (the people the dashboard contacts). Never written back."""
 

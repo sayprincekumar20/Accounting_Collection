@@ -29,7 +29,8 @@ from app.domain.data_quality import (
     split_parents,
 )
 from app.domain.invoice_rules import is_collectible
-from app.models import Approval, AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
+from app.domain.sales_team import apply_sales_team
+from app.models import Approval, AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice, SalesTeamMember
 from app.security import acting_user, require_service
 from app.switch_gate import require_core_or_dry_run
 from app.zoho_client import ZohoError, direct_enabled
@@ -210,7 +211,9 @@ def build_clients(session: Session, settings: Settings, today: str) -> list[dict
         b = build_branch(entries[cid], sorted(invs, key=lambda x: x["due_date"] or ""), today)
         if b:
             branches.append(b)
-    return group_clients(branches)
+    clients = group_clients(branches)
+    apply_sales_team(clients, {m.name_key for m in session.scalars(select(SalesTeamMember))})
+    return clients
 
 
 @router.get("/clients/built")

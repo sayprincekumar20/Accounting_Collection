@@ -15,6 +15,7 @@ from app.api import (
     health,
     issues,
     logs,
+    sales_team,
     statements,
     switches,
     zoho,
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(accounts.router)
     app.include_router(zoho.router)
     app.include_router(contacts.router)
+    app.include_router(sales_team.router)
     return app
 
 

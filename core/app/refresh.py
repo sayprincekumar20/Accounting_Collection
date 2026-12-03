@@ -32,6 +32,7 @@ def run_once(
         ("accounts", "/v1/accounts/sync"),
         ("invoices", "/v1/invoices/sync"),
         ("contacts", "/v1/contacts/sync"),
+        ("sales_team", "/v1/sales-team/sync"),
     ):
         try:
             res = client.post(f"{base}{path}", json={"dry_run": False}, headers=headers)

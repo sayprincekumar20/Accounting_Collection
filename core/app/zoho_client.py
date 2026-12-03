@@ -109,6 +109,28 @@ class ZohoClient:
             params = {**params, "page_token": info.get("next_page_token")}
         raise ZohoError(f"Contacts: more than {MAX_PAGES} pages, stopped")
 
+    def users(self) -> list[dict[str, Any]]:
+        """Every active CRM user (id, full name)."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/users"
+        out: list[dict[str, Any]] = []
+        for page in range(1, MAX_PAGES + 1):
+            data = self._get(url, {"type": "ActiveUsers", "per_page": 200, "page": page})
+            out.extend(data.get("users", []))
+            if not (data.get("info") or {}).get("more_records"):
+                return out
+        raise ZohoError(f"Users: more than {MAX_PAGES} pages, stopped")
+
+    def user_group_names(self, user_id: str) -> list[str]:
+        """The names of the CRM user groups this user belongs to (none: an empty list)."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/users/{user_id}/actions/associated_groups"
+        names: list[str] = []
+        for page in range(1, 20):
+            data = self._get(url, {"per_page": 200, "page": page})
+            names.extend(str(g.get("name") or "") for g in data.get("user_groups", []))
+            if not (data.get("info") or {}).get("more_records"):
+                break
+        return names
+
     def inventory_customer(self, customer_id: str) -> dict[str, Any]:
         """One Inventory customer: its CRM links (zcrm_contact_id, zcrm_account_id) and payment terms."""
         url = f"{self.s.zoho_inventory_url.rstrip('/')}/inventory/v1/contacts/{customer_id}"
