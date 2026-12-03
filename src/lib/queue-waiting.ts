@@ -1,12 +1,59 @@
-/** The Reminder Queue shows only the entries that are still waiting for something. Sent, skipped, paid, held,
- *  suppressed and failed entries stay reachable through the status filter, but they are not "in the queue". */
-export const WAITING_STATUSES = [
-  "WAITING_APPROVAL",
+/** The Reminder Queue shows only clients Accounting has approved on the Approve page, for this weekly cycle.
+ *  Entries still waiting for approval are not shown here (they live on Approve). Skipped, held, suppressed and
+ *  paid entries stay reachable through the status filter. */
+export const QUEUE_STATUSES_SHOWN = [
   "WAITING_SCHEDULE",
   "PENDING",
   "WAITING_QUOTA",
+  "FAILED",
+  "SENT",
 ] as const;
 
-export function isWaiting(status: string | null | undefined): boolean {
-  return (WAITING_STATUSES as readonly string[]).includes(String(status ?? "").toUpperCase());
+export function isInQueue(status: string | null | undefined): boolean {
+  return (QUEUE_STATUSES_SHOWN as readonly string[]).includes(String(status ?? "").toUpperCase());
+}
+
+export type AgentProgress = "not_yet" | "tried" | "sent" | "failed";
+
+export interface AgentState {
+  progress: AgentProgress;
+  label: string;
+  note: string;
+}
+
+/** Has the agent tried to reach the client through the channel yet, and if not, why not. */
+export function agentState(row: {
+  queue_status: string;
+  attempted_date?: string | null;
+  sent_date?: string | null;
+  collection_schedule?: string | null;
+  preferred_channel?: string | null;
+}): AgentState {
+  const st = String(row.queue_status ?? "").toUpperCase();
+  const channel = String(row.preferred_channel ?? "").trim();
+  if (row.sent_date || st === "SENT") {
+    return { progress: "sent", label: "Sent", note: channel ? `via ${channel}` : "" };
+  }
+  if (st === "FAILED") {
+    return { progress: "failed", label: "Tried, failed", note: "needs a retry" };
+  }
+  if (row.attempted_date) {
+    return { progress: "tried", label: "Tried", note: channel ? `via ${channel}` : "" };
+  }
+  const when = String(row.collection_schedule ?? "").trim();
+  if (st === "WAITING_SCHEDULE") {
+    return {
+      progress: "not_yet",
+      label: "Not yet",
+      note: when ? `waits for ${when}` : "waits for its collection day",
+    };
+  }
+  if (st === "WAITING_QUOTA") {
+    return { progress: "not_yet", label: "Not yet", note: "waits for message quota" };
+  }
+  return {
+    progress: "not_yet",
+    label: "Not yet",
+    note: when ? `preferred day: ${when}` : "ready to go",
+  };
 }

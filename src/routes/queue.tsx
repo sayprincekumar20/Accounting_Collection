@@ -1,4 +1,4 @@
-import { isWaiting } from "@/lib/queue-waiting";
+import { agentState, isInQueue } from "@/lib/queue-waiting";
 import { useEffect, useMemo, useState } from "react";
 import { Pager } from "@/components/collections/Pager";
 import { createFileRoute } from "@tanstack/react-router";
@@ -54,12 +54,13 @@ interface QueueRow {
   sent_date: string;
   trigger_source?: string;
   requested_by?: string;
+  collection_schedule?: string;
 }
 
 const QUEUE_STATUSES = [
-  { value: "all", label: "Waiting in queue (default)" },
-  { value: "q_ALL", label: "Everything this cycle (incl. sent, skipped)" },
-  { value: "q_WAITING_APPROVAL", label: "Waiting for approval" },
+  { value: "all", label: "Approved, in queue (default)" },
+  { value: "q_ALL", label: "Everything this cycle except not approved" },
+  { value: "q_NOTYET", label: "Agent has not tried yet" },
   { value: "q_WAITING_SCHEDULE", label: "Waiting for collection day" },
   { value: "q_PENDING", label: "Pending" },
   { value: "q_WAITING_QUOTA", label: "Waiting on quota" },
@@ -128,23 +129,28 @@ function QueuePage() {
     );
   const queue = all.filter((q) => q.queue_status.toUpperCase() !== "STALE" && inCycle(q));
   const earlier = all.filter((q) => q.queue_status.toUpperCase() !== "STALE" && !inCycle(q));
-  const sent = queue.filter((q) => q.queue_status.toUpperCase() === "SENT");
-  const waiting = queue.filter((q) => q.queue_status.toUpperCase() === "WAITING_QUOTA");
-  const skipped = queue.filter((q) => q.queue_status.toUpperCase().startsWith("SKIPPED"));
-  // Not approved by Accounting yet this cycle: never texted or called until approved (Contact Approvals).
-  const awaitingApproval = queue.filter((q) => q.queue_status.toUpperCase() === "WAITING_APPROVAL");
+  // Only clients Accounting approved on the Approve page are in the queue; not-approved ones stay on Approve.
+  const approved = queue.filter((q) => isInQueue(q.queue_status));
+  const sent = approved.filter((q) => agentState(q).progress === "sent");
+  const notYet = approved.filter((q) => agentState(q).progress === "not_yet");
+  const triedOnly = approved.filter((q) => agentState(q).progress === "failed");
+  const waiting = approved.filter((q) => q.queue_status.toUpperCase() === "WAITING_QUOTA");
   const [filters, setFilters, clearFilters] = useLogFilters("queue");
   const statusIsMine = QUEUE_STATUSES.some((o) => o.value === filters.status);
   const wanted = statusIsMine && filters.status !== "all" ? filters.status.slice(2) : "";
-  // Default view: only what is actually waiting. Other statuses are reached through the cards / status filter.
-  const waitingNow = queue.filter((q) => isWaiting(q.queue_status));
+  // Default view: the approved clients of this cycle. Other statuses are reached through the cards / status filter.
+  const notApproved = (q: QueueRow) => q.queue_status.toUpperCase() === "WAITING_APPROVAL";
   const visible = (
-    wanted === "STALE" ? all : wanted === "EARLIER" ? earlier : wanted === "ALL" ? queue : queue
+    wanted === "STALE" ? all : wanted === "EARLIER" ? earlier : queue.filter((q) => !notApproved(q))
   ).filter(
     (q) =>
       (wanted === ""
-        ? isWaiting(q.queue_status)
-        : wanted === "EARLIER" || wanted === "ALL" || q.queue_status.toUpperCase() === wanted) &&
+        ? isInQueue(q.queue_status)
+        : wanted === "EARLIER" || wanted === "ALL"
+          ? true
+          : wanted === "NOTYET"
+            ? isInQueue(q.queue_status) && agentState(q).progress === "not_yet"
+            : q.queue_status.toUpperCase() === wanted) &&
       matchesLogFilters(
         {
           name: q.client_name,
@@ -215,28 +221,32 @@ function QueuePage() {
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
-          label="Waiting in queue"
-          value={String(waitingNow.length)}
-          hint={peso(waitingNow.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          label="Approved, in queue"
+          value={String(approved.length)}
+          hint={peso(approved.reduce((s, q) => s + Number(q.collection_amount), 0))}
           tone="primary"
           onClick={() => setFilters({ status: "all" })}
           active={filters.status === "all"}
         />
         <StatCard
-          label="Waiting for approval"
-          value={String(awaitingApproval.length)}
-          hint={
-            peso(awaitingApproval.reduce((s, q) => s + Number(q.collection_amount), 0)) +
-            " · approve on Contact Approvals"
-          }
-          onClick={() => toggle("q_WAITING_APPROVAL")}
-          active={filters.status === "q_WAITING_APPROVAL"}
+          label="Agent has not tried yet"
+          value={String(notYet.length)}
+          hint={peso(notYet.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          onClick={() => toggle("q_NOTYET")}
+          active={filters.status === "q_NOTYET"}
         />
         <StatCard
-          label="Sent"
+          label="Agent tried: sent"
           value={String(sent.length)}
           onClick={() => toggle("q_SENT")}
           active={filters.status === "q_SENT"}
+        />
+        <StatCard
+          label="Tried, failed"
+          value={String(triedOnly.length)}
+          hint="needs a retry"
+          onClick={() => toggle("q_FAILED")}
+          active={filters.status === "q_FAILED"}
         />
         <StatCard
           label="Waiting on quota"
@@ -244,13 +254,6 @@ function QueuePage() {
           hint={peso(waiting.reduce((s, q) => s + Number(q.collection_amount), 0))}
           onClick={() => toggle("q_WAITING_QUOTA")}
           active={filters.status === "q_WAITING_QUOTA"}
-        />
-        <StatCard
-          label="Skipped"
-          value={String(skipped.length)}
-          hint="5+ branches or do-not-contact sales person"
-          onClick={() => toggle("q_SKIPPED_MULTIBRANCH")}
-          active={filters.status === "q_SKIPPED_MULTIBRANCH"}
         />
       </div>
 
@@ -261,7 +264,7 @@ function QueuePage() {
           onChange={setFilters}
           onClear={clearFilters}
           shown={visible.length}
-          total={wanted === "" ? waitingNow.length : queue.length}
+          total={wanted === "" ? approved.length : queue.length}
           statusOptions={QUEUE_STATUSES}
           rangeLabel="Any activity date"
           searchPlaceholder="Search client, contact, invoice, channel…"
@@ -273,7 +276,7 @@ function QueuePage() {
           {isLoading ? <SkeletonRows /> : null}
           {error ? <p className="p-4 text-sm text-destructive">Could not load the queue.</p> : null}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[920px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                   <th className="px-4 py-2.5 font-semibold">Client</th>
@@ -281,6 +284,7 @@ function QueuePage() {
                   <th className="px-4 py-2.5 font-semibold">Fallback</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
                   <th className="px-4 py-2.5 font-semibold">Due</th>
+                  <th className="px-4 py-2.5 font-semibold">Agent</th>
                   <th className="px-4 py-2.5 font-semibold">Sent</th>
                   <th className="px-4 py-2.5 font-semibold">Status</th>
                   <th className="px-4 py-2.5 font-semibold">Source</th>
@@ -308,6 +312,12 @@ function QueuePage() {
                       {peso(q.collection_amount)}
                     </td>
                     <td className="px-4 py-3">{shortDate(q.due_date)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="font-semibold">{agentState(q).label}</span>
+                      {agentState(q).note ? (
+                        <span className="block text-muted-foreground">{agentState(q).note}</span>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
                       {q.sent_date ? shortDate(q.sent_date) : "—"}
                     </td>
@@ -321,7 +331,7 @@ function QueuePage() {
                 ))}
                 {!isLoading && visible.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
                       No queue entries match.
                     </td>
                   </tr>
