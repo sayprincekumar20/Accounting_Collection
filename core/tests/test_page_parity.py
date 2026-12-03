@@ -1,4 +1,4 @@
-from app.tools.page_parity import approvals_carry, as_n8n_shape, sections, why_lost
+from app.tools.page_parity import approvals_carry, as_n8n_shape, biggest_differences, sections, why_lost
 
 
 def row(cid, overdue, current=0, ids="1", sales=True, internal=False):
@@ -58,3 +58,10 @@ def test_why_an_approved_company_is_gone():
     assert why["Nobody"].startswith("no invoice")
     assert why["Paid Corp"].startswith("has invoices but none collectible")
     assert why["Open Corp"].startswith("HAS collectible")
+
+
+def test_biggest_differences_are_per_company_and_say_where_they_exist():
+    n8n = [row("A___x", 10), row("B___x", 5)]
+    backend = [row("A___y", 10, 3), row("C___z", 50)]
+    out = biggest_differences(n8n, backend)
+    assert [(r["company"], r["difference"], r["only_in"]) for r in out] == [("c", 50.0, "backend"), ("b", -5.0, "n8n"), ("a", 3.0, "both")]  # fmt: skip

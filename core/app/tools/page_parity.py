@@ -83,8 +83,38 @@ def why_lost(names: list[str], invoices: list[dict[str, Any]], min_pct: float) -
             why = "has invoices but none collectible now (paid, or below the minimum balance)"
         else:
             why = "HAS collectible invoices but is not in the client list: investigate"
-        out.append({"company": name, "why": why, "invoices_found": len(mine), "collectible": len(open_)})
+        words = " ".join(key.split()[:2])
+        similar = sorted(
+            {
+                s(i.get("customer_name"))
+                for i in invoices
+                if words and words in s(i.get("customer_name")).lower()
+            }
+        )
+        out.append({"company": name, "why": why, "invoices_found": len(mine), "collectible": len(open_), "similar_names_in_zoho": similar[:5]})  # fmt: skip
     return out
+
+
+def biggest_differences(
+    n8n: list[dict[str, Any]], backend: list[dict[str, Any]], top: int = 15
+) -> list[dict[str, Any]]:
+    """Per company (the part of client_id before '___'): the money on each side, largest gaps first."""
+
+    def total(rows: list[dict[str, Any]]) -> dict[str, list[float]]:
+        out: dict[str, list[float]] = {}
+        for r in rows:
+            v = out.setdefault(company_key(r.get("client_id")), [0.0, 0.0])
+            v[0] += float(r.get("overdue_total") or 0)
+            v[1] += float(r.get("current_total") or 0)
+        return out
+
+    a, b = total(n8n), total(backend)
+    rows = []
+    for k in set(a) | set(b):
+        x, y = a.get(k, [0.0, 0.0]), b.get(k, [0.0, 0.0])
+        if abs(sum(y) - sum(x)) > 0.01:
+            rows.append({"company": k, "n8n_overdue": round(x[0], 2), "n8n_current": round(x[1], 2), "backend_overdue": round(y[0], 2), "backend_current": round(y[1], 2), "difference": round(sum(y) - sum(x), 2), "only_in": "backend" if k not in a else "n8n" if k not in b else "both"})  # fmt: skip
+    return sorted(rows, key=lambda r: -abs(r["difference"]))[:top]
 
 
 def main() -> int:
@@ -111,6 +141,9 @@ def main() -> int:
         "n8n": sections([r for r in n8n if not is_retired(r)], today),
         "backend": sections(backend, today),
         "approvals": carry,
+        "biggest_differences_per_company": biggest_differences(
+            [r for r in n8n if not is_retired(r)], backend
+        ),
         "note": "Backend does not read the Sales Team yet: its 'not contacted' section only holds internal accounts.",
     }
     print(json.dumps(out, indent=1, default=str))
