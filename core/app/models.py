@@ -175,6 +175,7 @@ class CrmAccount(Base):
     sub_channel: Mapped[str | None] = mapped_column(String(200))
     account_level: Mapped[str | None] = mapped_column(String(40))
     parent_account: Mapped[str | None] = mapped_column(String(300))
+    parent_account_id: Mapped[str | None] = mapped_column(String(40))
     collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     modified_time: Mapped[str | None] = mapped_column(String(40))
     credit_terms: Mapped[str | None] = mapped_column(String(120))
@@ -191,10 +192,10 @@ class CrmContact(Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     account_id: Mapped[str | None] = mapped_column(String(40), index=True)
-    full_name: Mapped[str | None] = mapped_column(String(300))
-    mobile: Mapped[str | None] = mapped_column(String(60))
-    phone: Mapped[str | None] = mapped_column(String(60))
-    email: Mapped[str | None] = mapped_column(String(300))
+    full_name: Mapped[str | None] = mapped_column(Text)
+    mobile: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
     contact_of: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     modified_time: Mapped[str | None] = mapped_column(String(40))
@@ -207,14 +208,14 @@ class InventoryCustomer(Base):
     __tablename__ = "inventory_customers"
 
     customer_id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    contact_name: Mapped[str | None] = mapped_column(String(300))
+    contact_name: Mapped[str | None] = mapped_column(Text)
     zcrm_contact_id: Mapped[str | None] = mapped_column(String(40))
     zcrm_account_id: Mapped[str | None] = mapped_column(String(40))
     payment_terms: Mapped[int | None] = mapped_column(Integer)
-    payment_terms_label: Mapped[str | None] = mapped_column(String(80))
-    email: Mapped[str | None] = mapped_column(String(300))
-    phone: Mapped[str | None] = mapped_column(String(60))
-    mobile: Mapped[str | None] = mapped_column(String(60))
+    payment_terms_label: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    mobile: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

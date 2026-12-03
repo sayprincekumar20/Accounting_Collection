@@ -11,6 +11,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import zoho as zoho_api
@@ -108,7 +109,13 @@ def sync_contacts(
         ))  # fmt: skip
     summary["failed_reads"] = failed
     session.add(AuditLog(actor=user, action="contacts.sync", subject_type="crm_contacts", detail=summary))
-    session.commit()
+    try:
+        session.commit()
+    except SQLAlchemyError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=500, detail=f"Saving failed: {type(exc).__name__}: {str(exc)[:300]}"
+        ) from exc
     return summary
 
 
@@ -143,7 +150,15 @@ def directory(
         if c.account_id:
             by_account.setdefault(c.account_id, []).append(d)
     accounts = {a.zoho_id: a for a in session.scalars(select(CrmAccount))}
-    acols = ("name", "parent_account", "credit_terms", "credit_limit", "industry", "owner_name")
+    acols = (
+        "name",
+        "parent_account",
+        "parent_account_id",
+        "credit_terms",
+        "credit_limit",
+        "industry",
+        "owner_name",
+    )
     rows = []
     for cid, name in customers.items():
         i = inv.get(cid)
@@ -151,8 +166,9 @@ def directory(
         linked = by_id.get(i.zcrm_contact_id or "") if i else None
         acct_id = (i.zcrm_account_id if i else None) or (linked or {}).get("account_id") or ""
         acct = accounts.get(acct_id)
+        parent_id = (acct.parent_account_id if acct else None) or ""
         rows.append(directory_entry(cid, name, idict, by_account.get(acct_id, []), linked,
-                                    _dict(acct, acols) if acct else None))  # fmt: skip
+                                    _dict(acct, acols) if acct else None, by_account.get(parent_id, [])))  # fmt: skip
     rows.sort(key=lambda r: r["customer_name"].lower())
     return {
         "customers": len(rows),

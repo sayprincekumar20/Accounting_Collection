@@ -12,32 +12,40 @@ def c(id, of=None, primary=False, modified="2026-01-01", mobile="", phone="", em
             "mobile": mobile, "phone": phone, "email": email}  # fmt: skip
 
 
-def test_accounting_contact_beats_primary_and_ties_go_to_both_then_newest():
-    assert pick_contact([c("1", primary=True), c("2", ["Accounting"])], None)["id"] == "2"
+def pc(branch, linked=None, parent=None):
+    best, source = pick_contact(branch, linked, parent)
+    return (best["id"] if best else None), source
+
+
+def test_contact_rule_order_is_n8ns_four_steps():
+    # 1 branch Accounting > 2 parent Accounting > 3 branch Primary > 4 parent Primary > none
+    assert pc([c("1", ["Accounting"]), c("2", primary=True)], None, [c("3", ["Accounting"])]) == (
+        "1",
+        "branch account (Accounting)",
+    )
+    assert pc([c("2", primary=True)], None, [c("3", ["Accounting"])]) == ("3", "parent account (Accounting)")
+    assert pc([c("2", primary=True)], None, [c("4", primary=True)]) == ("2", "branch account (Primary)")
+    assert pc([c("5")], None, [c("4", primary=True)]) == ("4", "parent account (Primary)")
+    assert pc([c("5")], None, [c("6")]) == (None, "none")
+    assert pc([], c("9", primary=True)) == (
+        "9",
+        "branch account (Primary)",
+    )  # the Inventory-linked contact, if it qualifies
+    assert pc([], c("9")) == (None, "none")
+
+
+def test_ties_go_to_both_accounting_and_primary_then_newest():
+    assert pc([c("1", ["Accounting"], modified="2026-05-01"), c("2", ["Accounting"], True)])[0] == "2"
     assert (
-        pick_contact([c("1", ["Accounting"], modified="2026-05-01"), c("2", ["Accounting"], True)], None)[
-            "id"
-        ]
+        pc([c("1", ["Accounting"], modified="2026-01-01"), c("2", ["Accounting"], modified="2026-06-01")])[0]
         == "2"
     )
-    assert (
-        pick_contact(
-            [c("1", ["Accounting"], modified="2026-01-01"), c("2", ["Accounting"], modified="2026-06-01")],
-            None,
-        )["id"]
-        == "2"
-    )
-    assert pick_contact([c("1"), c("2", primary=True)], None)["id"] == "2"
-    assert pick_contact([c("1"), c("2")], None) is None
-    assert (
-        pick_contact([], c("9", primary=True))["id"] == "9"
-    )  # the Inventory-linked contact only when it qualifies
-    assert pick_contact([], c("9")) is None
 
 
 def test_phone_is_mobile_else_phone_digits_and_inventory_fills_gaps():
     best = c("1", ["Accounting"], mobile="+63 917-123-4567", email="a@x.ph")
     e = directory_entry("cust", "Cust", {}, [best], None, {"credit_terms": "Net 30", "credit_limit": 5000})
+    assert e["contact_source"] == "branch account (Accounting)"
     assert e["phone"] == "639171234567" and e["email"] == "a@x.ph" and e["credit_days"] == 30
     e = directory_entry("cust", "Cust", {"mobile": "0917", "email": "inv@x.ph"}, [], None, None)
     assert e["phone"] == "0917" and e["email"] == "inv@x.ph" and e["crm_linked"] is False
