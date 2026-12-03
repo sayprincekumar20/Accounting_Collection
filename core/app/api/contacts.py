@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api import zoho as zoho_api
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.domain.client_rows import to_dashboard_row
 from app.domain.clients_build import build_branch, group_clients
 from app.domain.contact_pick import directory_entry
 from app.domain.data_quality import (
@@ -28,7 +29,7 @@ from app.domain.data_quality import (
     split_parents,
 )
 from app.domain.invoice_rules import is_collectible
-from app.models import AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
+from app.models import Approval, AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
 from app.security import acting_user, require_service
 from app.switch_gate import require_core_or_dry_run
 from app.zoho_client import ZohoError, direct_enabled
@@ -228,6 +229,21 @@ def clients_built(
         "internal": sum(1 for r in rows if r["internal_account"]),
         "total": round(sum(r["collection_amount"] for r in rows), 2), "rows": rows,
     }  # fmt: skip
+
+
+@router.get("/clients/rows")
+def clients_rows(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """The clients built from Zoho, in the row shape the dashboard reads (the approval's unticked invoices marked).
+    Read-only; nothing comes from n8n."""
+    now = datetime.now(ZoneInfo("Asia/Manila"))
+    clients = build_clients(session, settings, now.date().isoformat())
+    excluded: dict[str, set[str]] = {}
+    for a in session.scalars(select(Approval)):
+        excluded[a.company_key] = {str(x) for x in (a.excluded_invoices or [])}
+    rows = [to_dashboard_row(c, excluded, datetime.now(UTC).isoformat()) for c in clients]
+    return {"as_of": now.date().isoformat(), "count": len(rows), "rows": rows}
 
 
 @router.get("/data-quality")
