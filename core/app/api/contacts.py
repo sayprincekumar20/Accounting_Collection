@@ -20,6 +20,13 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.clients_build import build_branch, group_clients
 from app.domain.contact_pick import directory_entry
+from app.domain.data_quality import (
+    contact_findings,
+    duplicate_accounts,
+    similar_names,
+    spelling_variants,
+    split_parents,
+)
 from app.domain.invoice_rules import is_collectible
 from app.models import AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
 from app.security import acting_user, require_service
@@ -221,3 +228,30 @@ def clients_built(
         "internal": sum(1 for r in rows if r["internal_account"]),
         "total": round(sum(r["collection_amount"] for r in rows), 2), "rows": rows,
     }  # fmt: skip
+
+
+@router.get("/data-quality")
+def data_quality(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    today: str | None = None,
+) -> dict[str, Any]:
+    """What to clean in Zoho: duplicate accounts, spelling variants, split parents, bad numbers and emails. Read-only."""
+    day = today or datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    clients = build_clients(session, settings, day)
+    accounts = [
+        _dict(a, ("zoho_id", "name", "customer_status", "parent_account"))
+        for a in session.scalars(select(CrmAccount))
+    ]
+    parents = [c["client_name"] for c in clients]
+    findings = contact_findings(clients)
+    out = {
+        "duplicate_crm_accounts": duplicate_accounts(accounts),
+        "parent_spelling_variants": spelling_variants(parents + [a["parent_account"] for a in accounts if a["parent_account"]]),
+        "similar_parent_names": similar_names(sorted(set(parents))),
+        "parents_split_over_several_contacts": split_parents(clients),
+        "no_contact": [c["client"] if "client" in c else c["client_name"] for c in clients if c["preferred_channel"] == "NONE"],
+        **findings,
+    }  # fmt: skip
+    out["counts"] = {k: len(v) for k, v in out.items()}
+    return out
