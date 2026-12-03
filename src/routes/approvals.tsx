@@ -620,6 +620,17 @@ function ApprovalsPage() {
                               </p>
                             </td>
                             <td className="px-3 py-3 align-top text-xs">
+                              {i.client_id.endsWith("___NOCONTACT") ? (
+                                <p className="mb-1">
+                                  <a
+                                    href="/contacts?tab=unreachable"
+                                    title="No email and no phone in Zoho: a reminder cannot be delivered. Fix it in Contacts to Fix."
+                                    className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-destructive hover:underline"
+                                  >
+                                    No contact: cannot be reached
+                                  </a>
+                                </p>
+                              ) : null}
                               <p className="font-semibold">
                                 {i.contact_person || (
                                   <span className="text-destructive">No contact person</span>
