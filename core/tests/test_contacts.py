@@ -129,3 +129,28 @@ def test_contact_sync_needs_the_zoho_keys(client, db):
     db.merge(FeatureSwitch(key="wave2.zoho_sync", mode="core"))
     db.commit()
     assert client.post("/v1/contacts/sync", json={}, headers=H).status_code == 503
+
+
+def test_contact_parity_compares_email_or_phone_per_client():
+    from app.tools.contact_parity import classify, compare, tail
+
+    assert tail("0917 123 4567") == tail("+63 917 123 4567") == "9171234567"
+    b = [
+        {
+            "customer_id": "c1",
+            "email": "A@x.ph",
+            "phone": "639171234567",
+            "contact_person": "Ana",
+            "contact_source": "x",
+        }
+    ]
+    assert classify({"email": "a@x.ph", "phone": ""}, b) == "same"
+    assert classify({"email": "", "phone": "09171234567"}, b) == "same"
+    assert classify({"email": "z@x.ph", "phone": "0999999999"}, b) == "different"
+    assert classify({"email": "", "phone": ""}, b) == "n8n has no contact, backend has one"
+    assert (
+        classify({"email": "a@x.ph"}, [{"email": "", "phone": ""}]) == "backend has no contact, n8n has one"
+    )
+    assert classify({"email": "a@x.ph"}, []).startswith("no backend customer")
+    rows = [{"client_name": "R", "branch_customer_ids": "c1", "email": "a@x.ph"}, {"status": "INACTIVE"}]
+    assert compare(rows, b)["result"] == {"same": 1}

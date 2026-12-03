@@ -128,6 +128,10 @@ def directory(
     session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
 ) -> dict[str, Any]:
     """For every customer with a collectible invoice: the contact to use, its terms, parent and owner. Read-only."""
+    return build_directory(session, settings)
+
+
+def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
     customers = _collectible_customers(session, settings)
     inv = {c.customer_id: c for c in session.scalars(select(InventoryCustomer))}
     contacts = list(session.scalars(select(CrmContact)))
