@@ -3,14 +3,15 @@
 On every verification (not batch checks) the engine makes, if missing:
 
 ```
-Client Documents / <Account Name> (<Customer Number>) / 1. Orders Documents
+Client Documents / <Account Name> (<Customer Number>) / 1. Order Documents
                                                       2. Company Documents
                                                       3. Other Documents
 ```
 
 Example: `Client Documents / ZOHO FORM TEST ACCOUNT (RGFC-00545) / ...`. An existing client folder is
 reused (same name, or a name ending with `(RGFC-00545)`; an older `NAME+RGFC-00545` folder is
-renamed), and only missing subfolders are created. Characters WorkDrive does not allow
+renamed), and only missing subfolders are created. An
+older `1. Orders Documents` subfolder is renamed to `1. Order Documents`. Characters WorkDrive does not allow
 (`\ / : * ? " < > |`) become `-`. The files in the Account's **Attachments** related list are
 copied into `2. Company Documents`; a file whose name is already there is skipped, so re-checks
 never duplicate. An Account without a name or Customer Number gets no folder (job warning

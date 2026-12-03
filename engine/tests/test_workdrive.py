@@ -132,7 +132,7 @@ def test_existing_client_folder_is_reused_and_missing_subfolders_are_created():
     assert out["folder_id"] == mine and out["created"] is False
     assert out["copied"] == ["new.jpg"] and out["already_there"] == ["old.pdf"]
     subs = sorted(v["name"] for v in wd.items.values() if v["parent"] == mine)
-    assert subs == ["1. Orders Documents", "2.Company Documents", "3. Other Documents"]
+    assert subs == ["1. Order Documents", "2.Company Documents", "3. Other Documents"]
     assert sum(1 for v in wd.items.values() if v["parent"] == "root") == 1
 
 
@@ -147,3 +147,13 @@ def test_new_folder_uses_name_and_number_in_brackets():
     wd = FakeWD()
     out = client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545", [])
     assert out["created"] is True and out["folder"] == "ZOHO FORM TEST ACCOUNT (RGFC-00545)"
+
+
+def test_old_orders_documents_subfolder_is_renamed():
+    wd = FakeWD()
+    mine = wd.add("root", "ZOHO FORM TEST ACCOUNT (RGFC-00545)")
+    orders = wd.add(mine, "1. Orders Documents")
+    client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545", [])
+    assert wd.items[orders]["name"] == "1. Order Documents"
+    subs = sorted(v["name"] for v in wd.items.values() if v["parent"] == mine)
+    assert subs == ["1. Order Documents", "2. Company Documents", "3. Other Documents"]
