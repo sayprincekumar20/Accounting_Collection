@@ -40,6 +40,38 @@ def compare(n8n_rows: list[dict[str, Any]], backend: list[dict[str, Any]]) -> di
     }  # fmt: skip
 
 
+def parent_of(client_id: str) -> str:
+    return client_id.split("___")[0]
+
+
+def explain(n8n_all: list[dict[str, Any]], backend: list[dict[str, Any]]) -> dict[str, Any]:
+    """Why a client is on one side only: a changed contact under the same parent, a retired parent, or really new."""
+    active = {s(r.get("client_id")): r for r in n8n_all if not is_retired(r)}
+    retired = {parent_of(s(r.get("client_id"))) for r in n8n_all if is_retired(r)}
+    n8n_parents = {parent_of(k) for k in active}
+    b = {r["client_id"]: r for r in backend}
+    b_parents = {parent_of(k) for k in b}
+    only_b: dict[str, list[str]] = {}
+    for k in sorted(set(b) - set(active)):
+        if k.endswith("___NOCONTACT"):
+            why = "no contact (people or companies without an Accounting or Primary contact)"
+        elif parent_of(k) in n8n_parents:
+            why = "same parent exists in n8n with a DIFFERENT contact (contact changed or split)"
+        elif parent_of(k) in retired:
+            why = "parent is retired in n8n"
+        else:
+            why = "parent not in n8n at all"
+        only_b.setdefault(why, []).append(k)
+    only_n: dict[str, list[str]] = {}
+    for k in sorted(set(active) - set(b)):
+        why = "same parent exists in the backend with a DIFFERENT contact" if parent_of(k) in b_parents else "parent has nothing open in Zoho now (paid, or a test account)"  # fmt: skip
+        only_n.setdefault(why, []).append(k)
+    return {
+        "only_in_backend": {w: {"count": len(v), "examples": v[:6]} for w, v in only_b.items()},
+        "only_in_n8n": {w: {"count": len(v), "examples": v[:6]} for w, v in only_n.items()},
+    }
+
+
 def main() -> int:
     with Session(get_engine()) as session:
         rows = [r.data for r in session.scalars(select(N8nRow).where(N8nRow.table_name == "clients"))]
@@ -48,7 +80,9 @@ def main() -> int:
             return 1
         today = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
         backend = build_clients(session, get_settings(), today)
-    print(json.dumps(compare(rows, backend), indent=1, default=str))
+    out = compare(rows, backend)
+    out["explain"] = explain(rows, backend)
+    print(json.dumps(out, indent=1, default=str))
     return 0
 
 
