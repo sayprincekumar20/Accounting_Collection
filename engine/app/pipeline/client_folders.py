@@ -1,7 +1,7 @@
 """Client folders in Zoho WorkDrive.
 
 For every verified Account: <Client Documents> / <Account Name> (<Customer Number>) /
-  1. Orders Documents, 2. Company Documents, 3. Other Documents.
+  1. Order Documents, 2. Company Documents, 3. Other Documents.
 An existing client folder is reused: found by its exact name, or by the customer number at the
 end of its name ("... (RGFC-00545)", or the older "...+RGFC-00545", which is renamed). Missing
 subfolders are created; existing ones are reused.
@@ -17,7 +17,9 @@ from app.zoho.workdrive import WorkDriveClient
 
 log = logging.getLogger(__name__)
 
-SUBFOLDERS = ("1. Orders Documents", "2. Company Documents", "3. Other Documents")
+SUBFOLDERS = ("1. Order Documents", "2. Company Documents", "3. Other Documents")
+# earlier names of a subfolder: such a folder is renamed to the current name, not duplicated
+OLD_NAMES = {"1. Order Documents": ("1. Orders Documents",)}
 COMPANY_DOCUMENTS = SUBFOLDERS[1]
 
 
@@ -36,8 +38,17 @@ def _key(name: str | None) -> str:
 
 
 def _find_or_create(wd: WorkDriveClient, parent_id: str, name: str) -> str:
-    for c in wd.list_children(parent_id):
-        if c["is_folder"] and _key(c["name"]) == _key(name):
+    folders = [c for c in wd.list_children(parent_id) if c["is_folder"]]
+    for c in folders:
+        if _key(c["name"]) == _key(name):
+            return c["id"]
+    old = {_key(n) for n in OLD_NAMES.get(name, ())}
+    for c in folders:
+        if _key(c["name"]) in old:
+            try:
+                wd.rename(c["id"], name)
+            except Exception:  # noqa: BLE001 - the old name still works
+                log.warning("WorkDrive rename failed", extra={"folder": c["name"]})
             return c["id"]
     return wd.create_folder(parent_id, name)
 
