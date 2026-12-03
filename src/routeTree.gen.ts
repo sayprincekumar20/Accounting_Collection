@@ -70,6 +70,8 @@ import { Route as ApiWorklistRouteImport } from './routes/api/worklist'
 import { Route as ApiZohoEventsRouteImport } from './routes/api/zoho-events'
 import { Route as ClientsIndexRouteImport } from './routes/clients.index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients.$clientId'
+import { Route as ClientsInternalRouteImport } from './routes/clients.internal'
+import { Route as ClientsNotSalesTeamRouteImport } from './routes/clients.not-sales-team'
 import { Route as UploadTokenRouteImport } from './routes/upload.$token'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
 import { Route as VerificationReviewIdRouteImport } from './routes/verification.$reviewId'
@@ -403,6 +405,16 @@ const ClientsClientIdRoute = ClientsClientIdRouteImport.update({
   path: '/clients/$clientId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClientsInternalRoute = ClientsInternalRouteImport.update({
+  id: '/clients/internal',
+  path: '/clients/internal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsNotSalesTeamRoute = ClientsNotSalesTeamRouteImport.update({
+  id: '/clients/not-sales-team',
+  path: '/clients/not-sales-team',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UploadTokenRoute = UploadTokenRouteImport.update({
   id: '/upload/$token',
   path: '/upload/$token',
@@ -601,6 +613,8 @@ export interface FileRoutesByFullPath {
   '/api/worklist': typeof ApiWorklistRoute
   '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -690,6 +704,8 @@ export interface FileRoutesByTo {
   '/api/worklist': typeof ApiWorklistRoute
   '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -780,6 +796,8 @@ export interface FileRoutesById {
   '/api/worklist': typeof ApiWorklistRoute
   '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -871,6 +889,8 @@ export interface FileRouteTypes {
     | '/api/worklist'
     | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -960,6 +980,8 @@ export interface FileRouteTypes {
     | '/api/worklist'
     | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1049,6 +1071,8 @@ export interface FileRouteTypes {
     | '/api/worklist'
     | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1139,6 +1163,8 @@ export interface RootRouteChildren {
   ApiWorklistRoute: typeof ApiWorklistRoute
   ApiZohoEventsRoute: typeof ApiZohoEventsRoute
   ClientsClientIdRoute: typeof ClientsClientIdRoute
+  ClientsInternalRoute: typeof ClientsInternalRoute
+  ClientsNotSalesTeamRoute: typeof ClientsNotSalesTeamRoute
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
   VerificationExpiryRoute: typeof VerificationExpiryRoute
@@ -1589,6 +1615,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientsClientIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/clients/internal': {
+      id: '/clients/internal'
+      path: '/clients/internal'
+      fullPath: '/clients/internal'
+      preLoaderRoute: typeof ClientsInternalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/not-sales-team': {
+      id: '/clients/not-sales-team'
+      path: '/clients/not-sales-team'
+      fullPath: '/clients/not-sales-team'
+      preLoaderRoute: typeof ClientsNotSalesTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/upload/$token': {
       id: '/upload/$token'
       path: '/upload/$token'
@@ -1890,6 +1930,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWorklistRoute: ApiWorklistRoute,
   ApiZohoEventsRoute: ApiZohoEventsRoute,
   ClientsClientIdRoute: ClientsClientIdRoute,
+  ClientsInternalRoute: ClientsInternalRoute,
+  ClientsNotSalesTeamRoute: ClientsNotSalesTeamRoute,
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
   VerificationExpiryRoute: VerificationExpiryRoute,

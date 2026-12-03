@@ -16,7 +16,7 @@ import {
 export const Route = createFileRoute("/other-accounts")({
   // Moved: this content now lives on another page (kept as a redirect so old links keep working).
   beforeLoad: () => {
-    throw redirect({ href: "/approvals?tab=other" });
+    throw redirect({ href: "/clients/not-sales-team" });
   },
 });
 
@@ -47,7 +47,9 @@ const peso = (v: number) =>
   Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Clients with unpaid invoices whose CRM Account Owner is NOT in the 'Sales Team' group: read-only, never contacted. */
-export function OtherAccountsContent() {
+export function OtherAccountsContent({
+  view = "sales-team",
+}: { view?: "sales-team" | "internal" } = {}) {
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["contact-approvals"],
     queryFn: async () => {
@@ -57,10 +59,16 @@ export function OtherAccountsContent() {
     },
     refetchInterval: 600000,
   });
-  const items = useMemo(() => (data ?? []).filter((i) => i.sales_team === false), [data]);
+  const items = useMemo(
+    () =>
+      (data ?? []).filter((i) =>
+        view === "internal" ? i.internal_account === true : i.sales_team === false,
+      ),
+    [data, view],
+  );
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const [internalOnly, setInternalOnly] = useState(false);
+  const [internalOnly, setInternalOnly] = useState(view === "internal");
   const internalCount = items.filter((i) => i.internal_account).length;
   const visible = items.filter(
     (i) =>
@@ -79,7 +87,9 @@ export function OtherAccountsContent() {
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
-          label="Accounts (owner not in Sales Team)"
+          label={
+            view === "internal" ? "Internal Rare accounts" : "Accounts (owner not in Sales Team)"
+          }
           value={String(items.length)}
           hint="Not contacted by /call or the automation"
         />
@@ -147,7 +157,11 @@ export function OtherAccountsContent() {
       </div>
       <div className="mt-5">
         <Panel
-          title="Not contacted: owner not in Sales Team"
+          title={
+            view === "internal"
+              ? "Internal Rare accounts: never contacted"
+              : "Not contacted: owner not in Sales Team"
+          }
           description={`${visible.length} shown`}
         >
           {isLoading ? <SkeletonRows /> : null}

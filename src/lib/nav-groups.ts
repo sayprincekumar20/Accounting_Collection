@@ -29,7 +29,8 @@ export const NAV_GROUPS: NavGroup[] = [
     to: "/clients",
     tabs: [
       { label: "Clients", to: "/clients" },
-      { label: "Other accounts", to: "/other-accounts" },
+      { label: "Owner not in Sales Team", to: "/clients/not-sales-team" },
+      { label: "Internal Rare accounts", to: "/clients/internal" },
     ],
     has: (p) => p === "/clients" || p.startsWith("/clients/") || p === "/other-accounts",
   },
