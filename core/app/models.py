@@ -178,10 +178,10 @@ class CrmAccount(Base):
     parent_account_id: Mapped[str | None] = mapped_column(String(40))
     collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     modified_time: Mapped[str | None] = mapped_column(String(40))
-    credit_terms: Mapped[str | None] = mapped_column(String(120))
-    credit_limit: Mapped[float | None] = mapped_column(Numeric(14, 2))
-    industry: Mapped[str | None] = mapped_column(String(200))
-    owner_name: Mapped[str | None] = mapped_column(String(200))
+    credit_terms: Mapped[str | None] = mapped_column(Text)
+    credit_limit: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    industry: Mapped[str | None] = mapped_column(Text)
+    owner_name: Mapped[str | None] = mapped_column(Text)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

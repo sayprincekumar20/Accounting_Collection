@@ -129,3 +129,14 @@ def test_match_uses_the_clients_sent_not_the_stored_copy(client, db):
         "A",
         "B",
     ]
+
+
+def test_long_credit_terms_and_owner_text_are_saved(db):
+    from app.api.accounts import AccountIn, _store
+    from app.models import CrmAccount
+
+    a = AccountIn(id="9", Account_Name="Long Co", Credit_Terms="Net 30 " * 40, Credit_Limit=123456789012345.5,
+                  Industry="X" * 400, Owner={"name": "O" * 300, "id": "1"}, Parent_Account={"id": "7", "name": "P"})  # fmt: skip
+    _store(db, [a], False, "t", "test")
+    row = db.get(CrmAccount, "9")
+    assert len(row.credit_terms) > 120 and len(row.owner_name) == 300 and row.parent_account_id == "7"

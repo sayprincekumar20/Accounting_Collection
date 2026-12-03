@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import zoho as zoho_api
@@ -73,7 +74,13 @@ def _store(
         removed = session.execute(delete(CrmAccount).where(CrmAccount.zoho_id.not_in(keep))).rowcount or 0
     session.add(AuditLog(actor=user, action="accounts.import", subject_type="crm_accounts",
                          detail={"count": len(accounts), "removed": removed, "complete": complete, "source": source}))  # fmt: skip
-    session.commit()
+    try:
+        session.commit()
+    except SQLAlchemyError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=500, detail=f"Saving failed: {type(exc).__name__}: {str(exc)[:300]}"
+        ) from exc
     return {"imported": len(accounts), "removed": removed}
 
 
