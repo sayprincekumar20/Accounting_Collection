@@ -162,3 +162,19 @@ def test_directory_summary_counts_the_contact_sources():
     full = {"customers": 2, "with_email": 1, "with_phone": 1, "without_contact_details": 1, "not_linked_to_crm": 1,
             "inventory_not_read_yet": 0, "rows": [{"contact_source": "none"}, {"contact_source": "parent account (Accounting)"}]}  # fmt: skip
     assert summary(full)["contact_chosen_from"] == {"none": 1, "parent account (Accounting)": 1}
+
+
+def test_clients_built_endpoint_groups_by_parent_and_contact(client, db):
+    from app.models import CrmAccount, CrmContact, InventoryCustomer, Invoice
+
+    db.add(CrmAccount(zoho_id="acc1", name="Resto A", name_key="resto a", parent_account="Resto Group"))
+    db.add(
+        CrmContact(id="k1", account_id="acc1", full_name="Ana", email="ap@x.ph", contact_of=["Accounting"])
+    )
+    db.add(InventoryCustomer(customer_id="c1", contact_name="Resto A", zcrm_account_id="acc1"))
+    db.add(Invoice(invoice_id="1", invoice_number="I1", customer_id="c1", customer_name="Resto A", status="overdue",
+                   invoice_date="2026-11-01", due_date="2026-11-15", total=1000, balance=500, raw={}))  # fmt: skip
+    db.commit()
+    out = client.get("/v1/clients/built?today=2026-12-03", headers=H).json()
+    assert out["clients"] == 1 and out["with_contact"] == 1 and out["total"] == 500.0
+    assert out["rows"][0]["client_id"] == "RESTO GROUP___ap@x.ph" and out["rows"][0]["overdue_total"] == 500.0

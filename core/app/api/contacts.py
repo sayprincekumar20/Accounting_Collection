@@ -6,6 +6,7 @@ Read-only towards Zoho (needs the backend's own Zoho keys). Same selection rule 
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api import zoho as zoho_api
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.domain.clients_build import build_branch, group_clients
 from app.domain.contact_pick import directory_entry
 from app.domain.invoice_rules import is_collectible
 from app.models import AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
@@ -183,3 +185,39 @@ def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
         "inventory_not_read_yet": sum(1 for r in rows if r["customer_id"] not in inv),
         "rows": rows,
     }
+
+
+def build_clients(session: Session, settings: Settings, today: str) -> list[dict[str, Any]]:
+    """The collection clients as the backend would build them from Zoho (nothing is stored)."""
+    entries = {r["customer_id"]: r for r in build_directory(session, settings)["rows"]}
+    by_customer: dict[str, list[dict[str, Any]]] = {}
+    cols = ("invoice_number", "balance", "total", "due_date", "invoice_date", "salesperson_name", "raw")
+    for i in session.scalars(select(Invoice).where(Invoice.deleted.is_(False))):
+        if i.customer_id in entries and is_collectible(
+            i.balance, i.total, i.status, False, settings.min_balance_pct
+        ):
+            by_customer.setdefault(i.customer_id, []).append(_dict(i, cols))
+    branches = []
+    for cid, invs in by_customer.items():
+        b = build_branch(entries[cid], sorted(invs, key=lambda x: x["due_date"] or ""), today)
+        if b:
+            branches.append(b)
+    return group_clients(branches)
+
+
+@router.get("/clients/built")
+def clients_built(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    today: str | None = None,
+) -> dict[str, Any]:
+    """Preview of the clients the backend builds from Zoho (read-only; the dashboard does not use it yet)."""
+    day = today or datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    rows = build_clients(session, settings, day)
+    return {
+        "as_of": day, "clients": len(rows),
+        "with_contact": sum(1 for r in rows if r["preferred_channel"] != "NONE"),
+        "no_contact": sum(1 for r in rows if r["preferred_channel"] == "NONE"),
+        "internal": sum(1 for r in rows if r["internal_account"]),
+        "total": round(sum(r["collection_amount"] for r in rows), 2), "rows": rows,
+    }  # fmt: skip
