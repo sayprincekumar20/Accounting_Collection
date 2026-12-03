@@ -55,7 +55,7 @@ def approval_rows(items: list[dict[str, Any]], approved_by: str, at: str) -> lis
                 "approved_by": s(approved_by)[:80],
                 "approved_at": at,
                 "note": s(item.get("note"))[:500],
-                "allow_multibranch": approved and bool(item.get("allow_multibranch")),
+                "allow_multibranch": False,  # 5+ branch accounts are never texted or called: no override (Prince, 3 Dec)
                 "excluded_invoices": dumps([s(x) for x in excluded])
                 if approved and isinstance(excluded, list)
                 else "",

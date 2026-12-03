@@ -1,6 +1,7 @@
 import { Assistant } from "@/components/assistant/Assistant";
 import { AssistantBoundary } from "@/components/assistant/AssistantBoundary";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { NAV_GROUPS, activeTab, groupFor } from "@/lib/nav-groups";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
@@ -20,42 +21,15 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const nav = [
-  { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/clients", label: "Clients", icon: Users },
-  { to: "/queue", label: "Reminder Queue", icon: ListChecks },
-  { to: "/approvals", label: "Contact Approvals", icon: ShieldCheck },
-  { to: "/escalations", label: "Escalations", icon: ClipboardCheck },
-  { to: "/promises", label: "Promises", icon: CalendarClock },
-  { to: "/contacts", label: "Contacts to Fix", icon: UserX },
-  { to: "/reports", label: "Reports", icon: FileBarChart },
-  { to: "/verification", label: "Document Verification", icon: FileCheck2 },
-] as const;
-
-const inboxes = [
-  { channel: "whatsapp", label: "WhatsApp", icon: MessageSquare, to: "/whatsapp" as const },
-  { channel: "viber", label: "Viber", icon: MessageCircle, to: "/viber" as const },
-  { channel: "sms", label: "SMS", icon: Smartphone, to: "/sms" as const },
-  { channel: "email", label: "Email", icon: Mail, to: "/email" as const },
-  { channel: "voice", label: "Voice", icon: Phone, to: "/voice" as const },
-] satisfies InboxItem[];
-
-type InboxItem = {
-  channel: string;
-  label: string;
-  icon: typeof Mail;
-  to: "/email" | "/sms" | "/voice" | "/whatsapp" | "/viber";
+const GROUP_ICON: Record<string, ReactNode> = {
+  overview: <LayoutDashboard className="h-4 w-4" />,
+  clients: <Users className="h-4 w-4" />,
+  reminders: <ShieldCheck className="h-4 w-4" />,
+  followups: <ClipboardCheck className="h-4 w-4" />,
+  messages: <MessageSquare className="h-4 w-4" />,
+  contacts: <UserX className="h-4 w-4" />,
+  reports: <FileBarChart className="h-4 w-4" />,
 };
-
-function InboxLink({ item, className }: { item: InboxItem; className: string }) {
-  const activeProps = { className: "bg-primary text-primary-foreground hover:bg-primary" };
-  return (
-    <Link to={item.to} className={className} activeProps={activeProps}>
-      <item.icon className="h-4 w-4" />
-      {item.label}
-    </Link>
-  );
-}
 
 const linkBase =
   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted transition-colors hover:bg-ink-hover hover:text-ink-foreground";
@@ -71,6 +45,11 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const loc = useRouterState({ select: (st) => st.location });
+  const group = groupFor(loc.pathname);
+  const tab = group
+    ? activeTab(group, loc.pathname, loc.search as Record<string, unknown>)
+    : undefined;
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-ink px-4 py-5 lg:flex">
@@ -89,28 +68,25 @@ export function AppShell({
         </Link>
 
         <nav className="space-y-1">
-          {nav.map((item) => (
+          {NAV_GROUPS.map((g) => (
             <Link
-              key={item.to}
-              to={item.to}
-              activeOptions={{ exact: item.to === "/" }}
-              className={linkBase}
-              activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
+              key={g.id}
+              to={g.to as "/"}
+              className={`${linkBase} ${group?.id === g.id ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
             >
-              <item.icon className="h-4 w-4" />
-              {item.label}
-              {item.to === "/escalations" ? <OpenEscalationsBadge /> : null}
+              {GROUP_ICON[g.id]}
+              {g.label}
+              {g.id === "followups" ? <OpenEscalationsBadge /> : null}
             </Link>
           ))}
-        </nav>
-
-        <p className="mt-7 mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
-          Channel Inboxes
-        </p>
-        <nav className="space-y-1">
-          {inboxes.map((item) => (
-            <InboxLink key={item.channel} item={item} className={linkBase} />
-          ))}
+          <Link
+            to="/verification"
+            className={linkBase}
+            activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
+          >
+            <FileCheck2 className="h-4 w-4" />
+            Document Verification
+          </Link>
         </nav>
 
         <div className="mt-auto rounded-lg bg-ink-hover p-3">
@@ -147,25 +123,43 @@ export function AppShell({
             </div>
           </div>
           <nav className="mt-3 flex gap-1 overflow-x-auto lg:hidden">
-            {[...nav].map((item) => (
+            {NAV_GROUPS.map((g) => (
               <Link
-                key={item.to}
-                to={item.to}
-                activeOptions={{ exact: item.to === "/" }}
-                className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
-                activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+                key={g.id}
+                to={g.to as "/"}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium ${group?.id === g.id ? "bg-secondary text-secondary-foreground" : "text-muted-foreground"}`}
               >
-                {item.label}
+                {g.label}
               </Link>
             ))}
-            {inboxes.map((item) => (
-              <InboxLink
-                key={item.channel}
-                item={item}
-                className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
-              />
-            ))}
+            <Link
+              to="/verification"
+              className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
+              activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+            >
+              Document Verification
+            </Link>
           </nav>
+          {group && group.tabs.length > 1 ? (
+            <nav
+              className="mt-3 flex gap-1.5 overflow-x-auto"
+              role="tablist"
+              aria-label={group.label}
+            >
+              {group.tabs.map((t) => (
+                <Link
+                  key={t.label}
+                  to={t.to as "/"}
+                  search={(t.search ?? {}) as never}
+                  role="tab"
+                  aria-selected={tab === t}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold ${tab === t ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}
+                >
+                  {t.label}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
         </header>
         <main className="flex-1 px-5 pb-24 pt-6 md:px-8">{children}</main>
         <AssistantBoundary>

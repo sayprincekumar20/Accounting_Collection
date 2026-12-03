@@ -45,6 +45,7 @@ export const Route = createFileRoute("/api/contact-approvals")({
             .slice(0, 500)
             .map((i) => ({
               ...i,
+              allow_multibranch: false, // 5+ branches: PDF only, never texted or called
               ...(Array.isArray(i.excluded_invoices)
                 ? {
                     excluded_invoices: i.excluded_invoices

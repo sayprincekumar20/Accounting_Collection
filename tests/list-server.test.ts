@@ -70,7 +70,7 @@ describe("runContactList", () => {
       allow_multibranch: boolean;
     }[];
     expect(approved.map((x) => x.client_id)).toEqual(["A___1", "C___1"]); // B was already approved
-    expect(approved.find((x) => x.client_id === "C___1")!.allow_multibranch).toBe(true);
+    expect(approved.find((x) => x.client_id === "C___1")!.allow_multibranch).toBe(false);
     expect(approved.find((x) => x.client_id === "A___1")!.allow_multibranch).toBe(false);
     expect(contact).toHaveBeenCalledTimes(1);
     expect(contact.mock.calls[0]![1]).toEqual(["Alpha Foods", "Beta Meats", "Gamma Hotel"]);

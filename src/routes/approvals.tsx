@@ -17,6 +17,8 @@ import { StatementLink } from "@/components/collections/StatementLink";
 import { StatementActions } from "@/components/collections/StatementActions";
 
 export const Route = createFileRoute("/approvals")({
+  validateSearch: (search: Record<string, unknown>): { tab?: "multibranch" } =>
+    search["tab"] === "multibranch" ? { tab: "multibranch" } : {},
   head: () => ({ meta: [{ title: "Contact Approvals | Rare Global Food Collections" }] }),
   component: ApprovalsPage,
 });
@@ -97,6 +99,7 @@ const when = (v: string) =>
 const future = (v: string) => !!v && new Date(v).getTime() >= new Date().setHours(0, 0, 0, 0);
 
 function ApprovalsPage() {
+  const { tab } = Route.useSearch();
   const qc = useQueryClient();
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["contact-approvals"],
@@ -199,7 +202,6 @@ function ApprovalsPage() {
   };
 
   // 5+ branch accounts: approve (5+ branches allowed) and start the contact right away (same as /call).
-  const [selectedMulti, setSelectedMulti] = useState<Set<string>>(new Set());
   const [openMulti, setOpenMulti] = useState<string | null>(null);
   // Contact approved clients now (replaces the Zoho Cliq /call): same process and checks.
   async function contactNow(list: Item[]) {
@@ -233,56 +235,6 @@ function ApprovalsPage() {
         detail?: string;
       };
       if (!r.ok) throw new Error(out.detail || out.error || "Starting the contact failed");
-      setMsg("Started. " + (out.reply || "Results will appear on the Notifications page."));
-      await qc.invalidateQueries({ queryKey: ["contact-approvals"] });
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function approveAndContact(list: Item[]) {
-    setMsg("");
-    if (!list.length) return;
-    const who = askName();
-    if (!who) return;
-    if (
-      !window.confirm(
-        `Approve and contact now ${list.length} account(s) with 5+ branches?\n\n${list.map((i) => "- " + i.client_name).join("\n")}\n\nEach gets its statement (email / Viber, SMS fallback) and a call from Grace now.`,
-      )
-    )
-      return;
-    setBusy(true);
-    try {
-      const r1 = await fetch("/api/contact-approvals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          approved_by: who,
-          items: list.map((i) => ({
-            client_id: i.client_id,
-            client_name: i.client_name,
-            approved: true,
-            allow_multibranch: true,
-            note: "5+ branches: approved by AR for contact",
-            excluded_invoices: [...untickedOf(i)],
-          })),
-        }),
-      });
-      if (!r1.ok) throw new Error("Saving the approval failed");
-      const r2 = await fetch("/api/contact-now", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requested_by: who, names: list.map((i) => i.client_name) }),
-      });
-      const out = (await r2.json().catch(() => ({}))) as {
-        reply?: string;
-        error?: string;
-        detail?: string;
-      };
-      if (!r2.ok) throw new Error(out.detail || out.error || "Starting the contact failed");
-      setSelectedMulti(new Set());
       setMsg("Started. " + (out.reply || "Results will appear on the Notifications page."));
       await qc.invalidateQueries({ queryKey: ["contact-approvals"] });
     } catch (e) {
@@ -386,227 +338,431 @@ function ApprovalsPage() {
       subtitle="Accounting approves which clients may be texted and called this cycle (Wed to Tue) · applies to /call and the automation"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
-      {weeklyAt ? (
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
-          <span>
-            <span className="text-muted-foreground">Invoices from Zoho as of </span>
-            <span className="font-semibold">
-              {new Date(weeklyAt).toLocaleString("en-PH", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </span>
-          </span>
-          <span>
-            <span className="text-muted-foreground">This cycle: </span>
-            <span className="font-semibold">
-              {cycleDay(cycleStartMs)} – {cycleDay(cycleStartMs + 6 * 86400000)}
-            </span>
-          </span>
-          {refreshedSince ? (
-            <span className="text-muted-foreground">
-              {refreshedSince} client(s) refreshed since (contacted, or on their collection day)
-            </span>
+      {tab !== "multibranch" ? (
+        <>
+          {weeklyAt ? (
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+              <span>
+                <span className="text-muted-foreground">Invoices from Zoho as of </span>
+                <span className="font-semibold">
+                  {new Date(weeklyAt).toLocaleString("en-PH", {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </span>
+              <span>
+                <span className="text-muted-foreground">This cycle: </span>
+                <span className="font-semibold">
+                  {cycleDay(cycleStartMs)} – {cycleDay(cycleStartMs + 6 * 86400000)}
+                </span>
+              </span>
+              {refreshedSince ? (
+                <span className="text-muted-foreground">
+                  {refreshedSince} client(s) refreshed since (contacted, or on their collection day)
+                </span>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Pending approval"
-          value={String(pending.length)}
-          hint={peso(pending.reduce((t, i) => t + i.total, 0)) + " outstanding"}
-          tone="primary"
-          onClick={() => setStatus("PENDING")}
-          active={status === "PENDING"}
-        />
-        <StatCard
-          label="Approved to contact"
-          value={String(approved.length)}
-          hint={peso(approved.reduce((t, i) => t + i.total, 0)) + " outstanding"}
-          onClick={() => setStatus("APPROVED")}
-          active={status === "APPROVED"}
-        />
-        <StatCard
-          label="All clients with unpaid invoices"
-          value={String(items.length)}
-          onClick={() => setStatus("ALL")}
-          active={status === "ALL"}
-        />
-      </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Pending approval"
+              value={String(pending.length)}
+              hint={peso(pending.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              tone="primary"
+              onClick={() => setStatus("PENDING")}
+              active={status === "PENDING"}
+            />
+            <StatCard
+              label="Approved to contact"
+              value={String(approved.length)}
+              hint={peso(approved.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              onClick={() => setStatus("APPROVED")}
+              active={status === "APPROVED"}
+            />
+            <StatCard
+              label="All clients with unpaid invoices"
+              value={String(items.length)}
+              onClick={() => setStatus("ALL")}
+              active={status === "ALL"}
+            />
+          </div>
 
-      {accountFilter.bar && <div className="mt-5">{accountFilter.bar}</div>}
-      <div className="surface-card mt-5 flex flex-wrap items-center gap-2.5 p-3">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search client, contact, phone, sales person…"
-          className={`${control} min-w-[220px] flex-1`}
-        />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as typeof status)}
-          className={control}
-          aria-label="Status"
-        >
-          <option value="PENDING">Pending</option>
-          <option value="APPROVED">Approved</option>
-          <option value="ALL">All</option>
-        </select>
-        <label className="flex items-center gap-1.5 text-sm">
-          <input
-            type="checkbox"
-            checked={overdueOnly}
-            onChange={(e) => setOverdueOnly(e.target.checked)}
-          />{" "}
-          Overdue only
-        </label>
-        <button
-          type="button"
-          disabled={busy || !selectedItems.length}
-          onClick={() => save(selectedItems, true)}
-          className="h-9 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-40"
-        >
-          Approve selected ({selectedItems.length})
-        </button>
-        <button
-          type="button"
-          disabled={busy || !selectedItems.length}
-          onClick={() => save(selectedItems, false)}
-          className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted disabled:opacity-40"
-        >
-          Remove approval
-        </button>
-        <button
-          type="button"
-          disabled={busy || !selected.size}
-          onClick={() => contactNow(items.filter((i) => selected.has(i.client_id)))}
-          className="h-9 rounded-lg border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-40"
-        >
-          Contact selected now
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            downloadCsv(
-              "contact-approvals",
-              [
-                "Client",
-                "Parent",
-                "Contact",
-                "Phone",
-                "Email",
-                "Overdue",
-                "Current",
-                "Total",
-                "Invoices",
-                "Account owner",
-                "Approved",
-                "Approved by",
-                "Approved at",
-                "Note",
-              ],
-              visible.map((i) => [
-                i.client_name,
-                i.parent_name,
-                i.contact_person,
-                i.phone,
-                i.email,
-                i.overdue,
-                i.current,
-                i.total,
-                i.invoices.map((v) => v.number).join(" "),
-                ownerName(i.ar_owner),
-                i.approved ? "Yes" : "No",
-                i.approved_by,
-                i.approved_at,
-                i.approval_note,
-              ]),
-            )
-          }
-          className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
-        >
-          Export CSV
-        </button>
-      </div>
-      {msg ? <p className="mt-2 text-sm">{msg}</p> : null}
-
-      <div className="mt-5">
-        <div className="mb-3 flex gap-2">
-          {(
-            [
-              ["OVERDUE", `Overdue (${overdueCount})`],
-              ["CURRENT", `Current only (${currentOnlyCount})`],
-              ["OTHER", `Other accounts (${otherCount})`],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold ${kind === k ? "bg-primary text-primary-foreground" : "border border-border bg-card hover:bg-muted"}`}
+          {accountFilter.bar && <div className="mt-5">{accountFilter.bar}</div>}
+          <div className="surface-card mt-5 flex flex-wrap items-center gap-2.5 p-3">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search client, contact, phone, sales person…"
+              className={`${control} min-w-[220px] flex-1`}
+            />
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as typeof status)}
+              className={control}
+              aria-label="Status"
             >
-              {label}
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="ALL">All</option>
+            </select>
+            <label className="flex items-center gap-1.5 text-sm">
+              <input
+                type="checkbox"
+                checked={overdueOnly}
+                onChange={(e) => setOverdueOnly(e.target.checked)}
+              />{" "}
+              Overdue only
+            </label>
+            <button
+              type="button"
+              disabled={busy || !selectedItems.length}
+              onClick={() => save(selectedItems, true)}
+              className="h-9 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+            >
+              Approve selected ({selectedItems.length})
             </button>
-          ))}
-          {kind === "CURRENT" ? (
-            <span className="self-center text-xs text-muted-foreground">
-              Clients with invoices not yet due: decide whether to contact them this cycle.
-            </span>
-          ) : null}
-        </div>
-        {kind === "OTHER" ? (
-          <OtherAccountsContent />
-        ) : (
+            <button
+              type="button"
+              disabled={busy || !selectedItems.length}
+              onClick={() => save(selectedItems, false)}
+              className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted disabled:opacity-40"
+            >
+              Remove approval
+            </button>
+            <button
+              type="button"
+              disabled={busy || !selected.size}
+              onClick={() => contactNow(items.filter((i) => selected.has(i.client_id)))}
+              className="h-9 rounded-lg border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-40"
+            >
+              Contact selected now
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCsv(
+                  "contact-approvals",
+                  [
+                    "Client",
+                    "Parent",
+                    "Contact",
+                    "Phone",
+                    "Email",
+                    "Overdue",
+                    "Current",
+                    "Total",
+                    "Invoices",
+                    "Account owner",
+                    "Approved",
+                    "Approved by",
+                    "Approved at",
+                    "Note",
+                  ],
+                  visible.map((i) => [
+                    i.client_name,
+                    i.parent_name,
+                    i.contact_person,
+                    i.phone,
+                    i.email,
+                    i.overdue,
+                    i.current,
+                    i.total,
+                    i.invoices.map((v) => v.number).join(" "),
+                    ownerName(i.ar_owner),
+                    i.approved ? "Yes" : "No",
+                    i.approved_by,
+                    i.approved_at,
+                    i.approval_note,
+                  ]),
+                )
+              }
+              className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
+            >
+              Export CSV
+            </button>
+          </div>
+          {msg ? <p className="mt-2 text-sm">{msg}</p> : null}
+
+          <div className="mt-5">
+            <div className="mb-3 flex gap-2">
+              {(
+                [
+                  ["OVERDUE", `Overdue (${overdueCount})`],
+                  ["CURRENT", `Current only (${currentOnlyCount})`],
+                  ["OTHER", `Other accounts (${otherCount})`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setKind(k)}
+                  className={`rounded-full px-4 py-1.5 text-sm font-semibold ${kind === k ? "bg-primary text-primary-foreground" : "border border-border bg-card hover:bg-muted"}`}
+                >
+                  {label}
+                </button>
+              ))}
+              {kind === "CURRENT" ? (
+                <span className="self-center text-xs text-muted-foreground">
+                  Clients with invoices not yet due: decide whether to contact them this cycle.
+                </span>
+              ) : null}
+            </div>
+            {kind === "OTHER" ? (
+              <OtherAccountsContent />
+            ) : (
+              <Panel
+                title="Clients"
+                description={`${visible.length} shown · only approved clients are texted or called (by /call or the automation)`}
+              >
+                {isLoading ? <SkeletonRows /> : null}
+                {error ? (
+                  <p className="px-4 py-6 text-sm text-destructive">Could not load clients.</p>
+                ) : null}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1000px] text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                        <th className="px-3 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all shown"
+                            checked={allVisibleSelected}
+                            onChange={() =>
+                              setSelected(
+                                allVisibleSelected
+                                  ? new Set()
+                                  : new Set(visible.map((i) => i.client_id)),
+                              )
+                            }
+                          />
+                        </th>
+                        <th className="px-3 py-2.5 font-semibold">Client</th>
+                        <th className="px-3 py-2.5 font-semibold">Contact</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Current</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Total</th>
+                        <th className="px-3 py-2.5 font-semibold">Approval</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {paged.map((i) => (
+                        <Fragment key={i.client_id}>
+                          <tr className={i.approved ? "" : "bg-warning/5"}>
+                            <td className="px-3 py-3 align-top">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${i.client_name}`}
+                                checked={selected.has(i.client_id)}
+                                onChange={() => toggle(i.client_id)}
+                              />
+                            </td>
+                            <td className="px-3 py-3 align-top">
+                              <a
+                                href={`/clients/${encodeURIComponent(i.client_id)}`}
+                                className="font-semibold hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {i.client_name}
+                              </a>
+                              <p className="text-xs text-muted-foreground">
+                                {[
+                                  i.parent_name !== i.client_name ? i.parent_name : "",
+                                  i.segment,
+                                  i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                              <ScheduleLine value={i.collection_schedule} />
+                              <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {future(i.promise_until) ? (
+                                  <span className="rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-semibold text-success">
+                                    Promise until {day(i.promise_until)}
+                                  </span>
+                                ) : null}
+                                {future(i.ar_handoff_until) ? (
+                                  <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                                    AR handling until {day(i.ar_handoff_until)}
+                                  </span>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => setOpen(open === i.client_id ? null : i.client_id)}
+                                  className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold hover:bg-muted"
+                                >
+                                  {open === i.client_id
+                                    ? "Hide invoices"
+                                    : `Show ${i.invoices.length} invoice(s)`}
+                                </button>
+                              </div>
+                              <SelectionLine
+                                count={i.invoices.length}
+                                unticked={untickedOf(i).size}
+                                sent={sentAmount(i)}
+                              />
+                              <p className="mt-1 text-[10px] text-muted-foreground">
+                                Data from Zoho: {when(i.refreshed_at)} ·{" "}
+                                <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
+                              </p>
+                              <p className="mt-1">
+                                <StatementActions
+                                  clientId={i.client_id}
+                                  clientName={i.client_name}
+                                  excluded={[...untickedOf(i)]}
+                                  approved={i.approved}
+                                  getName={askName}
+                                />
+                              </p>
+                            </td>
+                            <td className="px-3 py-3 align-top text-xs">
+                              <p className="font-semibold">
+                                {i.contact_person || (
+                                  <span className="text-destructive">No contact person</span>
+                                )}
+                              </p>
+                              <p>{i.phone || <span className="text-destructive">No phone</span>}</p>
+                              <p className="truncate">
+                                {i.email || <span className="text-muted-foreground">No email</span>}
+                              </p>
+                            </td>
+                            <td className="px-3 py-3 text-right align-top tabular-nums font-semibold text-destructive">
+                              {i.overdue ? peso(i.overdue) : "–"}
+                            </td>
+                            <td className="px-3 py-3 text-right align-top tabular-nums">
+                              {i.current ? peso(i.current) : "–"}
+                            </td>
+                            <td className="px-3 py-3 text-right align-top tabular-nums font-semibold">
+                              {peso(i.total)}
+                            </td>
+                            <td className="px-3 py-3 align-top">
+                              {i.approved ? (
+                                <>
+                                  <span className="rounded-full bg-success/12 px-2.5 py-0.5 text-[11px] font-semibold text-success">
+                                    Approved
+                                  </span>
+                                  <p className="mt-1 text-[11px] text-muted-foreground">
+                                    {i.approved_by} · {when(i.approved_at)}
+                                  </p>
+                                  <CycleStatus i={i} />
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => save([i], false)}
+                                    className="mt-1 rounded-md border border-border px-2 py-0.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+                                  >
+                                    Remove
+                                  </button>
+                                  {selectionChanged(i) ? (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => save([i], true)}
+                                      className="ml-1 mt-1 rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                                    >
+                                      Save selection
+                                    </button>
+                                  ) : null}
+                                </>
+                              ) : (
+                                <>
+                                  <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-semibold text-warning">
+                                    Pending
+                                  </span>
+                                  {i.approval_expired ? (
+                                    <p className="mt-1 text-[11px] text-muted-foreground">
+                                      Approved last cycle
+                                      {i.approved_by ? ` by ${i.approved_by}` : ""}: approve again
+                                      for this cycle
+                                    </p>
+                                  ) : null}
+                                  <CycleStatus i={i} />
+                                  {i.approval_note ? (
+                                    <p className="mt-1 text-[11px] text-muted-foreground">
+                                      Note: {i.approval_note}
+                                    </p>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => save([i], true)}
+                                    className="mt-1 block rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                                  >
+                                    Approve
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                          {open === i.client_id ? (
+                            <tr>
+                              <td />
+                              <td colSpan={6} className="px-3 pb-4">
+                                <InvoiceTable
+                                  invoices={i.invoices}
+                                  selectable={{
+                                    unticked: untickedOf(i),
+                                    onToggle: (n) => {
+                                      toggleInvoice(i, n);
+                                    },
+                                  }}
+                                />
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      ))}
+                      {!isLoading && visible.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="px-4 py-8 text-center text-sm text-muted-foreground"
+                          >
+                            Nothing here.
+                          </td>
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  </table>
+                </div>
+                <Pager
+                  total={visible.length}
+                  page={page}
+                  pageSize={pageSize}
+                  onPage={setPage}
+                  onPageSize={setPageSize}
+                />
+              </Panel>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="mt-5">
           <Panel
-            title="Clients"
-            description={`${visible.length} shown · only approved clients are texted or called (by /call or the automation)`}
+            title={`5+ branches: PDF statement only (${multibranch.length})`}
+            description="Strict: never texted or called by the AI agents, no override. Accounting can only generate the PDF statement and send it by hand."
           >
-            {isLoading ? <SkeletonRows /> : null}
-            {error ? (
-              <p className="px-4 py-6 text-sm text-destructive">Could not load clients.</p>
-            ) : null}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] text-sm">
+              <table className="w-full min-w-[800px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-3 py-2.5">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all shown"
-                        checked={allVisibleSelected}
-                        onChange={() =>
-                          setSelected(
-                            allVisibleSelected
-                              ? new Set()
-                              : new Set(visible.map((i) => i.client_id)),
-                          )
-                        }
-                      />
-                    </th>
                     <th className="px-3 py-2.5 font-semibold">Client</th>
                     <th className="px-3 py-2.5 font-semibold">Contact</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Branches</th>
                     <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Current</th>
                     <th className="px-3 py-2.5 text-right font-semibold">Total</th>
-                    <th className="px-3 py-2.5 font-semibold">Approval</th>
+                    <th className="px-3 py-2.5 font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {paged.map((i) => (
+                  {multibranch.map((i) => (
                     <Fragment key={i.client_id}>
-                      <tr className={i.approved ? "" : "bg-warning/5"}>
-                        <td className="px-3 py-3 align-top">
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${i.client_name}`}
-                            checked={selected.has(i.client_id)}
-                            onChange={() => toggle(i.client_id)}
-                          />
-                        </td>
-                        <td className="px-3 py-3 align-top">
+                      <tr>
+                        <td className="px-3 py-3">
                           <a
                             href={`/clients/${encodeURIComponent(i.client_id)}`}
                             className="font-semibold hover:underline"
@@ -615,36 +771,21 @@ function ApprovalsPage() {
                             {i.client_name}
                           </a>
                           <p className="text-xs text-muted-foreground">
-                            {[
-                              i.parent_name !== i.client_name ? i.parent_name : "",
-                              i.segment,
-                              i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`,
-                            ]
+                            {[i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`]
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
                           <ScheduleLine value={i.collection_schedule} />
                           <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {future(i.promise_until) ? (
-                              <span className="rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-semibold text-success">
-                                Promise until {day(i.promise_until)}
-                              </span>
-                            ) : null}
-                            {future(i.ar_handoff_until) ? (
-                              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">
-                                AR handling until {day(i.ar_handoff_until)}
-                              </span>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => setOpen(open === i.client_id ? null : i.client_id)}
-                              className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold hover:bg-muted"
-                            >
-                              {open === i.client_id
-                                ? "Hide invoices"
-                                : `Show ${i.invoices.length} invoice(s)`}
-                            </button>
+
+                          <div className="mt-1">
+                            <InvoiceToggle
+                              count={i.invoices.length}
+                              open={openMulti === i.client_id}
+                              onToggle={() =>
+                                setOpenMulti(openMulti === i.client_id ? null : i.client_id)
+                              }
+                            />
                           </div>
                           <SelectionLine
                             count={i.invoices.length}
@@ -665,87 +806,26 @@ function ApprovalsPage() {
                             />
                           </p>
                         </td>
-                        <td className="px-3 py-3 align-top text-xs">
-                          <p className="font-semibold">
-                            {i.contact_person || (
-                              <span className="text-destructive">No contact person</span>
-                            )}
-                          </p>
-                          <p>{i.phone || <span className="text-destructive">No phone</span>}</p>
-                          <p className="truncate">
-                            {i.email || <span className="text-muted-foreground">No email</span>}
-                          </p>
+                        <td className="px-3 py-3 text-xs">
+                          <p className="font-semibold">{i.contact_person || "No contact person"}</p>
+                          <p>{i.phone || "No phone"}</p>
+                          <p className="truncate">{i.email || "No email"}</p>
                         </td>
-                        <td className="px-3 py-3 text-right align-top tabular-nums font-semibold text-destructive">
+                        <td className="px-3 py-3 text-right tabular-nums">{i.branch_count}</td>
+                        <td className="px-3 py-3 text-right font-semibold tabular-nums text-destructive">
                           {i.overdue ? peso(i.overdue) : "–"}
                         </td>
-                        <td className="px-3 py-3 text-right align-top tabular-nums">
-                          {i.current ? peso(i.current) : "–"}
-                        </td>
-                        <td className="px-3 py-3 text-right align-top tabular-nums font-semibold">
+                        <td className="px-3 py-3 text-right font-semibold tabular-nums">
                           {peso(i.total)}
                         </td>
-                        <td className="px-3 py-3 align-top">
-                          {i.approved ? (
-                            <>
-                              <span className="rounded-full bg-success/12 px-2.5 py-0.5 text-[11px] font-semibold text-success">
-                                Approved
-                              </span>
-                              <p className="mt-1 text-[11px] text-muted-foreground">
-                                {i.approved_by} · {when(i.approved_at)}
-                              </p>
-                              <CycleStatus i={i} />
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => save([i], false)}
-                                className="mt-1 rounded-md border border-border px-2 py-0.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
-                              >
-                                Remove
-                              </button>
-                              {selectionChanged(i) ? (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => save([i], true)}
-                                  className="ml-1 mt-1 rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-                                >
-                                  Save selection
-                                </button>
-                              ) : null}
-                            </>
-                          ) : (
-                            <>
-                              <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-semibold text-warning">
-                                Pending
-                              </span>
-                              {i.approval_expired ? (
-                                <p className="mt-1 text-[11px] text-muted-foreground">
-                                  Approved last cycle{i.approved_by ? ` by ${i.approved_by}` : ""}:
-                                  approve again for this cycle
-                                </p>
-                              ) : null}
-                              <CycleStatus i={i} />
-                              {i.approval_note ? (
-                                <p className="mt-1 text-[11px] text-muted-foreground">
-                                  Note: {i.approval_note}
-                                </p>
-                              ) : null}
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => save([i], true)}
-                                className="mt-1 block rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-                              >
-                                Approve
-                              </button>
-                            </>
-                          )}
+                        <td className="px-3 py-3">
+                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
+                            PDF only: no text, no call
+                          </span>
                         </td>
                       </tr>
-                      {open === i.client_id ? (
+                      {openMulti === i.client_id ? (
                         <tr>
-                          <td />
                           <td colSpan={6} className="px-3 pb-4">
                             <InvoiceTable
                               invoices={i.invoices}
@@ -761,190 +841,22 @@ function ApprovalsPage() {
                       ) : null}
                     </Fragment>
                   ))}
-                  {!isLoading && visible.length === 0 ? (
+                  {multibranch.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
-                        className="px-4 py-8 text-center text-sm text-muted-foreground"
+                        colSpan={6}
+                        className="px-4 py-6 text-center text-sm text-muted-foreground"
                       >
-                        Nothing here.
+                        None.
                       </td>
                     </tr>
                   ) : null}
                 </tbody>
               </table>
             </div>
-            <Pager
-              total={visible.length}
-              page={page}
-              pageSize={pageSize}
-              onPage={setPage}
-              onPageSize={setPageSize}
-            />
           </Panel>
-        )}
-      </div>
-
-      <div className="mt-5">
-        <Panel
-          title={`Not contacted: 5+ branches (${multibranch.length})`}
-          description="Not texted or called automatically. AR can choose to contact one or several: tick them and click 'Approve & contact selected', or 'Approve & contact now' on a row."
-        >
-          <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
-            <button
-              type="button"
-              disabled={busy || !selectedMulti.size}
-              onClick={() =>
-                approveAndContact(multibranch.filter((i) => selectedMulti.has(i.client_id)))
-              }
-              className="h-9 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-40"
-            >
-              Approve &amp; contact selected ({selectedMulti.size})
-            </button>
-            <span className="text-xs text-muted-foreground">
-              One statement and one call per contact, covering all its branches. Results appear on
-              the Notifications page.
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                  <th className="px-3 py-2.5"></th>
-                  <th className="px-3 py-2.5 font-semibold">Client</th>
-                  <th className="px-3 py-2.5 font-semibold">Contact</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Branches</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Total</th>
-                  <th className="px-3 py-2.5 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {multibranch.map((i) => (
-                  <Fragment key={i.client_id}>
-                    <tr>
-                      <td className="px-3 py-3 align-top">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${i.client_name}`}
-                          checked={selectedMulti.has(i.client_id)}
-                          onChange={() =>
-                            setSelectedMulti((prev) => {
-                              const n = new Set(prev);
-                              if (n.has(i.client_id)) n.delete(i.client_id);
-                              else n.add(i.client_id);
-                              return n;
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="px-3 py-3">
-                        <a
-                          href={`/clients/${encodeURIComponent(i.client_id)}`}
-                          className="font-semibold hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {i.client_name}
-                        </a>
-                        <p className="text-xs text-muted-foreground">
-                          {[i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </p>
-                        <ScheduleLine value={i.collection_schedule} />
-                        <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
-
-                        <div className="mt-1">
-                          <InvoiceToggle
-                            count={i.invoices.length}
-                            open={openMulti === i.client_id}
-                            onToggle={() =>
-                              setOpenMulti(openMulti === i.client_id ? null : i.client_id)
-                            }
-                          />
-                        </div>
-                        <SelectionLine
-                          count={i.invoices.length}
-                          unticked={untickedOf(i).size}
-                          sent={sentAmount(i)}
-                        />
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          Data from Zoho: {when(i.refreshed_at)} ·{" "}
-                          <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
-                        </p>
-                        <p className="mt-1">
-                          <StatementActions
-                            clientId={i.client_id}
-                            clientName={i.client_name}
-                            excluded={[...untickedOf(i)]}
-                            approved={i.approved}
-                            getName={askName}
-                          />
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 text-xs">
-                        <p className="font-semibold">{i.contact_person || "No contact person"}</p>
-                        <p>{i.phone || "No phone"}</p>
-                        <p className="truncate">{i.email || "No email"}</p>
-                      </td>
-                      <td className="px-3 py-3 text-right tabular-nums">{i.branch_count}</td>
-                      <td className="px-3 py-3 text-right font-semibold tabular-nums text-destructive">
-                        {i.overdue ? peso(i.overdue) : "–"}
-                      </td>
-                      <td className="px-3 py-3 text-right font-semibold tabular-nums">
-                        {peso(i.total)}
-                      </td>
-                      <td className="px-3 py-3">
-                        {i.approved && i.allow_multibranch ? (
-                          <span className="rounded-full bg-success/12 px-2.5 py-0.5 text-[11px] font-semibold text-success">
-                            Approved for contact
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
-                            Not called: AR handles manually
-                          </span>
-                        )}
-                        <CycleStatus i={i} />
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => approveAndContact([i])}
-                          className="mt-1 block rounded-md border border-border px-2 py-0.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
-                        >
-                          Approve &amp; contact now
-                        </button>
-                      </td>
-                    </tr>
-                    {openMulti === i.client_id ? (
-                      <tr>
-                        <td />
-                        <td colSpan={6} className="px-3 pb-4">
-                          <InvoiceTable
-                            invoices={i.invoices}
-                            selectable={{
-                              unticked: untickedOf(i),
-                              onToggle: (n) => {
-                                toggleInvoice(i, n);
-                              },
-                            }}
-                          />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                ))}
-                {multibranch.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-sm text-muted-foreground">
-                      None.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      </div>
+        </div>
+      )}
     </AppShell>
   );
 }

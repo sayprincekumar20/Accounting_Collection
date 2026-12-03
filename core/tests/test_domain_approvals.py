@@ -69,7 +69,7 @@ def test_approval_rows_are_kept_per_company_and_trimmed():
     first, removed = rows
     assert first["company_key"] == "zoho form test account" and first["approved_by"] == "P" * 80
     assert len(first["client_name"]) == 200 and len(first["note"]) == 500
-    assert first["allow_multibranch"] is True and first["excluded_invoices"] == '["B","7"]'
+    assert first["allow_multibranch"] is False and first["excluded_invoices"] == '["B","7"]'
     # a removal never keeps multibranch or a selection
     assert (
         removed["company_key"] == "acme"

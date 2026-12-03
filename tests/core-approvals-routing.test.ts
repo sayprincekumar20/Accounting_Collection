@@ -99,7 +99,10 @@ describe("Contact Approvals: which engine handles the action", () => {
     expect(n8nCalls()).toHaveLength(1);
     await vi.waitFor(() => expect(coreCalls()).toHaveLength(1));
     const init = coreCalls()[0]!.init!;
-    expect(JSON.parse(String(init.body))).toEqual({ items: REQUEST.items, dry_run: true });
+    expect(JSON.parse(String(init.body))).toEqual({
+      items: REQUEST.items.map((i) => ({ ...i, allow_multibranch: false })),
+      dry_run: true,
+    });
   });
 
   it("a failing shadow run never changes the answer", async () => {
@@ -130,7 +133,9 @@ describe("Contact Approvals: which engine handles the action", () => {
     const headers = coreCalls()[0]!.init!.headers as Record<string, string>;
     expect(headers["X-API-Key"]).toBe("core-key");
     expect(decodeURIComponent(headers["X-Acting-User"]!)).toBe("María Santos");
-    expect(JSON.parse(String(coreCalls()[0]!.init!.body))).toEqual({ items: REQUEST.items });
+    expect(JSON.parse(String(coreCalls()[0]!.init!.body))).toEqual({
+      items: REQUEST.items.map((i) => ({ ...i, allow_multibranch: false })),
+    });
   });
 
   it("if the backend cannot be reached, n8n takes over (the team is never blocked)", async () => {

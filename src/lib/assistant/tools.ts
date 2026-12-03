@@ -884,7 +884,7 @@ registerAction({
         client_name: s(c["client_name"]),
         approved: a.approve,
         note: a.note ?? "via AI assistant",
-        allow_multibranch: !!a.allow_multibranch && a.approve,
+        allow_multibranch: false, // 5+ branches: PDF only, never texted or called
       })),
     );
     return {
