@@ -25,14 +25,17 @@ class FakeWD:
     def create_folder(self, parent, name):
         return self.add(parent, name)
 
+    def rename(self, file_id, name):
+        self.items[file_id]["name"] = name
+
     def upload_file(self, parent, name, data):
         self.add(parent, name, folder=False)
         self.uploads.append((parent, name, data))
 
 
 def test_folder_name_is_name_plus_customer_number():
-    assert folder_name("GABRIEL FEDERICO", "RGFC-03069") == "GABRIEL FEDERICO+RGFC-03069"
-    assert folder_name("(CAVITE WET MARKET) A/B: SHOP", "RGFC-1") == "(CAVITE WET MARKET) A-B- SHOP+RGFC-1"
+    assert folder_name("GABRIEL FEDERICO", "RGFC-03069") == "GABRIEL FEDERICO (RGFC-03069)"
+    assert folder_name("(CAVITE WET MARKET) A/B: SHOP", "RGFC-1") == "(CAVITE WET MARKET) A-B- SHOP (RGFC-1)"
     assert folder_name("GABRIEL", None) is None and folder_name(None, "RGFC-1") is None
 
 
@@ -41,7 +44,7 @@ def test_creates_folder_tree_and_copies_attachments_once():
     parent = "root"
     out = client_folders.sync_client_folder(wd, parent, "GABRIEL FEDERICO", "RGFC-03069",
                                             [("permit.jpg", b"1"), ("bir.pdf", b"2")])
-    assert out["folder"] == "GABRIEL FEDERICO+RGFC-03069" and out["copied"] == ["permit.jpg", "bir.pdf"]
+    assert out["folder"] == "GABRIEL FEDERICO (RGFC-03069)" and out["copied"] == ["permit.jpg", "bir.pdf"]
     client = next(k for k, v in wd.items.items() if v["parent"] == parent)
     names = sorted(v["name"] for v in wd.items.values() if v["parent"] == client)
     assert names == sorted(SUBFOLDERS)
@@ -51,7 +54,7 @@ def test_creates_folder_tree_and_copies_attachments_once():
     out2 = client_folders.sync_client_folder(wd, parent, "GABRIEL FEDERICO", "RGFC-03069",
                                              [("permit.jpg", b"1"), ("new.png", b"3")])
     assert out2["copied"] == ["new.png"] and out2["already_there"] == ["permit.jpg"]
-    assert sum(1 for v in wd.items.values() if v["name"] == "GABRIEL FEDERICO+RGFC-03069") == 1
+    assert sum(1 for v in wd.items.values() if v["name"] == "GABRIEL FEDERICO (RGFC-03069)") == 1
 
 
 def test_no_customer_number_makes_no_folder():
@@ -95,7 +98,7 @@ def test_collect_copies_attachments_and_survives_workdrive_errors(db, settings, 
                                     "workdrive_parent_folder_id": "root"})
     job, _ = run(db, s, fake)
     assert [u[1] for u in wd.uploads] == ["permit.jpg"]
-    assert any(v["name"] == "Example Market+EXAMPLE-001" for v in wd.items.values())
+    assert any(v["name"] == "Example Market (EXAMPLE-001)" for v in wd.items.values())
 
 
 def test_collect_survives_workdrive_errors(db, settings, monkeypatch):
@@ -116,3 +119,31 @@ def test_two_attachments_with_the_same_name_are_both_kept():
     out = client_folders.sync_client_folder(wd, "root", "A", "RGFC-1", [
         ("scan.jpg", b"1"), ("scan.jpg", b"2"), ("scan.jpg", b"2"), ("scan", b"3")])
     assert out["copied"] == ["scan.jpg", "scan (2).jpg", "scan"]
+
+
+def test_existing_client_folder_is_reused_and_missing_subfolders_are_created():
+    wd = FakeWD()
+    # made by hand earlier: other name spelling, only one subfolder (spacing differs)
+    mine = wd.add("root", "Zoho Form Test (RGFC-00545)")
+    company = wd.add(mine, "2.Company Documents")
+    wd.add(company, "old.pdf", folder=False)
+    out = client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545",
+                                            [("old.pdf", b"1"), ("new.jpg", b"2")])
+    assert out["folder_id"] == mine and out["created"] is False
+    assert out["copied"] == ["new.jpg"] and out["already_there"] == ["old.pdf"]
+    subs = sorted(v["name"] for v in wd.items.values() if v["parent"] == mine)
+    assert subs == ["1. Orders Documents", "2.Company Documents", "3. Other Documents"]
+    assert sum(1 for v in wd.items.values() if v["parent"] == "root") == 1
+
+
+def test_old_plus_style_folder_is_renamed_not_duplicated():
+    wd = FakeWD()
+    old = wd.add("root", "ZOHO FORM TEST ACCOUNT+RGFC-00545")
+    out = client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545", [])
+    assert out["folder_id"] == old and wd.items[old]["name"] == "ZOHO FORM TEST ACCOUNT (RGFC-00545)"
+
+
+def test_new_folder_uses_name_and_number_in_brackets():
+    wd = FakeWD()
+    out = client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545", [])
+    assert out["created"] is True and out["folder"] == "ZOHO FORM TEST ACCOUNT (RGFC-00545)"
