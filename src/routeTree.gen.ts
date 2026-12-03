@@ -38,6 +38,7 @@ import { Route as ApiContactApprovalsRouteImport } from './routes/api/contact-ap
 import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
+import { Route as ApiDataIssuesRouteImport } from './routes/api/data-issues'
 import { Route as ApiDvExpiryRouteImport } from './routes/api/dv-expiry'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
@@ -239,6 +240,11 @@ const ApiContactsToFixRoute = ApiContactsToFixRouteImport.update({
 const ApiDailyRunLogsRoute = ApiDailyRunLogsRouteImport.update({
   id: '/api/daily-run-logs',
   path: '/api/daily-run-logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDataIssuesRoute = ApiDataIssuesRouteImport.update({
+  id: '/api/data-issues',
+  path: '/api/data-issues',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDvExpiryRoute = ApiDvExpiryRouteImport.update({
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -652,6 +659,7 @@ export interface FileRoutesByTo {
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -741,6 +749,7 @@ export interface FileRoutesById {
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -831,6 +840,7 @@ export interface FileRouteTypes {
     | '/api/contact-now'
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -919,6 +929,7 @@ export interface FileRouteTypes {
     | '/api/contact-now'
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -1007,6 +1018,7 @@ export interface FileRouteTypes {
     | '/api/contact-now'
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -1096,6 +1108,7 @@ export interface RootRouteChildren {
   ApiContactNowRoute: typeof ApiContactNowRoute
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
+  ApiDataIssuesRoute: typeof ApiDataIssuesRoute
   ApiDvExpiryRoute: typeof ApiDvExpiryRoute
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
@@ -1350,6 +1363,13 @@ declare module '@tanstack/react-router' {
       path: '/api/daily-run-logs'
       fullPath: '/api/daily-run-logs'
       preLoaderRoute: typeof ApiDailyRunLogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/data-issues': {
+      id: '/api/data-issues'
+      path: '/api/data-issues'
+      fullPath: '/api/data-issues'
+      preLoaderRoute: typeof ApiDataIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dv-expiry': {
@@ -1839,6 +1859,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactNowRoute: ApiContactNowRoute,
   ApiContactsToFixRoute: ApiContactsToFixRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
+  ApiDataIssuesRoute: ApiDataIssuesRoute,
   ApiDvExpiryRoute: ApiDvExpiryRoute,
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
