@@ -157,3 +157,22 @@ def test_old_orders_documents_subfolder_is_renamed():
     assert wd.items[orders]["name"] == "1. Order Documents"
     subs = sorted(v["name"] for v in wd.items.values() if v["parent"] == mine)
     assert subs == ["1. Order Documents", "2. Company Documents", "3. Other Documents"]
+
+
+def test_batch_checks_also_make_the_folder_unless_switched_off(db, settings, monkeypatch):
+    from app.db.models import VerificationJob
+    wd = FakeWD()
+    monkeypatch.setattr("app.zoho.factory.get_workdrive_client", lambda: wd)
+    real_add = db.add
+
+    def as_batch(obj):
+        if isinstance(obj, VerificationJob):
+            obj.source = "batch"
+        return real_add(obj)
+    monkeypatch.setattr(db, "add", as_batch)
+    fake = FakeZoho()
+    fake.attachments = [{"id": "187", "name": "permit.jpg", "data": JPEG + b"a"}]
+    s = settings.model_copy(update={"workdrive_enabled": True,
+                                    "workdrive_parent_folder_id": "root"})
+    job, _ = run(db, s, fake)
+    assert job.source == "batch" and [u[1] for u in wd.uploads] == ["permit.jpg"]
