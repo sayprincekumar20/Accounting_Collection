@@ -63,14 +63,33 @@ def compare(rows: list[dict[str, Any]], directory: list[dict[str, Any]]) -> dict
     return {"n8n_active_clients": sum(counts.values()), "result": counts, "examples": examples}
 
 
+def summary(full: dict[str, Any]) -> dict[str, Any]:
+    """What the backend has for ALL customers with a collectible invoice, not only those n8n has."""
+    sources: dict[str, int] = {}
+    for r in full["rows"]:
+        sources[r["contact_source"]] = sources.get(r["contact_source"], 0) + 1
+    keys = (
+        "customers",
+        "with_email",
+        "with_phone",
+        "without_contact_details",
+        "not_linked_to_crm",
+        "inventory_not_read_yet",
+    )
+    return {**{k: full[k] for k in keys}, "contact_chosen_from": sources}
+
+
 def main() -> int:
     with Session(get_engine()) as session:
         rows = [r.data for r in session.scalars(select(N8nRow).where(N8nRow.table_name == "clients"))]
         if not rows:
             print("No n8n clients landed: run  python -m app.tools.import_n8n --tables clients  first")
             return 1
-        directory = build_directory(session, get_settings())["rows"]
-    print(json.dumps(compare(rows, directory), indent=1, default=str))
+        full = build_directory(session, get_settings())
+        directory = full["rows"]
+    out = compare(rows, directory)
+    out["backend_directory"] = summary(full)
+    print(json.dumps(out, indent=1, default=str))
     return 0
 
 
