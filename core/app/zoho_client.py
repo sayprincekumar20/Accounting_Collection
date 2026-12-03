@@ -110,11 +110,11 @@ class ZohoClient:
         raise ZohoError(f"Contacts: more than {MAX_PAGES} pages, stopped")
 
     def users(self) -> list[dict[str, Any]]:
-        """Every active CRM user (id, full name)."""
+        """Every CRM user, inactive ones too (id, full name): a person who left can still own clients."""
         url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/users"
         out: list[dict[str, Any]] = []
         for page in range(1, MAX_PAGES + 1):
-            data = self._get(url, {"type": "ActiveUsers", "per_page": 200, "page": page})
+            data = self._get(url, {"type": "AllUsers", "per_page": 200, "page": page})
             out.extend(data.get("users", []))
             if not (data.get("info") or {}).get("more_records"):
                 return out
