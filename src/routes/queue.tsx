@@ -1,3 +1,4 @@
+import { isWaiting } from "@/lib/queue-waiting";
 import { useEffect, useMemo, useState } from "react";
 import { Pager } from "@/components/collections/Pager";
 import { createFileRoute } from "@tanstack/react-router";
@@ -56,7 +57,8 @@ interface QueueRow {
 }
 
 const QUEUE_STATUSES = [
-  { value: "all", label: "All statuses" },
+  { value: "all", label: "Waiting in queue (default)" },
+  { value: "q_ALL", label: "Everything this cycle (incl. sent, skipped)" },
   { value: "q_WAITING_APPROVAL", label: "Waiting for approval" },
   { value: "q_WAITING_SCHEDULE", label: "Waiting for collection day" },
   { value: "q_PENDING", label: "Pending" },
@@ -134,9 +136,15 @@ function QueuePage() {
   const [filters, setFilters, clearFilters] = useLogFilters("queue");
   const statusIsMine = QUEUE_STATUSES.some((o) => o.value === filters.status);
   const wanted = statusIsMine && filters.status !== "all" ? filters.status.slice(2) : "";
-  const visible = (wanted === "STALE" ? all : wanted === "EARLIER" ? earlier : queue).filter(
+  // Default view: only what is actually waiting. Other statuses are reached through the cards / status filter.
+  const waitingNow = queue.filter((q) => isWaiting(q.queue_status));
+  const visible = (
+    wanted === "STALE" ? all : wanted === "EARLIER" ? earlier : wanted === "ALL" ? queue : queue
+  ).filter(
     (q) =>
-      (!wanted || wanted === "EARLIER" || q.queue_status.toUpperCase() === wanted) &&
+      (wanted === ""
+        ? isWaiting(q.queue_status)
+        : wanted === "EARLIER" || wanted === "ALL" || q.queue_status.toUpperCase() === wanted) &&
       matchesLogFilters(
         {
           name: q.client_name,
@@ -206,7 +214,14 @@ function QueuePage() {
       }
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="In this cycle's queue" value={String(queue.length)} tone="primary" />
+        <StatCard
+          label="Waiting in queue"
+          value={String(waitingNow.length)}
+          hint={peso(waitingNow.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          tone="primary"
+          onClick={() => setFilters({ status: "all" })}
+          active={filters.status === "all"}
+        />
         <StatCard
           label="Waiting for approval"
           value={String(awaitingApproval.length)}
@@ -246,7 +261,7 @@ function QueuePage() {
           onChange={setFilters}
           onClear={clearFilters}
           shown={visible.length}
-          total={queue.length}
+          total={wanted === "" ? waitingNow.length : queue.length}
           statusOptions={QUEUE_STATUSES}
           rangeLabel="Any activity date"
           searchPlaceholder="Search client, contact, invoice, channel…"
