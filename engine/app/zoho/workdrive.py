@@ -71,6 +71,10 @@ class WorkDriveClient:
         resp = self._request("POST", "/files", json=body, headers={"Content-Type": _JSONAPI})
         return resp.json()["data"]["id"]
 
+    def rename(self, file_id: str, name: str) -> None:
+        body = {"data": {"attributes": {"name": name}, "type": "files"}}
+        self._request("PATCH", f"/files/{file_id}", json=body, headers={"Content-Type": _JSONAPI})
+
     def upload_file(self, parent_id: str, file_name: str, data: bytes) -> None:
         self._request("POST", "/upload",
                       data={"parent_id": parent_id, "filename": file_name,
