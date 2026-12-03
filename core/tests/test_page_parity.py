@@ -1,4 +1,4 @@
-from app.tools.page_parity import approvals_carry, as_n8n_shape, sections
+from app.tools.page_parity import approvals_carry, as_n8n_shape, sections, why_lost
 
 
 def row(cid, overdue, current=0, ids="1", sales=True, internal=False):
@@ -37,3 +37,24 @@ def test_approvals_for_a_company_that_vanished_are_reported():
     out = approvals_carry(approvals, [{"client_id": "ACME___phone"}])
     assert out["approved_companies_n8n"] == 2 and out["no_longer_a_company"] == 1
     assert out["examples_no_longer_a_company"] == ["Gone Corp"]
+
+
+def test_internal_account_is_never_contacted_even_when_the_owner_is_in_sales():
+    out = sections([row("A___x", 10, internal=True)], "2026-12-03")
+    assert out["sections"]["not contacted: owner not in Sales Team or internal"]["clients"] == 1
+
+
+def test_clients_without_any_contact_are_counted_apart():
+    out = sections([row("A___x", 10), row("B___NOCONTACT", 4)], "2026-12-03")
+    assert out["without_any_contact"] == {"clients": 1, "total": 4.0}
+
+
+def test_why_an_approved_company_is_gone():
+    inv = [
+        {"customer_name": "Paid Corp", "balance": 0, "total": 100, "status": "paid"},
+        {"customer_name": "Open Corp", "balance": 50, "total": 100, "status": "overdue"},
+    ]
+    why = {w["company"]: w["why"] for w in why_lost(["Nobody", "Paid Corp", "Open Corp"], inv, 1.1)}
+    assert why["Nobody"].startswith("no invoice")
+    assert why["Paid Corp"].startswith("has invoices but none collectible")
+    assert why["Open Corp"].startswith("HAS collectible")
