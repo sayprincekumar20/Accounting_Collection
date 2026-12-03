@@ -9,9 +9,9 @@ CLIENT = {
         {"branch_name": "ACME Makati", "collection_amount": 150.0, "overdue_total": 100.0, "current_total": 50.0,
          "invoice_numbers": "1, 2", "sales_person": "S", "details": [
             {"invoice_number": "1", "invoice_date": "2026-10-01", "due_date": "2026-11-01", "amount": 100.0,
-             "balance": 100.0, "status": "OVERDUE", "po_number": "P1", "counter_date": None},
+             "balance": 100.0, "status": "OVERDUE", "po_number": "P1", "counter_date": None, "rule_due_date": "2026-11-01"},
             {"invoice_number": "2", "invoice_date": "2026-12-01", "due_date": "2026-12-31", "amount": 50.0,
-             "balance": 50.0, "status": "CURRENT", "po_number": "", "counter_date": "2026-12-01"}]}],
+             "balance": 50.0, "status": "CURRENT", "po_number": "", "counter_date": "2026-12-01", "rule_due_date": "2026-12-31"}]}],
     "branch_customer_ids": ["10", "11"], "credit_terms": "Net 30", "credit_limit": 500.0, "segment": "",
     "ar_owner": "Owner", "sales_person": "S", "internal_account": False, "viber_available": True,
     "gmail_available": True, "branch_count": 1,

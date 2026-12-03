@@ -18,11 +18,18 @@ def to_dashboard_row(
             {
                 "invoice_number": d["invoice_number"], "invoice_date": d["invoice_date"], "due_date": d["due_date"],
                 "amount": d["amount"], "balance": d["balance"], "status": d["status"], "po_number": d["po_number"],
-                "counter_date": d["counter_date"] or "", "excluded": d["invoice_number"] in excluded,
+                "counter_date": d["counter_date"] or "", "rule_due_date": d["rule_due_date"] or "", "excluded": d["invoice_number"] in excluded,
             }
             for d in b["details"]
         ]  # fmt: skip
-        branches.append({"branch_name": b["branch_name"], "invoice_details": json.dumps(details)})
+        branches.append(
+            {
+                "branch_name": b["branch_name"],
+                "overdue_total": b["overdue_total"],
+                "current_total": b["current_total"],
+                "invoice_details": json.dumps(details),
+            }
+        )
     invoice_numbers = [
         d["invoice_number"] for b in client["branches"] for d in b["details"] if d["invoice_number"]
     ]
@@ -30,7 +37,7 @@ def to_dashboard_row(
         "client_id": client["client_id"], "client_name": client["client_name"], "parent_name": client["client_name"],
         "status": "ACTIVE", "source": "ZOHO", "email": client["email"], "phone": client["phone"],
         "contact_person": client["contact_person"], "segment": client["segment"], "ar_owner": client["ar_owner"],
-        "sales_person": client["sales_person"], "credit_terms": client["credit_terms"],
+        "sales_person": client["sales_person"], "collection_schedule": client.get("collection_schedule", ""), "credit_terms": client["credit_terms"],
         "credit_limit": client["credit_limit"], "collection_amount": client["collection_amount"],
         "overdue_total": client["overdue_total"], "current_total": client["current_total"],
         "due_date": client["due_date"] or "", "invoice_numbers": ", ".join(invoice_numbers),

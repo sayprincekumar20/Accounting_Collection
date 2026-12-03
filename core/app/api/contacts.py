@@ -173,6 +173,7 @@ def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
         "credit_limit",
         "industry",
         "owner_name",
+        "collection_schedule",
     )
     rows = []
     for cid, name in customers.items():

@@ -71,7 +71,7 @@ def build_branch(entry: dict[str, Any], invoices: list[dict[str, Any]], today: s
         "invoice_numbers": ", ".join(d["invoice_number"] for d in details if d["invoice_number"]),
         "due_date": min((d["due_date"] for d in details if d["due_date"]), default=None),
         "credit_terms": entry.get("credit_terms") or "", "credit_limit": entry.get("credit_limit"),
-        "segment": entry.get("segment") or "", "ar_owner": entry.get("ar_owner") or "", "sales_person": sales,
+        "segment": entry.get("segment") or "", "collection_schedule": entry.get("collection_schedule") or "", "ar_owner": entry.get("ar_owner") or "", "sales_person": sales,
     }  # fmt: skip
 
 
@@ -93,10 +93,11 @@ def group_clients(branches: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "email": b["email"] if channel == "EMAIL" else "", "phone": phone or "" if channel != "NONE" else "",
                 "contact_person": "" if channel == "NONE" else b["contact_person"], "collection_amount": 0.0,
                 "overdue_total": 0.0, "current_total": 0.0, "due_date": None, "branches": [], "branch_customer_ids": [],
-                "credit_terms": "", "credit_limit": None, "segment": "", "ar_owner": "", "sales_persons": [],
+                "credit_terms": "", "credit_limit": None, "segment": "", "ar_owner": "", "collection_schedule": "", "sales_persons": [],
                 "internal_account": False,
             }  # fmt: skip
         g["internal_account"] = g["internal_account"] or internal
+        g["collection_schedule"] = g["collection_schedule"] or b.get("collection_schedule", "")
         if channel != "NONE":
             g["email"] = g["email"] or b["email"]
             g["phone"] = g["phone"] or phone or ""

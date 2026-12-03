@@ -103,5 +103,6 @@ def directory_entry(
         "credit_limit": (account or {}).get("credit_limit"),
         "segment": (account or {}).get("industry") or "",
         "ar_owner": (account or {}).get("owner_name") or "",
+        "collection_schedule": ", ".join(str(x) for x in ((account or {}).get("collection_schedule") or [])),
         "crm_linked": bool(best or linked or account),
     }

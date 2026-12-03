@@ -3,35 +3,12 @@
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
-import { coreFetch, switchMode } from "@/lib/core-client";
 
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
 const APPROVALS = "3IvKKI4AwrBlDeOo";
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const companyKey = (id: unknown) => s(id).split("___")[0]!.trim().toLowerCase();
-
-/** The client rows: built from Zoho by the backend when the Zoho wave is on `core` (n8n's table is not used then);
- * otherwise, or if the backend cannot answer, n8n's table as before. */
-async function loadClientRows(): Promise<Row[]> {
-  if ((await switchMode("wave2.zoho_sync")) === "core") {
-    try {
-      const res = await coreFetch("/v1/clients/rows", {
-        method: "GET",
-        actor: "dashboard",
-        timeoutMs: 60_000,
-      });
-      if (res.ok) return ((await res.json()) as { rows?: Row[] }).rows ?? [];
-      console.warn("[approvals-data] backend clients answered", res.status, ": using n8n");
-    } catch (err) {
-      console.warn(
-        "[approvals-data] backend clients unreachable: using n8n:",
-        String(err).slice(0, 120),
-      );
-    }
-  }
-  return fetchAllDataTableRows<Row>(CLIENTS);
-}
 
 /** Invoice numbers the accounting team unticked, as stored on the approval of the company. */
 function excludedOf(a: Row | undefined): Set<string> {
@@ -46,7 +23,7 @@ function excludedOf(a: Row | undefined): Set<string> {
 
 export async function loadApprovalItems() {
   const [clients, approvals, activityTables] = await Promise.all([
-    loadClientRows(),
+    fetchAllDataTableRows<Row>(CLIENTS),
     fetchAllDataTableRows<Row>(APPROVALS).catch(() => [] as Row[]),
     loadActivityTables(),
   ]);
