@@ -117,6 +117,17 @@ def biggest_differences(
     return sorted(rows, key=lambda r: -abs(r["difference"]))[:top]
 
 
+def owners_outside_team(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Account Owners of the (not internal) clients that the Sales Team rule keeps out, biggest first."""
+    out: dict[str, list[float]] = {}
+    for r in rows:
+        if r.get("sales_team") is False and not r.get("internal_account"):
+            v = out.setdefault(s(r.get("ar_owner")) or "(no owner)", [0, 0.0])
+            v[0] += 1
+            v[1] += float(r.get("collection_amount") or 0)
+    return [{"owner": k, "clients": int(v[0]), "total": round(v[1], 2)} for k, v in sorted(out.items(), key=lambda kv: -kv[1][1])]  # fmt: skip
+
+
 def main() -> int:
     with Session(get_engine()) as session:
         n8n = [r.data for r in session.scalars(select(N8nRow).where(N8nRow.table_name == "clients"))]
@@ -140,11 +151,12 @@ def main() -> int:
         "as_of": today,
         "n8n": sections([r for r in n8n if not is_retired(r)], today),
         "backend": sections(backend, today),
+        "owners_outside_sales_team": owners_outside_team(backend),
         "approvals": carry,
         "biggest_differences_per_company": biggest_differences(
             [r for r in n8n if not is_retired(r)], backend
         ),
-        "note": "Backend does not read the Sales Team yet: its 'not contacted' section only holds internal accounts.",
+        "note": "Backend 'not contacted' = internal accounts + owner not in the CRM Sales Team group (sync_sales_team).",
     }
     print(json.dumps(out, indent=1, default=str))
     return 0

@@ -1,4 +1,11 @@
-from app.tools.page_parity import approvals_carry, as_n8n_shape, biggest_differences, sections, why_lost
+from app.tools.page_parity import (
+    approvals_carry,
+    as_n8n_shape,
+    biggest_differences,
+    owners_outside_team,
+    sections,
+    why_lost,
+)
 
 
 def row(cid, overdue, current=0, ids="1", sales=True, internal=False):
@@ -65,3 +72,16 @@ def test_biggest_differences_are_per_company_and_say_where_they_exist():
     backend = [row("A___y", 10, 3), row("C___z", 50)]
     out = biggest_differences(n8n, backend)
     assert [(r["company"], r["difference"], r["only_in"]) for r in out] == [("c", 50.0, "backend"), ("b", -5.0, "n8n"), ("a", 3.0, "both")]  # fmt: skip
+
+
+def test_owners_outside_the_team_are_listed_biggest_first_without_internal_accounts():
+    rows = [
+        {**row("A___x", 10, sales=False), "ar_owner": "Bob"},
+        {**row("B___x", 30, sales=False), "ar_owner": "Cy"},
+        {**row("C___x", 5, sales=False, internal=True), "ar_owner": "Bob"},
+        {**row("D___x", 7, sales=True), "ar_owner": "Ann"},
+    ]
+    assert owners_outside_team(rows) == [
+        {"owner": "Cy", "clients": 1, "total": 30.0},
+        {"owner": "Bob", "clients": 1, "total": 10.0},
+    ]
