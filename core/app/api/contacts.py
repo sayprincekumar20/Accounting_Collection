@@ -1,0 +1,165 @@
+"""Customer contacts for the collections: CRM contacts, the Inventory link of each customer and the one contact to use.
+
+Read-only towards Zoho (needs the backend's own Zoho keys). Same selection rule as the n8n fetch, see domain/contact_pick.
+"""
+
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.api import zoho as zoho_api
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.domain.contact_pick import directory_entry
+from app.domain.invoice_rules import is_collectible
+from app.models import AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice
+from app.security import acting_user, require_service
+from app.switch_gate import require_core_or_dry_run
+from app.zoho_client import ZohoError, direct_enabled
+
+router = APIRouter(prefix="/v1", tags=["contacts"], dependencies=[Depends(require_service)])
+SWITCH = "wave2.zoho_sync"
+STALE_AFTER = timedelta(days=7)
+
+
+class ContactSyncRequest(BaseModel):
+    dry_run: bool = False
+    max_customer_calls: int = 400  # Inventory customers are read one by one; the rest is done on the next run
+
+
+def _contact_row(rec: dict[str, Any]) -> CrmContact:
+    acct = rec.get("Account_Name")
+    of = rec.get("Contact_of")
+    return CrmContact(
+        id=str(rec["id"]),
+        account_id=str(acct["id"]) if isinstance(acct, dict) and acct.get("id") else None,
+        full_name=rec.get("Full_Name"),
+        mobile=rec.get("Mobile"),
+        phone=rec.get("Phone"),
+        email=rec.get("Email"),
+        contact_of=of if isinstance(of, list) else ([of] if of else []),
+        is_primary=str(rec.get("Account_Primary_Contact")).strip().lower() in ("true", "yes"),
+        modified_time=rec.get("Modified_Time"),
+    )
+
+
+def _collectible_customers(session: Session, settings: Settings) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for i in session.scalars(select(Invoice).where(Invoice.deleted.is_(False))):
+        if i.customer_id and is_collectible(i.balance, i.total, i.status, False, settings.min_balance_pct):
+            out[i.customer_id] = i.customer_name or ""
+    return out
+
+
+@router.post("/contacts/sync")
+def sync_contacts(
+    body: ContactSyncRequest, session: Session = Depends(get_session), user: str = Depends(acting_user),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:  # fmt: skip
+    """Loads every CRM contact, then the Inventory record (CRM links, payment terms) of each customer that has a
+    collectible invoice and is new or older than 7 days. Never writes to Zoho."""
+    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    if not direct_enabled(settings):
+        raise HTTPException(status_code=503, detail="The Zoho keys (ZOHO_CLIENT_ID, ...) are not configured")
+    zoho = zoho_api.zoho_factory(settings)
+    try:
+        contacts = zoho.contacts()
+    except (httpx.HTTPError, ZohoError, KeyError) as exc:
+        raise HTTPException(status_code=502, detail=f"Zoho could not be read: {str(exc)[:150]}") from exc
+    existing = session.scalar(select(func.count()).select_from(CrmContact)) or 0
+    if existing and len(contacts) < existing * 0.5:
+        raise HTTPException(status_code=409, detail=f"Zoho returned {len(contacts)} contacts but {existing} are stored: refusing to drop more than half")  # fmt: skip
+    customers = _collectible_customers(session, settings)
+    known = {c.customer_id: c.fetched_at for c in session.scalars(select(InventoryCustomer))}
+    cutoff = datetime.now(UTC) - STALE_AFTER
+    todo = [c for c in customers if c not in known or known[c] < cutoff]
+    batch = todo[: max(0, body.max_customer_calls)]
+    summary = {"crm_contacts": len(contacts), "customers_with_open_invoices": len(customers),
+               "customers_to_read": len(todo), "customers_read_now": len(batch)}  # fmt: skip
+    if body.dry_run:
+        return {"dry_run": True, **summary}
+    for rec in contacts:
+        session.merge(_contact_row(rec))
+    session.execute(delete(CrmContact).where(CrmContact.id.not_in([str(r["id"]) for r in contacts])))
+    failed = 0
+    for n, cid in enumerate(batch):
+        if n and settings.zoho_call_gap_seconds:
+            time.sleep(settings.zoho_call_gap_seconds)
+        try:
+            c = zoho.inventory_customer(cid)
+        except (httpx.HTTPError, ZohoError) as exc:
+            failed += 1
+            if failed > 20:
+                raise HTTPException(status_code=502, detail=f"Too many Inventory read errors, stopped: {str(exc)[:100]}") from exc  # fmt: skip
+            continue
+        terms = c.get("payment_terms")
+        session.merge(InventoryCustomer(
+            customer_id=cid, contact_name=c.get("contact_name"), zcrm_contact_id=c.get("zcrm_contact_id") or None,
+            zcrm_account_id=c.get("zcrm_account_id") or None,
+            payment_terms=int(terms) if str(terms or "").lstrip("-").isdigit() else None,
+            payment_terms_label=c.get("payment_terms_label"), email=c.get("email"), phone=c.get("phone"),
+            mobile=c.get("mobile"), fetched_at=datetime.now(UTC),
+        ))  # fmt: skip
+    summary["failed_reads"] = failed
+    session.add(AuditLog(actor=user, action="contacts.sync", subject_type="crm_contacts", detail=summary))
+    session.commit()
+    return summary
+
+
+def _dict(row: Any, cols: tuple[str, ...]) -> dict[str, Any]:
+    return {c: getattr(row, c) for c in cols}
+
+
+@router.get("/customers/directory")
+def directory(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """For every customer with a collectible invoice: the contact to use, its terms, parent and owner. Read-only."""
+    customers = _collectible_customers(session, settings)
+    inv = {c.customer_id: c for c in session.scalars(select(InventoryCustomer))}
+    contacts = list(session.scalars(select(CrmContact)))
+    by_account: dict[str, list[dict[str, Any]]] = {}
+    by_id: dict[str, dict[str, Any]] = {}
+    cols = (
+        "id",
+        "account_id",
+        "full_name",
+        "mobile",
+        "phone",
+        "email",
+        "contact_of",
+        "is_primary",
+        "modified_time",
+    )
+    for c in contacts:
+        d = _dict(c, cols)
+        by_id[c.id] = d
+        if c.account_id:
+            by_account.setdefault(c.account_id, []).append(d)
+    accounts = {a.zoho_id: a for a in session.scalars(select(CrmAccount))}
+    acols = ("name", "parent_account", "credit_terms", "credit_limit", "industry", "owner_name")
+    rows = []
+    for cid, name in customers.items():
+        i = inv.get(cid)
+        idict = _dict(i, ("payment_terms", "payment_terms_label", "email", "phone", "mobile")) if i else {}
+        linked = by_id.get(i.zcrm_contact_id or "") if i else None
+        acct_id = (i.zcrm_account_id if i else None) or (linked or {}).get("account_id") or ""
+        acct = accounts.get(acct_id)
+        rows.append(directory_entry(cid, name, idict, by_account.get(acct_id, []), linked,
+                                    _dict(acct, acols) if acct else None))  # fmt: skip
+    rows.sort(key=lambda r: r["customer_name"].lower())
+    return {
+        "customers": len(rows),
+        "with_email": sum(1 for r in rows if r["email"]),
+        "with_phone": sum(1 for r in rows if r["phone"]),
+        "without_contact_details": sum(1 for r in rows if not r["email"] and not r["phone"]),
+        "not_linked_to_crm": sum(1 for r in rows if not r["crm_linked"]),
+        "inventory_not_read_yet": sum(1 for r in rows if r["customer_id"] not in inv),
+        "rows": rows,
+    }

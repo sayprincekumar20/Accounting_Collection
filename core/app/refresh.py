@@ -28,7 +28,11 @@ def run_once(
     }
     client = http or httpx.Client(timeout=1200)
     out: dict[str, str] = {}
-    for name, path in (("accounts", "/v1/accounts/sync"), ("invoices", "/v1/invoices/sync")):
+    for name, path in (
+        ("accounts", "/v1/accounts/sync"),
+        ("invoices", "/v1/invoices/sync"),
+        ("contacts", "/v1/contacts/sync"),
+    ):
         try:
             res = client.post(f"{base}{path}", json={"dry_run": False}, headers=headers)
             out[name] = f"{res.status_code} {res.text[:200]}"

@@ -13,8 +13,12 @@ import httpx
 from app.config import Settings
 
 INVOICE_FILTERS = ("Status.Unpaid", "Status.OverDue", "Status.PartiallyPaid")
-ACCOUNT_FIELDS = "Account_Name,Customer_Status,Channel,Sub_Channel,Account_Level,Parent_Account,Collection_Schedule,Modified_Time"
-MAX_PAGES = 60
+ACCOUNT_FIELDS = (
+    "Account_Name,Customer_Status,Channel,Sub_Channel,Account_Level,Parent_Account,Collection_Schedule,"
+    "Modified_Time,Credit_Terms,Credit_Limit,Industry,Owner"
+)
+CONTACT_FIELDS = "Full_Name,Mobile,Phone,Email,Contact_of,Account_Primary_Contact,Modified_Time,Account_Name"
+MAX_PAGES = 120
 
 
 class ZohoError(Exception):
@@ -90,3 +94,22 @@ class ZohoClient:
                 return out
             params = {**params, "page_token": info.get("next_page_token")}
         raise ZohoError(f"Accounts: more than {MAX_PAGES} pages, stopped")
+
+    def contacts(self) -> list[dict[str, Any]]:
+        """Every CRM Contact (page token, like the accounts)."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/Contacts"
+        out: list[dict[str, Any]] = []
+        params: dict[str, Any] = {"fields": CONTACT_FIELDS, "per_page": 200}
+        for _ in range(MAX_PAGES):
+            data = self._get(url, params)
+            out.extend(data.get("data", []))
+            info = data.get("info") or {}
+            if not info.get("more_records"):
+                return out
+            params = {**params, "page_token": info.get("next_page_token")}
+        raise ZohoError(f"Contacts: more than {MAX_PAGES} pages, stopped")
+
+    def inventory_customer(self, customer_id: str) -> dict[str, Any]:
+        """One Inventory customer: its CRM links (zcrm_contact_id, zcrm_account_id) and payment terms."""
+        url = f"{self.s.zoho_inventory_url.rstrip('/')}/inventory/v1/contacts/{customer_id}"
+        return (self._get(url, {"organization_id": self.s.zoho_org_id}).get("contact")) or {}

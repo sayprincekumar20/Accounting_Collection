@@ -1,0 +1,123 @@
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.domain.contact_pick import credit_terms, directory_entry, pick_contact
+
+H = {"X-API-Key": "test-key", "X-Acting-User": "Prince"}
+
+
+def c(id, of=None, primary=False, modified="2026-01-01", mobile="", phone="", email=""):
+    return {"id": id, "full_name": f"P{id}", "contact_of": of or [], "is_primary": primary, "modified_time": modified,
+            "mobile": mobile, "phone": phone, "email": email}  # fmt: skip
+
+
+def test_accounting_contact_beats_primary_and_ties_go_to_both_then_newest():
+    assert pick_contact([c("1", primary=True), c("2", ["Accounting"])], None)["id"] == "2"
+    assert (
+        pick_contact([c("1", ["Accounting"], modified="2026-05-01"), c("2", ["Accounting"], True)], None)[
+            "id"
+        ]
+        == "2"
+    )
+    assert (
+        pick_contact(
+            [c("1", ["Accounting"], modified="2026-01-01"), c("2", ["Accounting"], modified="2026-06-01")],
+            None,
+        )["id"]
+        == "2"
+    )
+    assert pick_contact([c("1"), c("2", primary=True)], None)["id"] == "2"
+    assert pick_contact([c("1"), c("2")], None) is None
+    assert (
+        pick_contact([], c("9", primary=True))["id"] == "9"
+    )  # the Inventory-linked contact only when it qualifies
+    assert pick_contact([], c("9")) is None
+
+
+def test_phone_is_mobile_else_phone_digits_and_inventory_fills_gaps():
+    best = c("1", ["Accounting"], mobile="+63 917-123-4567", email="a@x.ph")
+    e = directory_entry("cust", "Cust", {}, [best], None, {"credit_terms": "Net 30", "credit_limit": 5000})
+    assert e["phone"] == "639171234567" and e["email"] == "a@x.ph" and e["credit_days"] == 30
+    e = directory_entry("cust", "Cust", {"mobile": "0917", "email": "inv@x.ph"}, [], None, None)
+    assert e["phone"] == "0917" and e["email"] == "inv@x.ph" and e["crm_linked"] is False
+
+
+def test_credit_terms_come_from_the_crm_account_else_inventory():
+    assert credit_terms("Net 45", 30, "Net 30") == (45, "Net 45")
+    assert credit_terms("COD", 30, "Net 30") == (30, "Net 30")
+    assert credit_terms("", None, "") == (None, "")
+
+
+@pytest.fixture()
+def client(db):
+    from app.main import create_app
+
+    return TestClient(create_app())
+
+
+def _transport():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method in ("GET", "POST")
+        path = request.url.path
+        if path == "/oauth/v2/token":
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        if path == "/crm/v6/Contacts":
+            rec = {"id": "k1", "Full_Name": "Ana Cruz", "Mobile": "0917 111", "Email": "ana@x.ph",
+                   "Contact_of": ["Accounting"], "Account_Primary_Contact": True, "Modified_Time": "2026-11-01",
+                   "Account_Name": {"id": "acc1", "name": "Resto"}}  # fmt: skip
+            return httpx.Response(200, json={"data": [rec], "info": {"more_records": False}})
+        if path.startswith("/inventory/v1/contacts/"):
+            cid = path.rsplit("/", 1)[1]
+            body = {"contact": {"contact_name": "Resto BGC", "zcrm_contact_id": "k1", "zcrm_account_id": "acc1",
+                                "payment_terms": 30, "payment_terms_label": "Net 30", "email": "inv@x.ph"}}  # fmt: skip
+            return httpx.Response(200, json=body) if cid == "cust1" else httpx.Response(404)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_contact_sync_and_directory(client, db, monkeypatch):
+    from app.api import zoho as zoho_api
+    from app.config import get_settings
+    from app.models import CrmAccount, FeatureSwitch, Invoice
+    from app.zoho_client import ZohoClient
+
+    db.merge(FeatureSwitch(key="wave2.zoho_sync", mode="core"))
+    db.add(CrmAccount(zoho_id="acc1", name="Resto", name_key="resto", parent_account="Resto Group",
+                      credit_terms="Net 15", credit_limit=1000, owner_name="Tanya"))  # fmt: skip
+    for n, cust in ((1, "cust1"), (2, "cust2")):
+        db.add(Invoice(invoice_id=str(n), invoice_number=f"I{n}", customer_id=cust, customer_name=f"Name {cust}",
+                       status="overdue", total=1000, balance=500, raw={}))  # fmt: skip
+    db.commit()
+    for k in ("ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN", "ZOHO_CALL_GAP_SECONDS"):
+        monkeypatch.setenv(k, "0" if k.endswith("SECONDS") else "x")
+    get_settings.cache_clear()
+    monkeypatch.setattr(
+        zoho_api, "zoho_factory", lambda s: ZohoClient(s, httpx.Client(transport=_transport()))
+    )
+    try:
+        dry = client.post("/v1/contacts/sync", json={"dry_run": True}, headers=H).json()
+        assert dry["customers_to_read"] == 2 and dry["crm_contacts"] == 1
+        r = client.post("/v1/contacts/sync", json={}, headers=H)
+        assert r.status_code == 200, r.text
+        assert r.json()["failed_reads"] == 1  # cust2 is unknown to Zoho (404): skipped, the run goes on
+        out = client.get("/v1/customers/directory", headers=H).json()
+    finally:
+        get_settings.cache_clear()
+    row = next(x for x in out["rows"] if x["customer_id"] == "cust1")
+    assert (
+        row["contact_person"] == "Ana Cruz"
+        and row["phone"] == "0917111"
+        and row["parent_name"] == "Resto Group"
+    )
+    assert row["credit_days"] == 15 and row["ar_owner"] == "Tanya"  # the CRM account's terms win
+    assert out["customers"] == 2 and out["inventory_not_read_yet"] == 1
+
+
+def test_contact_sync_needs_the_zoho_keys(client, db):
+    from app.models import FeatureSwitch
+
+    db.merge(FeatureSwitch(key="wave2.zoho_sync", mode="core"))
+    db.commit()
+    assert client.post("/v1/contacts/sync", json={}, headers=H).status_code == 503

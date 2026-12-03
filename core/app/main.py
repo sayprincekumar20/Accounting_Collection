@@ -6,7 +6,19 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI, Request
 
 from app import refresh
-from app.api import accounts, approvals, audit, groups, health, issues, logs, statements, switches, zoho
+from app.api import (
+    accounts,
+    approvals,
+    audit,
+    contacts,
+    groups,
+    health,
+    issues,
+    logs,
+    statements,
+    switches,
+    zoho,
+)
 from app.config import get_settings
 
 
@@ -50,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(statements.router)
     app.include_router(accounts.router)
     app.include_router(zoho.router)
+    app.include_router(contacts.router)
     return app
 
 

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     zoho_client_secret: str = ""
     zoho_refresh_token: str = ""
     zoho_org_id: str = ""
+    # Pause between Zoho Inventory calls that go customer by customer (its limit is about 100 calls a minute).
+    zoho_call_gap_seconds: float = 0.7
     zoho_accounts_url: str = "https://accounts.zoho.com"
     zoho_inventory_url: str = "https://www.zohoapis.com"
     zoho_crm_url: str = "https://www.zohoapis.com"

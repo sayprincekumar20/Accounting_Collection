@@ -33,6 +33,10 @@ class AccountIn(BaseModel):
     Parent_Account: Any = None
     Collection_Schedule: list[Any] = Field(default_factory=list)
     Modified_Time: str | None = None
+    Credit_Terms: str | None = None
+    Credit_Limit: float | None = None
+    Industry: str | None = None
+    Owner: Any = None
 
 
 class ImportRequest(BaseModel):
@@ -56,7 +60,8 @@ def _store(
             zoho_id=a.id, name=a.Account_Name, name_key=name_key(a.Account_Name), customer_status=a.Customer_Status,
             channel=a.Channel, sub_channel=a.Sub_Channel, account_level=a.Account_Level,
             parent_account=_parent(a.Parent_Account), collection_schedule=a.Collection_Schedule,
-            modified_time=a.Modified_Time,
+            modified_time=a.Modified_Time, credit_terms=a.Credit_Terms, credit_limit=a.Credit_Limit,
+            industry=a.Industry, owner_name=_parent(a.Owner),
         ))  # fmt: skip
     removed = 0
     if complete:

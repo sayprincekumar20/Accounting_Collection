@@ -177,7 +177,45 @@ class CrmAccount(Base):
     parent_account: Mapped[str | None] = mapped_column(String(300))
     collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     modified_time: Mapped[str | None] = mapped_column(String(40))
+    credit_terms: Mapped[str | None] = mapped_column(String(120))
+    credit_limit: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    industry: Mapped[str | None] = mapped_column(String(200))
+    owner_name: Mapped[str | None] = mapped_column(String(200))
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CrmContact(Base):
+    """Read-only copy of the Zoho CRM Contacts (the people the dashboard contacts). Never written back."""
+
+    __tablename__ = "crm_contacts"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    full_name: Mapped[str | None] = mapped_column(String(300))
+    mobile: Mapped[str | None] = mapped_column(String(60))
+    phone: Mapped[str | None] = mapped_column(String(60))
+    email: Mapped[str | None] = mapped_column(String(300))
+    contact_of: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    modified_time: Mapped[str | None] = mapped_column(String(40))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InventoryCustomer(Base):
+    """What Zoho Inventory knows about a customer: its link to CRM (contact and account) and payment terms."""
+
+    __tablename__ = "inventory_customers"
+
+    customer_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    contact_name: Mapped[str | None] = mapped_column(String(300))
+    zcrm_contact_id: Mapped[str | None] = mapped_column(String(40))
+    zcrm_account_id: Mapped[str | None] = mapped_column(String(40))
+    payment_terms: Mapped[int | None] = mapped_column(Integer)
+    payment_terms_label: Mapped[str | None] = mapped_column(String(80))
+    email: Mapped[str | None] = mapped_column(String(300))
+    phone: Mapped[str | None] = mapped_column(String(60))
+    mobile: Mapped[str | None] = mapped_column(String(60))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ZohoEvent(Base):
