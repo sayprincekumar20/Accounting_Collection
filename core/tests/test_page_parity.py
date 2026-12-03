@@ -82,6 +82,6 @@ def test_owners_outside_the_team_are_listed_biggest_first_without_internal_accou
         {**row("D___x", 7, sales=True), "ar_owner": "Ann"},
     ]
     assert owners_outside_team(rows) == [
-        {"owner": "Cy", "clients": 1, "total": 30.0},
-        {"owner": "Bob", "clients": 1, "total": 10.0},
+        {"owner": "Cy", "count": 1, "total": 30.0, "clients": [{"client": "B / x", "amount": 30.0}]},
+        {"owner": "Bob", "count": 1, "total": 10.0, "clients": [{"client": "A / x", "amount": 10.0}]},
     ]

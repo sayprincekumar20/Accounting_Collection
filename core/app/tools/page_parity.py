@@ -118,14 +118,28 @@ def biggest_differences(
 
 
 def owners_outside_team(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The Account Owners of the (not internal) clients that the Sales Team rule keeps out, biggest first."""
-    out: dict[str, list[float]] = {}
+    """The Account Owners of the (not internal) clients that the Sales Team rule keeps out, biggest first, with each client."""
+    out: dict[str, dict[str, Any]] = {}
     for r in rows:
         if r.get("sales_team") is False and not r.get("internal_account"):
-            v = out.setdefault(s(r.get("ar_owner")) or "(no owner)", [0, 0.0])
-            v[0] += 1
-            v[1] += float(r.get("collection_amount") or 0)
-    return [{"owner": k, "clients": int(v[0]), "total": round(v[1], 2)} for k, v in sorted(out.items(), key=lambda kv: -kv[1][1])]  # fmt: skip
+            v = out.setdefault(s(r.get("ar_owner")) or "(no owner)", {"clients": [], "total": 0.0})
+            amount = float(r.get("collection_amount") or 0)
+            v["total"] += amount
+            v["clients"].append(
+                {"client": s(r.get("client_id")).replace("___", " / "), "amount": round(amount, 2)}
+            )
+    result = []
+    for owner, v in sorted(out.items(), key=lambda kv: -kv[1]["total"]):
+        v["clients"].sort(key=lambda c: -c["amount"])
+        result.append(
+            {
+                "owner": owner,
+                "count": len(v["clients"]),
+                "total": round(v["total"], 2),
+                "clients": v["clients"],
+            }
+        )
+    return result
 
 
 def main() -> int:
