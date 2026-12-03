@@ -144,10 +144,11 @@ def test_small_leftover_balances_are_ignored_by_the_business_rule(client, db):
     from app.domain.invoice_rules import is_collectible
 
     assert is_collectible(600, 60000, "overdue") is False  # 1% withholding leftover
-    assert is_collectible(660, 60000, "overdue") is True  # exactly 1.1%
+    assert is_collectible(660, 60000, "overdue") is False  # exactly 1.1%: ignored, like n8n
+    assert is_collectible(700, 60000, "overdue") is True  # 1.17% -> 1.2%: kept
     assert is_collectible(19.24, 32477, "overdue") is False
     assert is_collectible(5000, 36703.8, "overdue") is True
-    assert is_collectible(0, 100, "overdue") is False and is_collectible(50, 0, "overdue") is True
+    assert is_collectible(0, 100, "overdue") is False and is_collectible(50, 0, "overdue") is False
     assert (
         is_collectible(500, 1000, "void") is False
         and is_collectible(500, 1000, "overdue", deleted=True) is False
@@ -273,3 +274,30 @@ def test_direct_zoho_refused_token_is_a_clear_502(client, db, monkeypatch):
     finally:
         get_settings.cache_clear()
     assert r.status_code == 502 and "invalid_code" in r.text
+
+
+def test_round_off_rule_matches_n8n_to_one_decimal():
+    from app.domain.invoice_rules import is_collectible
+
+    def ok(bal, total=10000):
+        return is_collectible(bal, total, "overdue")
+
+    assert not ok(113)  # 1.13% -> 1.1% -> ignored (n8n's own example)
+    assert not ok(110)  # exactly 1.1% -> ignored
+    assert ok(116)  # 1.16% -> 1.2% -> kept
+    assert ok(115)  # 1.15% -> 1.2% (halves up) -> kept
+    assert not ok(500, 0)  # no usable total -> dropped, like n8n
+
+
+def test_due_date_uses_counter_date_plus_the_invoices_own_terms():
+    from app.domain.invoice_rules import counter_date, rule_due_date
+
+    assert (
+        rule_due_date("2026-08-28", "2026-10-07") == "2026-10-07"
+    )  # not countered: Zoho's due date (n8n's example, 40 days)
+    assert (
+        rule_due_date("2026-08-28", "2026-10-07", "2026-09-10") == "2026-10-20"
+    )  # counter date + the same 40 days
+    assert rule_due_date("", "2026-10-07") == "2026-10-07"
+    raw = {"custom_fields": [{"customfield_id": "4489499000108697487", "value": "2026-09-10"}]}
+    assert counter_date(raw) == "2026-09-10" and counter_date({}) == ""

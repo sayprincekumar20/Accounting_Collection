@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.accounts import name_key
-from app.domain.invoice_rules import is_collectible
+from app.domain.invoice_rules import counter_date, is_collectible, rule_due_date
 from app.domain.zoho_events import invoice_fields, parse_event
 from app.models import AuditLog, CrmAccount, FeatureSwitch, Invoice, ZohoEvent
 from app.security import acting_user, require_service
@@ -106,7 +106,8 @@ def invoice_summary(
     today: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Open balance per customer from the live copy, after the business rule (small leftovers ignored).
-    Overdue = due date before `today` (default: today in Manila). Read-only."""
+    Overdue = due date (counter date + payment terms, see invoice_rules) before `today` (default: today in Manila).
+    Read-only."""
     day = today or datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
     stored = session.scalars(select(Invoice).where(Invoice.deleted.is_(False)))
     by_customer: dict[str, dict[str, Any]] = {}
@@ -121,11 +122,12 @@ def invoice_summary(
         bal = float(i.balance or 0)
         row["open_count"] += 1
         row["open_balance"] += bal
-        if i.due_date and i.due_date < day:
+        due = rule_due_date(i.invoice_date, i.due_date, counter_date(i.raw))
+        if due and due < day:
             row["overdue_count"] += 1
             row["overdue_balance"] += bal
-            if row["oldest_due"] is None or i.due_date < row["oldest_due"]:
-                row["oldest_due"] = i.due_date
+            if row["oldest_due"] is None or due < row["oldest_due"]:
+                row["oldest_due"] = due
     rows = sorted(by_customer.values(), key=lambda r: -r["overdue_balance"])
     for r in rows:
         r["open_balance"] = round(r["open_balance"], 2)

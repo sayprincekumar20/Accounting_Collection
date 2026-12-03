@@ -240,7 +240,7 @@ def test_invoice_parity_explain_shows_why(db):
         )
     )
     db.add(Invoice(invoice_id="a", invoice_number="1", balance=10, total=100, status="overdue", raw={}))
-    db.add(Invoice(invoice_id="z", invoice_number="9", balance=7, status="sent", raw={}))
+    db.add(Invoice(invoice_id="z", invoice_number="9", balance=7, total=100, status="sent", raw={}))
     db.commit()
     rows = [r.data for r in db.query(N8nRow).all()]
     db.rollback()
