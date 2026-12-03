@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # id of the "Client Documents" team folder (the long id in its WorkDrive web address)
     workdrive_parent_folder_id: str = ""
     workdrive_sources: list[str] = ["ATTACHMENT"]   # which Zoho files are copied
+    workdrive_in_batches: bool = True   # batch checks also make the folder / copy the files
     zoho_timeout_seconds: float = 60.0
     zoho_file_fields: list[str] = DEFAULT_FILE_FIELDS
     zoho_snapshot_fields: list[str] = DEFAULT_SNAPSHOT_FIELDS

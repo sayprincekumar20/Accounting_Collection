@@ -227,7 +227,7 @@ def collect_job(
         db.flush()
         by_sha[sha] = doc
 
-    if settings.workdrive_enabled and job.source != "batch":
+    if settings.workdrive_enabled and (job.source != "batch" or settings.workdrive_in_batches):
         _sync_workdrive(db, job, settings, account, for_drive)
 
     stored = len(by_sha)

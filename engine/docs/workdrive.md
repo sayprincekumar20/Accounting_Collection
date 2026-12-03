@@ -1,6 +1,7 @@
 # Zoho WorkDrive client folders
 
-On every verification (not batch checks) the engine makes, if missing:
+On every verification (Verify Account and batch checks) the engine first looks for the client's
+folder and makes it only if missing:
 
 ```
 Client Documents / <Account Name> (<Customer Number>) / 1. Order Documents
@@ -27,7 +28,7 @@ itself is never affected.
    `/ws/` into `WORKDRIVE_PARENT_FOLDER_ID`. The Zoho user of the token must be able to add to it.
 3. `WORKDRIVE_ENABLED=true`, redeploy.
 
-Other settings: `WORKDRIVE_SOURCES` (default `["ATTACHMENT"]`; add `"FILE_FIELD"` for the file
+Other settings: `WORKDRIVE_IN_BATCHES` (default `true`; `false` = only Verify Account), `WORKDRIVE_SOURCES` (default `["ATTACHMENT"]`; add `"FILE_FIELD"` for the file
 fields such as Business_Permit, `"NOTE_ATTACHMENT"` for Note files), `ZOHO_WORKDRIVE_URL`
 (default `https://workdrive.zoho.com/api/v1`; other data centers: `.eu`, `.in`, ...).
 
