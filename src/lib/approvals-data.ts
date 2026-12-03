@@ -156,7 +156,10 @@ export async function loadApprovalItems() {
           (a?.["allow_multibranch"] === true || s(a?.["allow_multibranch"]) === "true"),
         // CRM Account Owner in the 'Sales Team' group (set by the weekly / /call refresh); false = never contacted.
         sales_team:
-          c["sales_team"] === false || s(c["sales_team"]) === "false"
+          c["sales_team"] === false ||
+          s(c["sales_team"]) === "false" ||
+          c["internal_account"] === true || // internal Rare accounts are never contacted, whoever owns them
+          s(c["internal_account"]) === "true"
             ? false
             : c["sales_team"] === true || s(c["sales_team"]) === "true"
               ? true
