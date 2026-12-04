@@ -34,3 +34,14 @@ fields such as Business_Permit, `"NOTE_ATTACHMENT"` for Note files), `ZOHO_WORKD
 
 Limits: the client folder is found by listing the parent folder (50 per call), so it gets slower
 with many thousands of clients. The folder name is not renamed when the Account name changes.
+
+## File names in 2. Company Documents
+
+Each copy is named by the document type the engine detected, plus the customer number:
+`BIR 2303 (RGFC-00545).pdf`, `Mayors Permit (RGFC-00545).jpg`, `DTI Certificate (...)`,
+`SEC Certificate (...)`, `Barangay Clearance (...)`, `Government ID (...)`,
+`Food Safety Permit (...)`, `GIS (...)`. A file of unknown type keeps its own name plus the
+number (`IMG_0012 (RGFC-00545).jpg`). Readable files are copied after reading; files the engine
+cannot read are copied at once under their own name. A second file of the same type gets
+`(2)`, `(3)`. Content copied before (and still in the folder) is not copied again; a copy
+deleted in WorkDrive is made again on the next check.

@@ -5,8 +5,10 @@ For every verified Account: <Client Documents> / <Account Name> (<Customer Numbe
 An existing client folder is reused: found by its exact name, or by the customer number at the
 end of its name ("... (RGFC-00545)", or the older "...+RGFC-00545", which is renamed). Missing
 subfolders are created; existing ones are reused.
-The files in the Account's Zoho Attachments are copied into "2. Company Documents" (a file whose
-name is already there is skipped, so re-checks never duplicate). Never changes verification:
+The files in the Account's Zoho Attachments are copied into "2. Company Documents", named by
+the detected document type: "BIR 2303 (RGFC-00545).pdf" (a file of unknown type keeps its own name
+plus the customer number). Content copied before is skipped, so re-checks never duplicate.
+Never changes verification:
 every problem becomes a job warning.
 """
 
@@ -74,37 +76,73 @@ def _client_folder(wd: WorkDriveClient, parent_id: str, name: str, number: str) 
     return wd.create_folder(parent_id, name), True
 
 
+# short names for the copies in "2. Company Documents": "<name> (<customer number>).<ext>"
+DRIVE_NAMES = {
+    "BIR_2303": "BIR 2303",
+    "DTI_BN_CERT": "DTI Certificate",
+    "SEC_CERT": "SEC Certificate",
+    "MAYORS_PERMIT": "Mayors Permit",
+    "GIS": "GIS",
+    "BARANGAY_CLEARANCE": "Barangay Clearance",
+    "GOVERNMENT_ID": "Government ID",
+    "FOOD_SAFETY_PERMIT": "Food Safety Permit",
+}
+_BAD = r'[\\/:*?"<>|]+'
+
+
+def drive_file_name(document_type: str | None, original: str | None,
+                    customer_number: str | None) -> str:
+    """'BIR 2303 (RGFC-00545).pdf'. A file of no known type keeps its own name:
+    'IMG_0012 (RGFC-00545).jpg'."""
+    original = original or "file"
+    stem, dot, ext = original.rpartition(".")
+    if not dot or len(ext) > 5 or " " in ext:
+        stem, ext = original, ""
+    base = DRIVE_NAMES.get(document_type or "") or stem
+    number = re.sub(_BAD, "-", str(customer_number or "")).strip(" .")
+    name = re.sub(_BAD, "-", f"{base} ({number})" if number else base).strip(" .")
+    return f"{name}.{ext.lower()}" if ext else name
+
+
+def _numbered(name: str, n: int) -> str:
+    stem, dot, ext = name.rpartition(".")
+    return f"{stem} ({n}).{ext}" if dot and " " not in ext else f"{name} ({n})"
+
+
 def sync_client_folder(wd: WorkDriveClient, parent_folder_id: str, account_name: str | None,
-                       customer_number: str | None, files: list[tuple[str, bytes]]) -> dict:
-    """Create the folders (if missing) and copy the files. Returns a summary dict."""
+                       customer_number: str | None, files: list[tuple[str, bytes, str]],
+                       copied_before: set[tuple[str, str]] | frozenset = frozenset()) -> dict:
+    """Create the folders (if missing) and copy the files into 2. Company Documents.
+
+    files: (name to use in WorkDrive, content, sha256). copied_before: (name, sha256) of copies
+    made by earlier checks of this Account. A file is skipped when the same content was copied
+    before and that copy is still in the folder; otherwise it is uploaded, numbered
+    'BIR 2303 (RGFC-00545) (2).pdf' when the name is taken (e.g. a renewed document)."""
     name = folder_name(account_name, customer_number)
     if name is None:
         return {"skipped": "no Account name or Customer Number"}
-    number = re.sub(r'[\\/:*?"<>|]+', "-", str(customer_number)).strip(" .")
+    number = re.sub(_BAD, "-", str(customer_number)).strip(" .")
     client_id, created = _client_folder(wd, parent_folder_id, name, number)
     subs = {s: _find_or_create(wd, client_id, s) for s in SUBFOLDERS}
-    copied, existing = [], []
+    copied, existing, records = [], [], []
     if files:
         have = {(c["name"] or "").lower() for c in wd.list_children(subs[COMPANY_DOCUMENTS])}
-        sent: dict[str, list[bytes]] = {}     # name -> contents copied in this run
-        for file_name, data in files:
-            if data in sent.get(file_name.lower(), []):
-                continue                     # the very same file attached twice
-            if file_name.lower() in have and file_name.lower() not in sent:
-                existing.append(file_name)   # copied by an earlier check
+        before = {(n.lower(), sha) for n, sha in copied_before}
+        done: set[str] = set()
+        for target, data, sha in files:
+            if sha in done:
+                continue                         # the very same file attached twice
+            done.add(sha)
+            kept = [n for n, s in before if s == sha and n in have]
+            if kept:
+                existing.append(kept[0])         # copied by an earlier check, still there
                 continue
-            target = file_name
-            if file_name.lower() in sent:    # same name, different content: keep both
-                stem, dot, ext = file_name.rpartition(".")
-                n = 2
-                while True:
-                    target = f"{stem} ({n}).{ext}" if dot else f"{file_name} ({n})"
-                    if target.lower() not in have:
-                        break
-                    n += 1
-            wd.upload_file(subs[COMPANY_DOCUMENTS], target, data)
-            have.add(target.lower())
-            sent.setdefault(file_name.lower(), []).append(data)
-            copied.append(target)
+            final, n = target, 2
+            while final.lower() in have:
+                final, n = _numbered(target, n), n + 1
+            wd.upload_file(subs[COMPANY_DOCUMENTS], final, data)
+            have.add(final.lower())
+            copied.append(final)
+            records.append([final, sha])
     return {"folder": name, "folder_id": client_id, "created": created, "copied": copied,
-            "already_there": existing}
+            "already_there": existing, "files": records}

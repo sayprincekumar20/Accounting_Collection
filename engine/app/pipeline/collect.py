@@ -110,24 +110,9 @@ def _contacts(db: Session, job: VerificationJob, client: ZohoClient,
 
 
 def _sync_workdrive(db: Session, job: VerificationJob, settings: Settings,
-                    account: dict[str, Any], files: list[tuple[str, bytes]]) -> None:
-    """Client folder + copies of the Zoho attachments in WorkDrive. Never fails the job."""
-    try:
-        from app.pipeline.client_folders import sync_client_folder
-        from app.zoho.factory import get_workdrive_client
-        if not settings.workdrive_parent_folder_id:
-            add_warning(job, "WORKDRIVE_NOT_CONFIGURED", "WORKDRIVE_PARENT_FOLDER_ID is empty.")
-            return
-        result = sync_client_folder(get_workdrive_client(), settings.workdrive_parent_folder_id,
-                                    account.get("Account_Name"),
-                                    account.get("Inventory_Customer_Number") or job.customer_number,
-                                    files)
-        if result.get("skipped"):
-            add_warning(job, "WORKDRIVE_SKIPPED", f"WorkDrive folder not made: {result['skipped']}")
-        record_event(db, "WORKDRIVE_SYNCED", result.get("folder") or "", job.id, result)
-    except Exception as exc:  # noqa: BLE001 - WorkDrive problems never stop a verification
-        log.exception("WorkDrive sync failed", extra={"job_id": str(job.id)})
-        add_warning(job, "WORKDRIVE_FAILED", f"WorkDrive folder/copy failed: {exc}"[:300])
+                    account: dict[str, Any], files: list[tuple[str, bytes, str]]) -> None:
+    from app.pipeline.drive_sync import sync_to_workdrive
+    sync_to_workdrive(db, job, settings, account, files)
 
 
 def collect_job(
@@ -180,7 +165,7 @@ def collect_job(
 
     by_sha: dict[str, Document] = {}
     transient_failures = 0
-    for_drive: list[tuple[str, bytes]] = []     # files to copy to the client's WorkDrive folder
+    for_drive: list[tuple[str, bytes, str]] = []  # unreadable files to copy to WorkDrive
 
     for ref in refs:
         doc = Document(
@@ -204,10 +189,16 @@ def collect_job(
             continue
 
         doc.size_bytes = len(data)
-        if settings.workdrive_enabled and ref.source in settings.workdrive_sources:
-            for_drive.append((ref.file_name, data))
         check = check_file(data, ref.file_name, settings.max_file_bytes)
         if not check.ok:
+            # a file the engine cannot read is still copied now, under its own name; readable
+            # files are copied after reading, named by their document type (drive_sync)
+            if settings.workdrive_enabled and ref.source in settings.workdrive_sources and data:
+                from app.pipeline.client_folders import drive_file_name
+                for_drive.append((drive_file_name(None, ref.file_name,
+                                                  account.get("Inventory_Customer_Number")
+                                                  or job.customer_number),
+                                  data, hashlib.sha256(data).hexdigest()))
             doc.status, doc.status_detail = DocumentStatus.REJECTED, check.reason
             continue
 
@@ -227,7 +218,8 @@ def collect_job(
         db.flush()
         by_sha[sha] = doc
 
-    if settings.workdrive_enabled and (job.source != "batch" or settings.workdrive_in_batches):
+    if for_drive and settings.workdrive_enabled and (
+            job.source != "batch" or settings.workdrive_in_batches):
         _sync_workdrive(db, job, settings, account, for_drive)
 
     stored = len(by_sha)

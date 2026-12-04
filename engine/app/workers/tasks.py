@@ -168,6 +168,9 @@ def extract_documents(self, job_id: str) -> str:
             if s.create_review_records and not quiet:
                 create_review_record(db, job, get_zoho_client(), build_storage(s),
                                      s.review_max_images)  # Phase 3
+            # WorkDrive: copies of the readable files, named by detected document type
+            from app.pipeline.drive_sync import sync_read_documents
+            sync_read_documents(db, job, s, build_storage(s), extraction_version(provider))
             if s.engine_reviews:   # review in the Accounts dashboard
                 create_engine_review(db, job, build_storage(s), s.review_max_images)
             if s.notify_verifications and not quiet:
