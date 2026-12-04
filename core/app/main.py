@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from app import refresh
 from app.api import (
     accounts,
+    agent,
     approvals,
     audit,
     contacts,
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     app.include_router(groups.router)
     app.include_router(approvals.router)
     app.include_router(context.router)
+    app.include_router(agent.router)
     app.include_router(issues.router)
     app.include_router(logs.router)
     app.include_router(statements.router)

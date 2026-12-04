@@ -166,7 +166,11 @@ def client_context(
 ) -> dict[str, Any]:
     """Everything an agent needs to answer this client: the approved scope, the open promise, the last messages,
     past weeks, open cases and a short note. Read-only; amounts carry their as-of date."""
-    client = known_client(session, settings, client_id)
+    return pack_for(session, known_client(session, settings, client_id), client_id)
+
+
+def pack_for(session: Session, client: dict[str, Any], client_id: str) -> dict[str, Any]:
+    """The context pack of one client (also used by the reply agent, which already holds the client)."""
     key = company_key(client_id)
     row = session.get(Approval, key)
     approval = (
@@ -179,7 +183,11 @@ def client_context(
     )  # fmt: skip
     history = [_history_row(h) for h in _history(session, key, 8)]
     scope = approved_scope(
-        client, approval, cycle_start=cycle_start(), multibranch=client["_multibranch"], history=history
+        client,
+        approval,
+        cycle_start=cycle_start(),
+        multibranch=bool(client.get("_multibranch")),
+        history=history,
     )
     messages = [
         {

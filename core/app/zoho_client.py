@@ -65,6 +65,16 @@ class ZohoClient:
             raise ZohoError(f"Zoho answered {res.status_code} for {url.rsplit('/', 1)[-1]}")
         return res.json()
 
+    READ_PATHS = ("invoices", "customerpayments", "creditnotes")
+
+    def inventory_read(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        """One read-only Zoho Inventory GET for the reply agent. Only invoices, payments and credit notes."""
+        head = path.strip("/").split("/")[0]
+        if head not in self.READ_PATHS:
+            raise ZohoError(f"path not allowed for reading: {head}")
+        query = {"organization_id": self.s.zoho_org_id, **(params or {})}
+        return self._get(f"{self.s.zoho_inventory_url.rstrip('/')}/inventory/v1/{path.strip('/')}", query)
+
     def open_invoices(self) -> Iterator[tuple[str, dict[str, Any]]]:
         """Every unpaid, overdue and partly paid invoice, page by page: (filter, invoice)."""
         url = f"{self.s.zoho_inventory_url.rstrip('/')}/inventory/v1/invoices"

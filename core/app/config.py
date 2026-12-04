@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
     # It is switched on only by an explicit decision of the owner, per environment.
     outbound_enabled: bool = False
+    # The reply agent (LangGraph). Same variable names as the dashboard. Drafts only while outbound_enabled is False.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5-mini"
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
     # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).

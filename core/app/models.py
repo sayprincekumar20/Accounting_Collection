@@ -381,3 +381,43 @@ class ClientNote(Base):
     note: Mapped[str] = mapped_column(String(1200), default="")
     generated_from_message_id: Mapped[int] = mapped_column(BigInteger, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClientFlag(Base):
+    """A note the agent leaves on a client (wrong recipient, business closed, contact change request)."""
+
+    __tablename__ = "client_flags"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    note: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReplyDraft(Base):
+    """What the reply agent would say to a client's message. Never sent by the backend while the outbound lock is on;
+    Accounting reads it in the dashboard (approve / reject)."""
+
+    __tablename__ = "reply_drafts"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('draft','approved','rejected','sent','suppressed')", name="ck_reply_drafts_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    channel: Mapped[str] = mapped_column(String(30))
+    inbound_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reply_text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    summary: Mapped[str] = mapped_column(String(500), default="")
+    notified_ar: Mapped[bool] = mapped_column(Boolean, default=False)
+    promise_recorded: Mapped[bool] = mapped_column(Boolean, default=False)
+    guard_notes: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    tool_log: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    model: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_by: Mapped[str] = mapped_column(String(80), default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
