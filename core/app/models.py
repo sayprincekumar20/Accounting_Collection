@@ -8,7 +8,19 @@ before anything depends on it.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -295,3 +307,77 @@ class Invoice(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ClientMessage(Base):
+    """Every message to or from a client, on any channel. The agents read the latest ones as context."""
+
+    __tablename__ = "client_messages"
+    __table_args__ = (
+        UniqueConstraint("channel", "external_id", name="uq_client_messages_channel_external"),
+        CheckConstraint("direction in ('in','out')", name="ck_client_messages_direction"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    channel: Mapped[str] = mapped_column(String(30))
+    direction: Mapped[str] = mapped_column(String(3))
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    cycle_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    source: Mapped[str] = mapped_column(String(40), default="live")
+
+
+class Promise(Base):
+    """A client's payment promise or a pause on reminders. Never overwritten: each promise is a row."""
+
+    __tablename__ = "promises"
+    __table_args__ = (
+        CheckConstraint("status in ('open','kept','broken','cancelled')", name="ck_promises_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    promise_date: Mapped[Any] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(60))
+    channel: Mapped[str] = mapped_column(String(30), default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Escalation(Base):
+    """A case that needs a person. Shown in the dashboard; nothing is posted to Cliq."""
+
+    __tablename__ = "escalations"
+    __table_args__ = (
+        CheckConstraint("status in ('open','in_progress','resolved')", name="ck_escalations_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ref: Mapped[str] = mapped_column(String(120), unique=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    channel: Mapped[str] = mapped_column(String(30), default="")
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    assigned_to: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ClientNote(Base):
+    """Short rolling summary per client, rebuilt from stored facts when a newer message exists."""
+
+    __tablename__ = "client_notes"
+
+    client_id: Mapped[str] = mapped_column(String(250), primary_key=True)
+    note: Mapped[str] = mapped_column(String(1200), default="")
+    generated_from_message_id: Mapped[int] = mapped_column(BigInteger, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
