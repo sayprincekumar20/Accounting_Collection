@@ -50,7 +50,12 @@ export async function switchMode(key: string, now = Date.now()): Promise<SwitchM
 /** A call to the backend as the person who is acting (their name is stamped on audit lines and approvals). */
 export async function coreFetch(
   path: string,
-  init: { method: "GET" | "POST" | "PUT"; body?: unknown; actor: string; timeoutMs?: number },
+  init: {
+    method: "GET" | "POST" | "PUT" | "PATCH";
+    body?: unknown;
+    actor: string;
+    timeoutMs?: number;
+  },
 ): Promise<Response> {
   const cfg = await coreConfig();
   if (!cfg) throw new Error("CORE_URL / CORE_API_KEY are not configured");
