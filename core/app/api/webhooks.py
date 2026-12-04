@@ -20,6 +20,7 @@ from app.intake.channels import (
     secret_ok,
     whatsapp_signature_ok,
 )
+from app.intake.media import read_attachment
 
 router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
 log = logging.getLogger("rgf.webhooks")
@@ -43,13 +44,18 @@ def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
                 multi = multibranch_client_ids(clients)
                 for c in clients:
                     c["_multibranch"] = c["client_id"] in multi
+                model = ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key, timeout=60)
                 out = process_inbound(
                     session,
                     parsed=parsed,
                     clients=clients,
                     zoho=ZohoClient(settings),
-                    model=ChatOpenAI(
-                        model=settings.openai_model, api_key=settings.openai_api_key, timeout=60
+                    model=model,
+                    read_media=lambda url: read_attachment(
+                        url,
+                        account_sid=settings.twilio_account_sid,
+                        auth_token=settings.whatsapp_auth_token,
+                        model=model,
                     ),
                 )
                 log.info("inbound %s: %s", parsed["channel"], out.get("result"))

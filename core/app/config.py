@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     sms_own_number: str = ""
     # WhatsApp: the signing token of the WhatsApp provider and the public address of this backend (the signature covers it).
     # The same Twilio Auth Token the other services already hold; either name works.
+    twilio_account_sid: str = ""
     whatsapp_auth_token: str = Field(
         "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
     )

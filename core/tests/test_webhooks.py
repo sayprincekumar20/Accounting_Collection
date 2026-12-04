@@ -206,3 +206,97 @@ def test_whatsapp_token_can_come_from_the_twilio_auth_token_name(monkeypatch):
         assert get_settings().whatsapp_auth_token == "same-token"
     finally:
         get_settings.cache_clear()
+
+
+class Resp:
+    def __init__(self, status=200, content=b"", headers=None):
+        self.status_code, self.content, self.headers = status, content, headers or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class FakeHttp:
+    def __init__(self, *responses):
+        self.responses, self.calls = list(responses), []
+
+    def get(self, url, auth=None):
+        self.calls.append((url, auth))
+        return self.responses.pop(0)
+
+
+class SeeModel:
+    def invoke(self, messages):
+        return type("M", (), {"content": "Amount 5,000 on 2026-12-03, ref 99123, BDO"})()
+
+
+def test_media_only_fetches_twilio_https_addresses():
+    from app.intake.media import media_url_ok
+
+    assert media_url_ok("https://api.twilio.com/2010-04-01/Accounts/AC1/Messages/MM1/Media/ME1")
+    for bad in (
+        "http://api.twilio.com/x",
+        "https://evil.com/x",
+        "https://twilio.com.evil.com/x",
+        "file:///etc/passwd",
+    ):
+        assert not media_url_ok(bad)
+
+
+def test_image_is_read_and_marked_unverified():
+    from app.intake.media import read_attachment
+
+    http = FakeHttp(Resp(200, b"img", {"content-type": "image/jpeg"}))
+    out = read_attachment(
+        "https://api.twilio.com/m/1", account_sid="AC1", auth_token="t", model=SeeModel(), http=http
+    )
+    assert "5,000" in out and "NOT verified" in out
+    assert http.calls[0][1] == ("AC1", "t")
+
+
+def test_redirect_to_signed_storage_is_followed_without_credentials():
+    from app.intake.media import read_attachment
+
+    http = FakeHttp(Resp(307, headers={"location": "https://media.twiliocdn.com/signed"}),
+                    Resp(200, b"img", {"content-type": "image/png"}))  # fmt: skip
+    read_attachment(
+        "https://api.twilio.com/m/1", account_sid="AC1", auth_token="t", model=SeeModel(), http=http
+    )
+    assert http.calls[1] == ("https://media.twiliocdn.com/signed", None)
+
+
+def test_unreadable_or_foreign_attachments_never_raise():
+    from app.intake.media import read_attachment
+
+    for url, http in (
+        ("https://evil.com/x", FakeHttp()),
+        ("https://api.twilio.com/m/1", FakeHttp(Resp(500))),
+        ("https://api.twilio.com/m/1", FakeHttp(Resp(200, b"x", {"content-type": "application/zip"}))),
+        ("https://api.twilio.com/m/1", FakeHttp(Resp(200, b"x" * 8_000_001, {"content-type": "image/png"}))),
+    ):
+        out = read_attachment(url, account_sid="a", auth_token="t", model=SeeModel(), http=http)
+        assert out.startswith("[The client sent a file") and "AR team" in out
+
+
+def test_attachment_text_is_added_to_the_message_the_agent_sees(db, monkeypatch):
+    from app.agent import inbound
+
+    seen = {}
+    monkeypatch.setattr(
+        inbound,
+        "handle_inbound",
+        lambda *a, **k: (seen.update(k) or type("D", (), {"id": 1, "status": "draft"})(), False),
+    )
+    clients = [{"client_id": CID, "phone": "09171234567"}]
+    parsed = {"channel": "whatsapp", "phone": "639171234567", "text": "[The client sent an attachment]", "message_id": "SM9",
+              "attachment_url": "https://api.twilio.com/m/1"}  # fmt: skip
+    inbound.process_inbound(
+        db, model=None, zoho=None, clients=clients, parsed=parsed, read_media=lambda u: "[read: slip]"
+    )
+    assert seen["message"] == "[read: slip]"
+    parsed2 = {**parsed, "text": "here is the slip", "message_id": "SM10"}
+    inbound.process_inbound(
+        db, model=None, zoho=None, clients=clients, parsed=parsed2, read_media=lambda u: "[read: slip]"
+    )
+    assert seen["message"] == "here is the slip\n[read: slip]"

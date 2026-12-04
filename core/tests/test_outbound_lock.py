@@ -59,3 +59,13 @@ def test_the_gmail_intake_can_only_read():
     assert (
         "self.http.get(" in text and text.count("self.http.post(") == 1
     )  # the single POST is the token request
+
+
+def test_the_media_reader_can_only_download():
+    """app/intake/media.py fetches a client's attachment from Twilio's own https addresses and nothing else. It must
+    never gain a POST, PUT or DELETE (changing this is a decision for the owner, made on purpose)."""
+    text = (Path(__file__).resolve().parent.parent / "app" / "intake" / "media.py").read_text(
+        encoding="utf-8"
+    )
+    assert not re.search(r"\.(post|put|delete|patch)\(|Messages\.json|api\.twilio", text, re.I)
+    assert text.count("client.get(") == 2
