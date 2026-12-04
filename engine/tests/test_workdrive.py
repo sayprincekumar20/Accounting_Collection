@@ -4,7 +4,7 @@ from app.pipeline import client_folders
 from app.pipeline.client_folders import COMPANY_DOCUMENTS, SUBFOLDERS, folder_name
 from app.zoho.auth import ZohoTokenProvider
 from app.zoho.workdrive import WorkDriveClient
-from tests.fakes import ACCOUNT_ID, JPEG, FakeZoho
+from tests.fakes import JPEG, FakeZoho
 from tests.test_collect import run
 
 
@@ -39,27 +39,51 @@ def test_folder_name_is_name_plus_customer_number():
     assert folder_name("GABRIEL", None) is None and folder_name(None, "RGFC-1") is None
 
 
-def test_creates_folder_tree_and_copies_attachments_once():
+def test_creates_folder_tree_and_copies_files_once():
     wd = FakeWD()
     parent = "root"
-    out = client_folders.sync_client_folder(wd, parent, "GABRIEL FEDERICO", "RGFC-03069",
-                                            [("permit.jpg", b"1"), ("bir.pdf", b"2")])
-    assert out["folder"] == "GABRIEL FEDERICO (RGFC-03069)" and out["copied"] == ["permit.jpg", "bir.pdf"]
+    files = [("Mayors Permit (RGFC-03069).jpg", b"1", "s1"),
+             ("BIR 2303 (RGFC-03069).pdf", b"2", "s2")]
+    out = client_folders.sync_client_folder(wd, parent, "GABRIEL FEDERICO", "RGFC-03069", files)
+    assert out["folder"] == "GABRIEL FEDERICO (RGFC-03069)"
+    assert out["copied"] == ["Mayors Permit (RGFC-03069).jpg", "BIR 2303 (RGFC-03069).pdf"]
     client = next(k for k, v in wd.items.items() if v["parent"] == parent)
     names = sorted(v["name"] for v in wd.items.values() if v["parent"] == client)
     assert names == sorted(SUBFOLDERS)
     company = next(k for k, v in wd.items.items() if v["name"] == COMPANY_DOCUMENTS)
     assert {u[0] for u in wd.uploads} == {company}
-    # a second run: nothing duplicated, new file added
-    out2 = client_folders.sync_client_folder(wd, parent, "GABRIEL FEDERICO", "RGFC-03069",
-                                             [("permit.jpg", b"1"), ("new.png", b"3")])
-    assert out2["copied"] == ["new.png"] and out2["already_there"] == ["permit.jpg"]
+    # a second check: same contents skipped; a renewed BIR 2303 (new content) is numbered
+    before = {tuple(f) for f in out["files"]}
+    out2 = client_folders.sync_client_folder(
+        wd, parent, "GABRIEL FEDERICO", "RGFC-03069",
+        files + [("BIR 2303 (RGFC-03069).pdf", b"3", "s3")], before)
+    assert out2["copied"] == ["BIR 2303 (RGFC-03069) (2).pdf"]
+    assert len(out2["already_there"]) == 2
     assert sum(1 for v in wd.items.values() if v["name"] == "GABRIEL FEDERICO (RGFC-03069)") == 1
+
+
+def test_copy_deleted_from_workdrive_is_made_again():
+    wd = FakeWD()
+    f = [("BIR 2303 (RGFC-1).pdf", b"1", "s1")]
+    out = client_folders.sync_client_folder(wd, "root", "A", "RGFC-1", f)
+    wd.items = {k: v for k, v in wd.items.items() if v["folder"]}     # someone deleted the file
+    out2 = client_folders.sync_client_folder(wd, "root", "A", "RGFC-1", f,
+                                             {tuple(x) for x in out["files"]})
+    assert out2["copied"] == ["BIR 2303 (RGFC-1).pdf"]
+
+
+def test_drive_file_name_uses_detected_type_and_customer_number():
+    n = client_folders.drive_file_name
+    assert (n("MAYORS_PERMIT", "WAREEN MAYORS PERMIT.jpeg", "RGFC-00545")
+            == "Mayors Permit (RGFC-00545).jpeg")
+    assert n("BIR_2303", "scan.PDF", "RGFC-00545") == "BIR 2303 (RGFC-00545).pdf"
+    assert n("OTHER", "IMG_0012.jpg", "RGFC-00545") == "IMG_0012 (RGFC-00545).jpg"
+    assert n(None, "notes.docx", "RGFC-1") == "notes (RGFC-1).docx"
 
 
 def test_no_customer_number_makes_no_folder():
     wd = FakeWD()
-    out = client_folders.sync_client_folder(wd, "root", "GABRIEL", None, [("a.jpg", b"1")])
+    out = client_folders.sync_client_folder(wd, "root", "GABRIEL", None, [("a.jpg", b"1", "s1")])
     assert out == {"skipped": "no Account name or Customer Number"} and not wd.items
 
 
@@ -89,36 +113,59 @@ def test_workdrive_client_calls(settings):
                                      ("POST", "/api/v1/upload")]
 
 
-def test_collect_copies_attachments_and_survives_workdrive_errors(db, settings, monkeypatch):
+def _on(settings, **kw):
+    return settings.model_copy(update={"workdrive_enabled": True,
+                                       "workdrive_parent_folder_id": "root", **kw})
+
+
+def test_readable_files_copied_after_reading_with_detected_type(db, settings, monkeypatch):
+    from app.pipeline.drive_sync import sync_read_documents
     fake = FakeZoho()
-    fake.attachments = [{"id": "187", "name": "permit.jpg", "data": JPEG + b"a"}]
+    fake.attachments = [{"id": "187", "name": "WAREEN MAYORS PERMIT.jpg", "data": JPEG + b"a"}]
     wd = FakeWD()
     monkeypatch.setattr("app.zoho.factory.get_workdrive_client", lambda: wd)
-    s = settings.model_copy(update={"workdrive_enabled": True,
-                                    "workdrive_parent_folder_id": "root"})
-    job, _ = run(db, s, fake)
-    assert [u[1] for u in wd.uploads] == ["permit.jpg"]
+    monkeypatch.setattr("app.pipeline.drive_sync._detected_type", lambda *_: "MAYORS_PERMIT")
+    s = _on(settings)
+    job, storage = run(db, s, fake)
+    assert wd.uploads == []                       # nothing readable copied before reading
+    sync_read_documents(db, job, s, storage, "v1")
+    assert [u[1] for u in wd.uploads] == ["Mayors Permit (EXAMPLE-001).jpg"]
     assert any(v["name"] == "Example Market (EXAMPLE-001)" for v in wd.items.values())
+    db.commit()
+    sync_read_documents(db, job, s, storage, "v1")  # same check again: no second copy
+    assert len(wd.uploads) == 1
 
 
-def test_collect_survives_workdrive_errors(db, settings, monkeypatch):
+def test_unreadable_attachment_copied_at_collect_under_own_name(db, settings, monkeypatch):
+    fake = FakeZoho()
+    fake.attachments = [{"id": "187", "name": "price list.xyz", "data": b"\x00\x01binary"}]
+    wd = FakeWD()
+    monkeypatch.setattr("app.zoho.factory.get_workdrive_client", lambda: wd)
+    run(db, _on(settings), fake)
+    assert [u[1] for u in wd.uploads] == ["price list (EXAMPLE-001).xyz"]
+
+
+def test_workdrive_errors_become_a_warning(db, settings, monkeypatch):
+    from app.pipeline.drive_sync import sync_read_documents
+
     class Boom:
         def list_children(self, *_):
             raise RuntimeError("scope missing")
     monkeypatch.setattr("app.zoho.factory.get_workdrive_client", lambda: Boom())
-    s = settings.model_copy(update={"workdrive_enabled": True,
-                                    "workdrive_parent_folder_id": "root"})
     fake = FakeZoho()
     fake.attachments = [{"id": "187", "name": "permit.jpg", "data": JPEG + b"a"}]
-    job2, _ = run(db, s, fake)
-    assert any(w["code"] == "WORKDRIVE_FAILED" for w in job2.warnings)
+    s = _on(settings)
+    job, storage = run(db, s, fake)
+    sync_read_documents(db, job, s, storage, None)
+    assert any(w["code"] == "WORKDRIVE_FAILED" for w in job.warnings)
 
 
-def test_two_attachments_with_the_same_name_are_both_kept():
+def test_same_type_twice_in_one_check_is_numbered_and_exact_duplicates_skipped():
     wd = FakeWD()
     out = client_folders.sync_client_folder(wd, "root", "A", "RGFC-1", [
-        ("scan.jpg", b"1"), ("scan.jpg", b"2"), ("scan.jpg", b"2"), ("scan", b"3")])
-    assert out["copied"] == ["scan.jpg", "scan (2).jpg", "scan"]
+        ("Government ID (RGFC-1).jpg", b"1", "s1"), ("Government ID (RGFC-1).jpg", b"2", "s2"),
+        ("Government ID (RGFC-1).jpg", b"2", "s2")])
+    assert out["copied"] == ["Government ID (RGFC-1).jpg", "Government ID (RGFC-1) (2).jpg"]
 
 
 def test_existing_client_folder_is_reused_and_missing_subfolders_are_created():
@@ -128,7 +175,8 @@ def test_existing_client_folder_is_reused_and_missing_subfolders_are_created():
     company = wd.add(mine, "2.Company Documents")
     wd.add(company, "old.pdf", folder=False)
     out = client_folders.sync_client_folder(wd, "root", "ZOHO FORM TEST ACCOUNT", "RGFC-00545",
-                                            [("old.pdf", b"1"), ("new.jpg", b"2")])
+                                            [("old.pdf", b"1", "s1"), ("new.jpg", b"2", "s2")],
+                                            {("old.pdf", "s1")})
     assert out["folder_id"] == mine and out["created"] is False
     assert out["copied"] == ["new.jpg"] and out["already_there"] == ["old.pdf"]
     subs = sorted(v["name"] for v in wd.items.values() if v["parent"] == mine)
@@ -159,20 +207,11 @@ def test_old_orders_documents_subfolder_is_renamed():
     assert subs == ["1. Order Documents", "2. Company Documents", "3. Other Documents"]
 
 
-def test_batch_checks_also_make_the_folder_unless_switched_off(db, settings, monkeypatch):
-    from app.db.models import VerificationJob
-    wd = FakeWD()
-    monkeypatch.setattr("app.zoho.factory.get_workdrive_client", lambda: wd)
-    real_add = db.add
+def test_batch_checks_also_copy_unless_switched_off(db, settings, monkeypatch):
+    from types import SimpleNamespace
 
-    def as_batch(obj):
-        if isinstance(obj, VerificationJob):
-            obj.source = "batch"
-        return real_add(obj)
-    monkeypatch.setattr(db, "add", as_batch)
-    fake = FakeZoho()
-    fake.attachments = [{"id": "187", "name": "permit.jpg", "data": JPEG + b"a"}]
-    s = settings.model_copy(update={"workdrive_enabled": True,
-                                    "workdrive_parent_folder_id": "root"})
-    job, _ = run(db, s, fake)
-    assert job.source == "batch" and [u[1] for u in wd.uploads] == ["permit.jpg"]
+    from app.pipeline.drive_sync import wanted
+    batch = SimpleNamespace(source="batch")
+    assert wanted(_on(settings), batch) is True
+    assert wanted(_on(settings, workdrive_in_batches=False), batch) is False
+    assert wanted(_on(settings, workdrive_in_batches=False), SimpleNamespace(source="crm_button"))
