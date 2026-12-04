@@ -13,6 +13,9 @@ _MISSING = re.compile(
 )
 _ABOUT = re.compile(r"\b(po|p\.o\.|purchase order|dr|delivery receipt|invoice)\b", re.I)
 _URL = re.compile(r"https?://\S+|www\.\S+", re.I)
+_INTERNAL = re.compile(
+    r"approved for collections|approved invoices?|this (collection )?cycle|\bscope\b|not approved", re.I
+)
 CHANNEL_LIMITS = {"sms": 150, "viber": 300, "whatsapp": 600}
 
 
@@ -64,6 +67,9 @@ def finalize(
         notes.append(
             f"reply named invoices outside this cycle's approval: {', '.join(bad)}; replaced with a holding reply"
         )
+        text = HOLDING
+    if _INTERNAL.search(text):
+        notes.append("reply mentioned internal approval wording; replaced with a holding reply")
         text = HOLDING
     if not text.strip():
         notes.append("empty reply")

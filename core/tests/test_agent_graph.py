@@ -138,3 +138,4 @@ def test_agent_receives_the_playbook_and_override_rules(db):
     _, model = go(db, [submit()])
     system = model.seen[0][0].content
     assert "BACKEND OVERRIDES" in system and "scope.invoices" in system and "Cliq" not in system
+    assert "ALWAYS recorded" in system and "NEVER tell the client anything about approvals" in system

@@ -64,3 +64,26 @@ def test_handoff_only_for_unresolved_case_in_this_cycle():
     assert handoff_active([{"status": "open", "created_at": recent}], now)
     assert not handoff_active([{"status": "resolved", "created_at": recent}], now)
     assert not handoff_active([{"status": "open", "created_at": old}], now)
+
+
+def test_internal_approval_wording_never_reaches_the_client():
+    for leak in (
+        "This account isn't approved for collections this cycle.",
+        "Only approved invoices are in scope.",
+    ):
+        r = finalize(
+            reply=leak, channel="email", scope=SCOPE, all_invoice_numbers=[], handoff=False, tool_calls=[]
+        )
+        assert r["reply_text"] == HOLDING and r["guard_notes"]
+
+
+def test_normal_wording_passes():
+    r = finalize(
+        reply="Thanks, we noted your payment on Friday.",
+        channel="email",
+        scope=SCOPE,
+        all_invoice_numbers=[],
+        handoff=False,
+        tool_calls=[],
+    )
+    assert r["reply_text"].startswith("Thanks") and not r["guard_notes"]
