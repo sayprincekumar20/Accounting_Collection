@@ -37,7 +37,9 @@ def test_there_is_no_sending_code_in_the_backend_yet():
     and this guard is updated on purpose in the same change."""
     app_dir = Path(__file__).resolve().parent.parent / "app"
     forbidden = re.compile(
-        r"twilio|telerivet|api\.vapi\.ai|smtplib|sendgrid|gmail\.googleapis|/messages/send|calls/start", re.I
+        r"api\.twilio\.com|api\.telerivet\.com|api\.vapi\.ai|smtplib|sendgrid|gmail\.googleapis|Messages\.json"
+        r"|/messages/send|calls/start|/call/phone",
+        re.I,
     )
     offenders = [
         p.name

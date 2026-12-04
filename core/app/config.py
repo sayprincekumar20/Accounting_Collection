@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
+    # Inbound channel webhooks (no sending). Secrets are read from the service environment only.
+    # SMS and Viber replies both arrive from the SMS gateway; its shared secrets (comma separated), the id of the
+    # Viber route and our own gateway number (replies from it are ignored).
+    sms_webhook_secrets: str = ""
+    sms_viber_route_id: str = ""
+    sms_own_number: str = ""
+    # WhatsApp: the signing token of the WhatsApp provider and the public address of this backend (the signature covers it).
+    whatsapp_auth_token: str = ""
+    public_base_url: str = ""
+    # Voice: the secret the voice provider sends with its webhooks.
+    voice_webhook_secret: str = ""
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
     # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).

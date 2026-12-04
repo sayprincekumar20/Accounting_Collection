@@ -1,0 +1,168 @@
+"""Receivers for the channel providers (SMS and Viber gateway, WhatsApp, voice). Each checks the provider's own secret or
+signature (they cannot send our service key). Receiving only: replies become DRAFTS, nothing is sent or called."""
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy.orm import Session
+
+from app.agent import voice
+from app.agent.inbound import process_inbound
+from app.config import Settings, get_settings
+from app.db import get_engine, get_session
+from app.domain.approval_scope import multibranch_client_ids
+from app.domain.cycle import manila_today
+from app.intake.channels import (
+    parse_sms_event,
+    parse_whatsapp_form,
+    secret_ok,
+    whatsapp_signature_ok,
+)
+
+router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
+log = logging.getLogger("rgf.webhooks")
+
+
+def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
+    """Runs one parsed inbound message in the background with its own database session."""
+
+    def run(parsed: dict[str, Any]) -> None:
+        try:
+            from langchain_openai import ChatOpenAI
+
+            from app.api.contacts import build_clients
+            from app.zoho_client import ZohoClient
+
+            if not settings.openai_api_key:
+                log.error("inbound %s ignored: OPENAI_API_KEY is not set", parsed["channel"])
+                return
+            with Session(get_engine()) as session:
+                clients = build_clients(session, settings, manila_today())
+                multi = multibranch_client_ids(clients)
+                for c in clients:
+                    c["_multibranch"] = c["client_id"] in multi
+                out = process_inbound(
+                    session,
+                    parsed=parsed,
+                    clients=clients,
+                    zoho=ZohoClient(settings),
+                    model=ChatOpenAI(
+                        model=settings.openai_model, api_key=settings.openai_api_key, timeout=60
+                    ),
+                )
+                log.info("inbound %s: %s", parsed["channel"], out.get("result"))
+        except Exception:  # a background failure must never reach the provider
+            log.exception("inbound %s failed", parsed.get("channel"))
+
+    return run
+
+
+def get_voice_model(settings: Settings = Depends(get_settings)) -> Any:
+    if not settings.openai_api_key:
+        return None
+    from langchain_openai import ChatOpenAI
+
+    return ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key, timeout=60)
+
+
+@router.post("/sms")
+async def sms_webhook(
+    request: Request, background: BackgroundTasks, settings: Settings = Depends(get_settings),
+    runner: Any = Depends(get_inbound_runner),
+) -> JSONResponse:  # fmt: skip
+    """SMS gateway 'incoming_message' events: SMS and Viber replies. Answers at once; the draft is made in the background."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    if not isinstance(body, dict) or not secret_ok(body.get("secret"), settings.sms_webhook_secrets):
+        raise HTTPException(status_code=403, detail="Invalid secret")
+    parsed = parse_sms_event(
+        body, viber_route_id=settings.sms_viber_route_id, own_number=settings.sms_own_number
+    )
+    if parsed:
+        background.add_task(runner, parsed)
+    return JSONResponse({"messages": []})
+
+
+@router.post("/whatsapp")
+async def whatsapp_webhook(
+    request: Request, background: BackgroundTasks, settings: Settings = Depends(get_settings),
+    runner: Any = Depends(get_inbound_runner),
+) -> Response:  # fmt: skip
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    url = settings.public_base_url.rstrip("/") + request.url.path
+    if not whatsapp_signature_ok(
+        settings.whatsapp_auth_token, url, form, request.headers.get("x-twilio-signature", "")
+    ):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+    parsed = parse_whatsapp_form(form)
+    if parsed:
+        background.add_task(runner, parsed)
+    return Response(content="<Response/>", media_type="text/xml")
+
+
+def _voice_secret(request: Request, settings: Settings) -> None:
+    if not secret_ok(request.headers.get("x-vapi-secret"), settings.voice_webhook_secret):
+        raise HTTPException(status_code=403, detail="Invalid secret")
+
+
+async def _tool_request(request: Request, settings: Settings) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    _voice_secret(request, settings)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    tc = voice.tool_call(body)
+    vars_ = (
+        ((body.get("message") or {}).get("call") or {})
+        .get("assistantOverrides", {})
+        .get("variableValues", {})
+    )
+    client_id = (
+        request.query_params.get("client_id") or tc["args"].get("client_id") or vars_.get("client_id") or ""
+    )
+    if not client_id:
+        raise HTTPException(status_code=400, detail="client_id is required")
+    return tc, str(client_id), vars_
+
+
+@router.post("/voice/tool/record-promise")
+async def voice_record_promise(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    tc, client_id, _ = await _tool_request(request, settings)
+    return voice.record_promise_tool(session, client_id=client_id, tc=tc)
+
+
+@router.post("/voice/tool/notify-ar")
+async def voice_notify_ar(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    tc, client_id, vars_ = await _tool_request(request, settings)
+    return voice.notify_tool(
+        session, client_id=client_id, client_name=str(vars_.get("client_name") or ""), tc=tc
+    )
+
+
+@router.post("/voice/tool/flag-account")
+async def voice_flag_account(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    tc, client_id, _ = await _tool_request(request, settings)
+    return voice.flag_tool(session, client_id=client_id, tc=tc)
+
+
+@router.post("/voice/end-of-call")
+async def voice_end_of_call(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings),
+    model: Any = Depends(get_voice_model),
+) -> dict[str, Any]:  # fmt: skip
+    _voice_secret(request, settings)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    return voice.end_of_call(session, model=model, body=body)

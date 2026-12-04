@@ -20,6 +20,7 @@ from app.api import (
     sales_team,
     statements,
     switches,
+    webhooks,
     zoho,
 )
 from app.config import get_settings
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(approvals.router)
     app.include_router(context.router)
     app.include_router(agent.router)
+    app.include_router(webhooks.router)
     app.include_router(issues.router)
     app.include_router(logs.router)
     app.include_router(statements.router)
