@@ -77,7 +77,7 @@ def finalize(
     if handoff:
         notes.append("AR handoff active: reply not to be sent")
     return {
-        "reply_text": "" if suppressed else text,
+        "reply_text": text,
         "suppressed": suppressed,
         "notified_ar": "notify_ar_team" in ok,
         "promise_recorded": "record_payment_promise" in ok,

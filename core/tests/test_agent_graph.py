@@ -116,7 +116,7 @@ def test_handoff_runs_tools_but_suppresses_reply(db):
             submit("ok"),
         ],
     )
-    assert res["suppressed"] is True and res["reply_text"] == "" and res["promise_recorded"] is True
+    assert res["suppressed"] is True and res["reply_text"] == "ok" and res["promise_recorded"] is True
 
 
 def test_plain_text_answer_gives_holding_reply_and_note(db):

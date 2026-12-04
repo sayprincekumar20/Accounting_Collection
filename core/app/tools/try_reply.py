@@ -10,6 +10,7 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent.graph import run_agent
@@ -17,7 +18,7 @@ from app.config import get_settings
 from app.db import get_engine
 from app.domain.approval_scope import multibranch_client_ids
 from app.domain.approvals import company_key
-from app.models import ReplyDraft
+from app.models import Escalation, ReplyDraft
 from app.services import context as svc
 
 TEST_ACCOUNT = "zoho form test account"
@@ -41,6 +42,12 @@ def run(
             "sales_team": True, "collection_amount": 0, "branches": [{"branch_name": "ZOHO FORM TEST ACCOUNT", "details": []}],
         }  # fmt: skip
     cid = client["client_id"]
+    # A test run must not be held back by a case an earlier test run opened: close the test account's open cases.
+    for e in session.scalars(
+        select(Escalation).where(Escalation.client_id == cid, Escalation.status != "resolved")
+    ):
+        e.status, e.resolved_at = "resolved", datetime.now(UTC)
+    session.commit()
     message_id, _ = svc.add_message(
         session, actor="try_reply", client_id=cid,
         data={"channel": channel, "direction": "in", "body": message, "source": "try_reply"},

@@ -48,7 +48,7 @@ def test_handoff_suppresses_the_reply():
     r = finalize(
         reply="hi", channel="email", scope=SCOPE, all_invoice_numbers=[], handoff=True, tool_calls=[]
     )
-    assert r["suppressed"] is True and r["reply_text"] == ""
+    assert r["suppressed"] is True and r["reply_text"] == "hi"
 
 
 def test_empty_reply_is_suppressed():

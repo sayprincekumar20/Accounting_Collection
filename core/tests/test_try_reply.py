@@ -21,3 +21,13 @@ def test_falls_back_to_a_bare_test_record_and_never_touches_a_real_client(db):
     out = run(db, model=ScriptedModel(script=SUBMIT), zoho=FakeZoho(), clients=[fake_client()], message="hi")
     assert out["client"] == "ZOHO FORM TEST ACCOUNT___pk8543264@gmail.com"
     assert db.scalar(select(ReplyDraft.client_id)) == out["client"]
+
+
+def test_earlier_test_cases_do_not_hold_back_the_next_run(db):
+    esc = [
+        ("", [("notify_ar_team", {"reason": "r", "summary": "s"})]),
+        ("", [("submit_reply", {"reply_text": "Hello", "summary": "x"})]),
+    ]
+    run(db, model=ScriptedModel(script=esc), zoho=FakeZoho(), clients=[fake_client()], message="a")
+    out = run(db, model=ScriptedModel(script=SUBMIT), zoho=FakeZoho(), clients=[fake_client()], message="b")
+    assert out["suppressed"] is False and out["reply_text"] == "Thanks, noted."
