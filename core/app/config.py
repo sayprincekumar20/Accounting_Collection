@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # The reply agent (LangGraph). Same variable names as the dashboard. Drafts only while outbound_enabled is False.
     openai_api_key: str = ""
     openai_model: str = "gpt-5-mini"
+    # Read-only Gmail intake of client replies (same variable names as the dashboard).
+    gmail_business_email: str = ""
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_refresh_token: str = ""
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
     # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).

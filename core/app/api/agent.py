@@ -7,14 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.agent.graph import run_agent
+from app.agent.service import handle_inbound
 from app.api.context import actor_name, known_client
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.domain.approvals import company_key
 from app.models import ClientMessage, ReplyDraft
 from app.security import acting_user, require_service
-from app.services import context as svc
 from app.zoho_client import ZohoClient, direct_enabled
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"], dependencies=[Depends(require_service)])
@@ -43,12 +41,12 @@ class ReplyRequest(BaseModel):
     occurred_at: datetime | None = None
 
 
-def _draft_out(d: ReplyDraft) -> dict[str, Any]:
+def _draft_out(d: ReplyDraft, inbound_text: str = "") -> dict[str, Any]:
     return {
         "id": d.id, "client_id": d.client_id, "channel": d.channel, "inbound_message_id": d.inbound_message_id,
         "reply_text": d.reply_text, "status": d.status, "summary": d.summary, "notified_ar": d.notified_ar,
         "promise_recorded": d.promise_recorded, "guard_notes": d.guard_notes, "tool_log": d.tool_log,
-        "model": d.model, "created_at": d.created_at, "reviewed_by": d.reviewed_by, "reviewed_at": d.reviewed_at,
+        "model": d.model, "inbound_text": inbound_text, "created_at": d.created_at, "reviewed_by": d.reviewed_by, "reviewed_at": d.reviewed_at,
     }  # fmt: skip
 
 
@@ -63,29 +61,16 @@ def create_reply(
 ) -> dict[str, Any]:
     """Runs the reply agent on one client message and stores the answer as a DRAFT. Nothing is sent."""
     client = known_client(session, settings, item.client_id)
-    message_id, duplicate = svc.add_message(
-        session, actor=actor, client_id=item.client_id,
-        data={"channel": item.channel, "direction": "in", "subject": item.subject, "body": item.message,
-              "external_id": item.external_id, "occurred_at": item.occurred_at, "source": "live"},
+    draft, duplicate = handle_inbound(
+        session, model=model, zoho=zoho, client=client, channel=item.channel, message=item.message,
+        external_id=item.external_id, subject=item.subject, occurred_at=item.occurred_at, actor=actor,
     )  # fmt: skip
-    if duplicate:
-        existing = session.scalar(select(ReplyDraft).where(ReplyDraft.inbound_message_id == message_id))
-        if existing:
-            return {"duplicate": True, "draft": _draft_out(existing)}
-    result = run_agent(session, model=model, client=client, channel=item.channel, message=item.message, zoho=zoho,
-                       actor="agent")  # fmt: skip
-    draft = ReplyDraft(
-        client_id=item.client_id, company_key=company_key(item.client_id), channel=item.channel,
-        inbound_message_id=message_id, reply_text=result["reply_text"],
-        status="suppressed" if result["suppressed"] else "draft", summary=result["summary"],
-        notified_ar=result["notified_ar"], promise_recorded=result["promise_recorded"],
-        guard_notes=result["guard_notes"], tool_log=result["tool_log"], model=str(getattr(model, "model_name", "")),
-    )  # fmt: skip
-    session.add(draft)
-    audit.record(session, actor="agent", action="agent.draft", subject_type="client", subject_id=item.client_id,
-                 detail={"status": draft.status, "notified_ar": draft.notified_ar})  # fmt: skip
-    session.commit()
-    return {"duplicate": False, "draft": _draft_out(draft)}
+    return {"duplicate": duplicate, "draft": _draft_out(draft, _inbound_text(session, draft))}
+
+
+def _inbound_text(session: Session, d: ReplyDraft) -> str:
+    row = session.get(ClientMessage, d.inbound_message_id) if d.inbound_message_id else None
+    return row.body if row else ""
 
 
 @router.get("/drafts")
@@ -97,7 +82,7 @@ def list_drafts(
     q = select(ReplyDraft).order_by(ReplyDraft.id.desc()).limit(max(1, min(limit, 500)))
     if status:
         q = q.where(ReplyDraft.status == status)
-    rows = [_draft_out(d) for d in session.scalars(q)]
+    rows = [_draft_out(d, _inbound_text(session, d)) for d in session.scalars(q)]
     return {"drafts": rows, "count": len(rows)}
 
 
@@ -122,7 +107,7 @@ def review_draft(
     audit.record(session, actor=who, action="agent.review", subject_type="reply_draft", subject_id=str(d.id),
                  detail={"status": item.status})  # fmt: skip
     session.commit()
-    return _draft_out(d)
+    return _draft_out(d, _inbound_text(session, d))
 
 
 __all__ = ["router", "ClientMessage"]
