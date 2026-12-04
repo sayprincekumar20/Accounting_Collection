@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.api.contacts import build_clients
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.domain.approval_scope import approved_scope, multibranch_client_ids
+from app.domain.cycle import cycle_start
 from app.models import Approval
 from app.n8n_mirror import N8nHooks, N8nTables, hooks_from_settings, tables_from_settings
 from app.security import acting_user, require_service
@@ -61,7 +63,7 @@ def post_approvals(
     pdf_only: set[str] = set()
     if any(i.get("invoice_plan") for i in items):
         day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
-        pdf_only = {c["client_id"] for c in build_clients(session, settings, day) if c["multibranch"]}
+        pdf_only = multibranch_client_ids(build_clients(session, settings, day))
     try:
         return apply_approvals(
             session,
@@ -99,3 +101,34 @@ def list_approvals(session: Session = Depends(get_session)) -> dict[str, Any]:
         for a in session.scalars(select(Approval).order_by(Approval.approved_at.desc()))
     ]
     return {"approvals": rows, "count": len(rows)}
+
+
+@router.get("/approvals/scope")
+def approval_scope(
+    client_id: str,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """What the agents may do for this client now: only the invoices Accounting approved this cycle, with the
+    channels it allowed for each. An agent that replies, texts or calls must ask this first. Read-only."""
+    day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    clients = build_clients(session, settings, day)
+    client = next((c for c in clients if c["client_id"] == client_id), None)
+    if client is None:
+        raise HTTPException(status_code=404, detail="client not found among the collectible clients")
+    key = client_id.split("___")[0].strip().lower()
+    row = session.get(Approval, key)
+    approval = (
+        {
+            "approved": row.approved,
+            "approved_at": row.approved_at,
+            "approved_by": row.approved_by,
+            "excluded_invoices": row.excluded_invoices or [],
+            "invoice_plan": row.invoice_plan or {},
+        }
+        if row
+        else None
+    )
+    return approved_scope(
+        client, approval, cycle_start=cycle_start(), multibranch=client_id in multibranch_client_ids(clients)
+    )
