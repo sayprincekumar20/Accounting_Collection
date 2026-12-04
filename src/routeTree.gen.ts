@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ContactsRouteImport } from './routes/contacts'
+import { Route as DraftsRouteImport } from './routes/drafts'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as EscalationsRouteImport } from './routes/escalations'
 import { Route as LoginRouteImport } from './routes/login'
@@ -37,6 +38,7 @@ import { Route as ApiClientsListRouteImport } from './routes/api/clients-list'
 import { Route as ApiContactApprovalsRouteImport } from './routes/api/contact-approvals'
 import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
+import { Route as ApiCoreDraftsRouteImport } from './routes/api/core-drafts'
 import { Route as ApiCoreEscalationsRouteImport } from './routes/api/core-escalations'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
 import { Route as ApiDataIssuesRouteImport } from './routes/api/data-issues'
@@ -113,6 +115,11 @@ const ApprovalsRoute = ApprovalsRouteImport.update({
 const ContactsRoute = ContactsRouteImport.update({
   id: '/contacts',
   path: '/contacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DraftsRoute = DraftsRouteImport.update({
+  id: '/drafts',
+  path: '/drafts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailRoute = EmailRouteImport.update({
@@ -238,6 +245,11 @@ const ApiContactNowRoute = ApiContactNowRouteImport.update({
 const ApiContactsToFixRoute = ApiContactsToFixRouteImport.update({
   id: '/api/contacts-to-fix',
   path: '/api/contacts-to-fix',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCoreDraftsRoute = ApiCoreDraftsRouteImport.update({
+  id: '/api/core-drafts',
+  path: '/api/core-drafts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCoreEscalationsRoute = ApiCoreEscalationsRouteImport.update({
@@ -562,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -587,6 +600,7 @@ export interface FileRoutesByFullPath {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -654,6 +668,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -679,6 +694,7 @@ export interface FileRoutesByTo {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -747,6 +763,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -772,6 +789,7 @@ export interface FileRoutesById {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -841,6 +859,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -866,6 +885,7 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -933,6 +953,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -958,6 +979,7 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -1025,6 +1047,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -1050,6 +1073,7 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -1118,6 +1142,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApprovalsRoute: typeof ApprovalsRoute
   ContactsRoute: typeof ContactsRoute
+  DraftsRoute: typeof DraftsRoute
   EmailRoute: typeof EmailRoute
   EscalationsRoute: typeof EscalationsRoute
   LoginRoute: typeof LoginRoute
@@ -1143,6 +1168,7 @@ export interface RootRouteChildren {
   ApiContactApprovalsRoute: typeof ApiContactApprovalsRoute
   ApiContactNowRoute: typeof ApiContactNowRoute
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
+  ApiCoreDraftsRoute: typeof ApiCoreDraftsRoute
   ApiCoreEscalationsRoute: typeof ApiCoreEscalationsRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
   ApiDataIssuesRoute: typeof ApiDataIssuesRoute
@@ -1220,6 +1246,13 @@ declare module '@tanstack/react-router' {
       path: '/contacts'
       fullPath: '/contacts'
       preLoaderRoute: typeof ContactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drafts': {
+      id: '/drafts'
+      path: '/drafts'
+      fullPath: '/drafts'
+      preLoaderRoute: typeof DraftsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/email': {
@@ -1395,6 +1428,13 @@ declare module '@tanstack/react-router' {
       path: '/api/contacts-to-fix'
       fullPath: '/api/contacts-to-fix'
       preLoaderRoute: typeof ApiContactsToFixRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/core-drafts': {
+      id: '/api/core-drafts'
+      path: '/api/core-drafts'
+      fullPath: '/api/core-drafts'
+      preLoaderRoute: typeof ApiCoreDraftsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/core-escalations': {
@@ -1893,6 +1933,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApprovalsRoute: ApprovalsRoute,
   ContactsRoute: ContactsRoute,
+  DraftsRoute: DraftsRoute,
   EmailRoute: EmailRoute,
   EscalationsRoute: EscalationsRoute,
   LoginRoute: LoginRoute,
@@ -1918,6 +1959,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactApprovalsRoute: ApiContactApprovalsRoute,
   ApiContactNowRoute: ApiContactNowRoute,
   ApiContactsToFixRoute: ApiContactsToFixRoute,
+  ApiCoreDraftsRoute: ApiCoreDraftsRoute,
   ApiCoreEscalationsRoute: ApiCoreEscalationsRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
   ApiDataIssuesRoute: ApiDataIssuesRoute,
