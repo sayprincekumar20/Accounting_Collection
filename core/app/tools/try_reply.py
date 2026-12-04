@@ -21,6 +21,7 @@ from app.models import ReplyDraft
 from app.services import context as svc
 
 TEST_ACCOUNT = "zoho form test account"
+TEST_CLIENT_ID = "ZOHO FORM TEST ACCOUNT___pk8543264@gmail.com"
 
 
 def run(
@@ -34,7 +35,11 @@ def run(
 ) -> dict[str, Any]:
     client = next((c for c in clients if TEST_ACCOUNT in str(c.get("client_name", "")).lower()), None)
     if client is None:
-        raise SystemExit("ZOHO FORM TEST ACCOUNT was not found among the clients. Nothing was run.")
+        # Fully paid, so it is not a collectible client: use a bare record (no invoices) to test the conversation rules.
+        client = {
+            "client_id": TEST_CLIENT_ID, "client_name": "ZOHO FORM TEST ACCOUNT", "internal_account": False,
+            "sales_team": True, "collection_amount": 0, "branches": [{"branch_name": "ZOHO FORM TEST ACCOUNT", "details": []}],
+        }  # fmt: skip
     cid = client["client_id"]
     message_id, _ = svc.add_message(
         session, actor="try_reply", client_id=cid,

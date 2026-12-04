@@ -41,8 +41,38 @@ class Plan:
         return [u["client_id"] for u in self.selection_updates]
 
 
-def approval_rows(items: list[dict[str, Any]], approved_by: str, at: str) -> list[dict[str, Any]]:
+CHANNELS = ("pdf", "text", "call")
+
+
+def clean_invoice_plan(
+    raw: Any, *, pdf_only: bool, excluded: list[str] | None = None
+) -> dict[str, dict[str, bool]]:
+    """Accounting's choice per invoice. Only invoices with a choice are kept; an unticked (excluded) invoice gets
+    nothing. A 5+ branch account is PDF only whatever was asked: no text, no call (Prince, 3 Dec)."""
+    if not isinstance(raw, dict):
+        return {}
+    skip = {s(x) for x in (excluded or [])}
+    plan: dict[str, dict[str, bool]] = {}
+    for number, choice in list(raw.items())[:MAX_ITEMS]:
+        key = s(number)[:80]
+        if not key or key in skip or not isinstance(choice, dict):
+            continue
+        entry = {c: bool(choice.get(c)) for c in CHANNELS}
+        if pdf_only:
+            entry["text"] = False
+            entry["call"] = False
+        plan[key] = entry
+    return plan
+
+
+def approval_rows(
+    items: list[dict[str, Any]],
+    approved_by: str,
+    at: str,
+    pdf_only_clients: set[str] | None = None,
+) -> list[dict[str, Any]]:
     rows = []
+    pdf_only_clients = pdf_only_clients or set()
     for item in items:
         approved = bool(item.get("approved"))
         excluded = item.get("excluded_invoices")
@@ -55,10 +85,17 @@ def approval_rows(items: list[dict[str, Any]], approved_by: str, at: str) -> lis
                 "approved_by": s(approved_by)[:80],
                 "approved_at": at,
                 "note": s(item.get("note"))[:500],
-                "allow_multibranch": approved and bool(item.get("allow_multibranch")),
+                "allow_multibranch": False,  # 5+ branch accounts are never texted or called: no override (Prince, 3 Dec)
                 "excluded_invoices": dumps([s(x) for x in excluded])
                 if approved and isinstance(excluded, list)
                 else "",
+                "invoice_plan": clean_invoice_plan(
+                    item.get("invoice_plan"),
+                    pdf_only=s(item["client_id"]) in pdf_only_clients,
+                    excluded=[s(x) for x in excluded] if isinstance(excluded, list) else None,
+                )
+                if approved
+                else {},
             }
         )
     return rows
@@ -138,8 +175,9 @@ def plan_approvals(
     approved_by: str,
     at: str,
     source: str = "dashboard",
+    pdf_only_clients: set[str] | None = None,
 ) -> Plan:
-    plan = Plan(approval_rows=approval_rows(items, approved_by, at))
+    plan = Plan(approval_rows=approval_rows(items, approved_by, at, pdf_only_clients))
     plan.batch = build_batch(items, rows_by_id, approved_by, at, source)
     for client_id, excluded in _selection_requests(items).items():
         row = rows_by_id.get(client_id)

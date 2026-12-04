@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.domain.approvals import Plan, iso_z, plan_approvals
 from app.domain.common import parse_json
-from app.models import Approval, ApprovalBatch
+from app.domain.cycle import cycle_start
+from app.models import Approval, ApprovalBatch, ApprovalHistory
 from app.n8n_mirror import N8nHooks, N8nTables
 
 WORKERS = 8
@@ -59,6 +60,34 @@ def _store_here(session: Session, plan: Plan) -> None:
                 note=row["note"],
                 allow_multibranch=row["allow_multibranch"],
                 excluded_invoices=parse_json(row["excluded_invoices"], []),
+                invoice_plan=row.get("invoice_plan") or {},
+            )
+        )
+    snapshot = {c["client_id"]: c for c in parse_json(plan.batch["clients_json"], [])} if plan.batch else {}
+    for row in plan.approval_rows:
+        at = datetime.fromisoformat(row["approved_at"].replace("Z", "+00:00"))
+        seen = snapshot.get(row["client_id"], {})
+        session.add(
+            ApprovalHistory(
+                company_key=row["company_key"],
+                client_id=row["client_id"],
+                client_name=row["client_name"],
+                cycle_start=cycle_start(at),
+                approved=row["approved"],
+                approved_by=row["approved_by"],
+                approved_at=at,
+                excluded_invoices=parse_json(row["excluded_invoices"], []),
+                invoice_plan=row.get("invoice_plan") or {},
+                invoices=[
+                    {
+                        "invoice_number": i[0],
+                        "balance": i[1],
+                        "status": "CURRENT" if i[2] == "C" else "OVERDUE",
+                    }
+                    for i in seen.get("invoices", [])
+                ],
+                note=row["note"],
+                source="dashboard",
             )
         )
     if plan.batch:
@@ -80,7 +109,10 @@ def _store_here(session: Session, plan: Plan) -> None:
 
 def _mirror(n8n: N8nTables, plan: Plan) -> None:
     """Write the same rows n8n's workflow 28 would have written."""
-    latest = {r["company_key"]: r for r in plan.approval_rows}  # the last row of a company wins
+    # the last row of a company wins; n8n's table has no invoice_plan column, so it is not mirrored
+    latest = {
+        r["company_key"]: {k: v for k, v in r.items() if k != "invoice_plan"} for r in plan.approval_rows
+    }
 
     def upsert(row: dict[str, Any]) -> None:
         existing = n8n.get_rows("approvals", "company_key", row["company_key"])
@@ -113,10 +145,13 @@ def apply_approvals(
     source: str = "dashboard",
     dry_run: bool = False,
     now: datetime | None = None,
+    pdf_only_clients: set[str] | None = None,
 ) -> dict[str, Any]:
     at = iso_z(now or datetime.now(UTC))
     rows = fetch_client_rows(n8n, [i["client_id"] for i in items])
-    plan = plan_approvals(items, rows, approved_by=actor, at=at, source=source)
+    plan = plan_approvals(
+        items, rows, approved_by=actor, at=at, source=source, pdf_only_clients=pdf_only_clients
+    )
     summary = _summary(plan, actor, source, dry_run)
 
     if dry_run:  # shadow mode: the plan is recorded, nothing is written anywhere

@@ -1,4 +1,3 @@
-import pytest
 from sqlalchemy import func, select
 
 from app.models import ReplyDraft
@@ -18,7 +17,7 @@ def test_runs_only_on_the_test_account_and_stores_a_draft(db):
     assert db.scalar(select(func.count()).select_from(ReplyDraft)) == 1
 
 
-def test_refuses_when_the_test_account_is_missing(db):
-    with pytest.raises(SystemExit):
-        run(db, model=ScriptedModel(script=SUBMIT), zoho=FakeZoho(), clients=[fake_client()], message="hi")
-    assert db.scalar(select(func.count()).select_from(ReplyDraft)) == 0
+def test_falls_back_to_a_bare_test_record_and_never_touches_a_real_client(db):
+    out = run(db, model=ScriptedModel(script=SUBMIT), zoho=FakeZoho(), clients=[fake_client()], message="hi")
+    assert out["client"] == "ZOHO FORM TEST ACCOUNT___pk8543264@gmail.com"
+    assert db.scalar(select(ReplyDraft.client_id)) == out["client"]

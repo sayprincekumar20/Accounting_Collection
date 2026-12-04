@@ -81,8 +81,8 @@ def build_items(rows: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
 
 
 def group_of(item: dict[str, Any]) -> Group:
-    if item["sales_team"] is False:
-        return "OTHER"
+    if item["sales_team"] is False or item["internal_account"]:
+        return "OTHER"  # internal Rare accounts are never contacted, whoever owns them
     if item["multibranch"]:
         return "MULTIBRANCH"
     return "OVERDUE" if item["overdue"] > 0 else "CURRENT"
