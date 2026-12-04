@@ -12,7 +12,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.approval_scope import approved_scope, multibranch_client_ids
 from app.domain.cycle import cycle_start
-from app.models import Approval
+from app.models import Approval, ApprovalHistory
 from app.n8n_mirror import N8nHooks, N8nTables, hooks_from_settings, tables_from_settings
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError, apply_approvals
@@ -129,6 +129,53 @@ def approval_scope(
         if row
         else None
     )
+    past = [_history_row(h) for h in _history(session, key, 8)]
     return approved_scope(
-        client, approval, cycle_start=cycle_start(), multibranch=client_id in multibranch_client_ids(clients)
+        client,
+        approval,
+        cycle_start=cycle_start(),
+        multibranch=client_id in multibranch_client_ids(clients),
+        history=past,
     )
+
+
+def _history(session: Session, company_key: str, limit: int) -> list[ApprovalHistory]:
+    return list(
+        session.scalars(
+            select(ApprovalHistory)
+            .where(ApprovalHistory.company_key == company_key)
+            .order_by(ApprovalHistory.approved_at.desc(), ApprovalHistory.id.desc())
+            .limit(limit)
+        )
+    )
+
+
+def _history_row(h: ApprovalHistory) -> dict[str, Any]:
+    return {
+        "cycle_start": h.cycle_start,
+        "approved": h.approved,
+        "approved_by": h.approved_by,
+        "approved_at": h.approved_at,
+        "excluded_invoices": h.excluded_invoices or [],
+        "invoice_plan": h.invoice_plan or {},
+        "invoices": h.invoices or [],
+        "note": h.note,
+        "source": h.source,
+    }
+
+
+@router.get("/approvals/history")
+def approval_history(
+    client_id: str, limit: int = 20, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    """Past approvals of one company, newest first: who approved which invoices in which weekly cycle."""
+    key = client_id.split("___")[0].strip().lower()
+    rows = [
+        {
+            **_history_row(h),
+            "cycle_start": h.cycle_start.isoformat(),
+            "approved_at": h.approved_at.isoformat(),
+        }
+        for h in _history(session, key, max(1, min(limit, 100)))
+    ]
+    return {"company_key": key, "count": len(rows), "history": rows}

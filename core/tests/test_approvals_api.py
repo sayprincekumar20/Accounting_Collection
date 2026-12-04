@@ -216,3 +216,24 @@ def test_removing_an_approval_clears_the_choices(world):
         headers=ACTOR,
     )
     assert db.scalars(select(Approval)).one().invoice_plan == {}
+
+
+def test_every_approval_is_kept_in_the_history_with_the_invoices_of_that_moment(world):
+    from app.models import ApprovalHistory
+
+    client, tables, hooks, db = world
+    go_core(client)
+    client.post("/v1/approvals", json=body(), headers=ACTOR)
+    client.post(
+        "/v1/approvals",
+        json={
+            "items": [{"client_id": CLIENT, "client_name": "x", "approved": False, "note": "payment plan"}]
+        },
+        headers=ACTOR,
+    )
+    rows = db.scalars(select(ApprovalHistory).order_by(ApprovalHistory.id)).all()
+    assert [r.approved for r in rows] == [True, False]
+    assert {i["invoice_number"] for i in rows[0].invoices} == {"TEst", "test sampleee", "ONGOING TEST"}
+    assert rows[0].excluded_invoices == ["ONGOING TEST"] and rows[1].note == "payment plan"
+    out = client.get("/v1/approvals/history", params={"client_id": CLIENT}).json()
+    assert out["count"] == 2 and out["history"][0]["approved"] is False

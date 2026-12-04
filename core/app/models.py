@@ -90,6 +90,27 @@ class Approval(Base):
     invoice_plan: Mapped[dict[str, dict[str, bool]]] = mapped_column(JSONB, default=dict)
 
 
+class ApprovalHistory(Base):
+    """Every approval action, per company and weekly cycle, with the invoices at that moment. The agents answer a
+    client's own message from this when the current cycle has no approval (nothing is ever deleted)."""
+
+    __tablename__ = "approval_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    client_id: Mapped[str] = mapped_column(String(250))
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    cycle_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    approved: Mapped[bool] = mapped_column(Boolean)
+    approved_by: Mapped[str] = mapped_column(String(80))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    excluded_invoices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    invoice_plan: Mapped[dict[str, dict[str, bool]]] = mapped_column(JSONB, default=dict)
+    invoices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    source: Mapped[str] = mapped_column(String(40), default="dashboard")
+
+
 class ApprovalBatch(Base):
     """One approval action = one batch: the clients approved in that request, with their balance at that moment."""
 

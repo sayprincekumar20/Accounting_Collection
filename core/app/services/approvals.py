@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.domain.approvals import Plan, iso_z, plan_approvals
 from app.domain.common import parse_json
-from app.models import Approval, ApprovalBatch
+from app.domain.cycle import cycle_start
+from app.models import Approval, ApprovalBatch, ApprovalHistory
 from app.n8n_mirror import N8nHooks, N8nTables
 
 WORKERS = 8
@@ -60,6 +61,33 @@ def _store_here(session: Session, plan: Plan) -> None:
                 allow_multibranch=row["allow_multibranch"],
                 excluded_invoices=parse_json(row["excluded_invoices"], []),
                 invoice_plan=row.get("invoice_plan") or {},
+            )
+        )
+    snapshot = {c["client_id"]: c for c in parse_json(plan.batch["clients_json"], [])} if plan.batch else {}
+    for row in plan.approval_rows:
+        at = datetime.fromisoformat(row["approved_at"].replace("Z", "+00:00"))
+        seen = snapshot.get(row["client_id"], {})
+        session.add(
+            ApprovalHistory(
+                company_key=row["company_key"],
+                client_id=row["client_id"],
+                client_name=row["client_name"],
+                cycle_start=cycle_start(at),
+                approved=row["approved"],
+                approved_by=row["approved_by"],
+                approved_at=at,
+                excluded_invoices=parse_json(row["excluded_invoices"], []),
+                invoice_plan=row.get("invoice_plan") or {},
+                invoices=[
+                    {
+                        "invoice_number": i[0],
+                        "balance": i[1],
+                        "status": "CURRENT" if i[2] == "C" else "OVERDUE",
+                    }
+                    for i in seen.get("invoices", [])
+                ],
+                note=row["note"],
+                source="dashboard",
             )
         )
     if plan.batch:

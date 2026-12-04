@@ -42,6 +42,7 @@ def approved_scope(
     *,
     cycle_start: datetime,
     multibranch: bool,
+    history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The invoices of the client that the agents may deal with, each with the channels Accounting allowed."""
     blocked = _blocked(client)
@@ -80,13 +81,63 @@ def approved_scope(
         reason = "approval is from an earlier cycle: Accounting must approve again"
     else:
         reason = ""
+    context = _reply_context(approved and not blocked, blocked, invoices, history or [], cycle_start)
     return {
         "client_id": s(client.get("client_id")),
         "company_key": company_key(client.get("client_id")),
         "approved": approved and not blocked,
+        "automation_allowed": approved and not blocked,
         "reason": reason,
+        "reply_context": context,
         "pdf_only": multibranch,
         "approved_by": s((approval or {}).get("approved_by")),
         "invoices": invoices,
         "not_in_scope": out_of_scope,
+    }
+
+
+def _reply_context(
+    approved_now: bool,
+    blocked: str,
+    invoices: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+    cycle_start: datetime,
+) -> dict[str, Any]:
+    """What an agent may base a REPLY on when the client writes first. Reminders, texts and calls need this week's
+    approval; an answer to the client's own message may use the last approved week (flagged as earlier data)."""
+    if approved_now:
+        return {"source": "this_cycle", "stale": False, "invoices": invoices}
+    if blocked:
+        return {"source": "none", "reason": blocked, "invoices": []}
+    newest = history[0] if history else None
+    if newest and not newest["approved"] and newest["approved_at"] >= cycle_start:
+        return {
+            "source": "none",
+            "reason": "Accounting removed the approval this cycle: hand to the AR team",
+            "invoices": [],
+        }
+    for row in history:
+        if not row["approved"]:
+            continue
+        skip = {s(x) for x in row.get("excluded_invoices") or []}
+        return {
+            "source": "earlier_cycle",
+            "stale": True,
+            "cycle_start": row["cycle_start"].isoformat(),
+            "approved_by": s(row.get("approved_by")),
+            "note": "Balances are as of that week: check the current balance in Zoho before stating an amount.",
+            "invoices": [
+                {
+                    "invoice_number": s(i.get("invoice_number")),
+                    "balance": num(i.get("balance")),
+                    "status": s(i.get("status")),
+                }
+                for i in row.get("invoices") or []
+                if s(i.get("invoice_number")) not in skip
+            ],
+        }
+    return {
+        "source": "none",
+        "reason": "no approval history for this client: hand to the AR team",
+        "invoices": [],
     }

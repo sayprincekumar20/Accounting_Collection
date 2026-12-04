@@ -83,3 +83,53 @@ def test_multibranch_ids_count_distinct_branches_of_the_parent():
     many = [client(f"P___c{i}@x.ph", parent_name="P", branch_customer_ids=[f"b{i}"]) for i in range(5)]
     few = [client("Q___a@x.ph", parent_name="Q", branch_customer_ids=["b1", "b2"])]
     assert multibranch_client_ids(many + few) == {c["client_id"] for c in many}
+
+
+def past(approved=True, days_ago=7, excluded=(), invoices=None, by="Prince"):
+    return {
+        "cycle_start": CYCLE - timedelta(days=days_ago),
+        "approved": approved,
+        "approved_by": by,
+        "approved_at": CYCLE - timedelta(days=days_ago) + timedelta(hours=3),
+        "excluded_invoices": list(excluded),
+        "invoices": invoices
+        if invoices is not None
+        else [
+            {"invoice_number": "1", "balance": 120, "status": "OVERDUE"},
+            {"invoice_number": "2", "balance": 50, "status": "OVERDUE"},
+        ],
+    }
+
+
+def test_without_this_weeks_approval_a_reply_may_use_last_weeks_approved_data_flagged_as_earlier():
+    s = approved_scope(client(), None, cycle_start=CYCLE, multibranch=False, history=[past(excluded=["2"])])
+    assert s["automation_allowed"] is False  # reminders, texts and calls still need this week's approval
+    ctx = s["reply_context"]
+    assert ctx["source"] == "earlier_cycle" and ctx["stale"] is True
+    assert [i["invoice_number"] for i in ctx["invoices"]] == ["1"] and ctx["invoices"][0]["balance"] == 120
+    assert "check the current balance" in ctx["note"]
+
+
+def test_with_this_weeks_approval_the_reply_uses_this_weeks_invoices():
+    s = approved_scope(client(), approval(), cycle_start=CYCLE, multibranch=False, history=[past()])
+    assert s["automation_allowed"] is True and s["reply_context"]["source"] == "this_cycle"
+
+
+def test_a_removal_this_week_hands_the_client_to_the_ar_team():
+    removed = past(approved=False, days_ago=0)
+    removed["approved_at"] = CYCLE + timedelta(hours=2)
+    s = approved_scope(client(), None, cycle_start=CYCLE, multibranch=False, history=[removed, past()])
+    assert s["reply_context"]["source"] == "none" and "removed" in s["reply_context"]["reason"]
+
+
+def test_no_history_and_blocked_clients_have_no_reply_context():
+    assert (
+        approved_scope(client(), None, cycle_start=CYCLE, multibranch=False, history=[])["reply_context"][
+            "source"
+        ]
+        == "none"
+    )
+    blocked = approved_scope(
+        client(internal_account=True), None, cycle_start=CYCLE, multibranch=False, history=[past()]
+    )
+    assert blocked["reply_context"]["source"] == "none"
