@@ -11,6 +11,7 @@ from app.api import (
     approvals,
     audit,
     contacts,
+    context,
     groups,
     health,
     issues,
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(switches.router)
     app.include_router(groups.router)
     app.include_router(approvals.router)
+    app.include_router(context.router)
     app.include_router(issues.router)
     app.include_router(logs.router)
     app.include_router(statements.router)
