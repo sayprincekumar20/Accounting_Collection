@@ -42,6 +42,18 @@ def test_there_is_no_sending_code_in_the_backend_yet():
     offenders = [
         p.name
         for p in app_dir.rglob("*.py")
-        if p.name != "outbound.py" and forbidden.search(p.read_text(encoding="utf-8"))
+        if p.name not in ("outbound.py", "gmail.py") and forbidden.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_the_gmail_intake_can_only_read():
+    """app/intake/gmail.py is the one module allowed to talk to Gmail, and only to read. It must never gain a send,
+    modify, label, trash or drafts call (changing this is a decision for the owner, made on purpose)."""
+    text = (Path(__file__).resolve().parent.parent / "app" / "intake" / "gmail.py").read_text(
+        encoding="utf-8"
+    )
+    assert not re.search(r"/send|/modify|/trash|/drafts|batchModify|/labels|\.insert\(", text, re.I)
+    assert (
+        "self.http.get(" in text and text.count("self.http.post(") == 1
+    )  # the single POST is the token request
