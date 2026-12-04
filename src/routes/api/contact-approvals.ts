@@ -1,19 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { requireSecret } from "@/lib/env";
 import { clearDataTableCache } from "@/lib/n8n-datatable";
 import { loadApprovalItems } from "@/lib/approvals-data";
+import { saveApprovals } from "@/lib/approvals-engine";
 
 // Contact Approvals: every active client with unpaid invoices, its contact, amounts, invoices and
 // the Accounting team's approval. Texts and calls (via /call or the automation) only go to approved
 // clients. Approvals are stored per company (client_id before '___') by n8n 28_Contact_Approval_Update.
 const APPROVALS = "3IvKKI4AwrBlDeOo";
-const APPROVAL_WEBHOOK = "https://rareglobalfood.app.n8n.cloud/webhook/contact-approval-update";
 const s = (v: unknown) => (v == null ? "" : String(v));
-const json = (body: unknown, status = 200) =>
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra },
   });
+
+function cleanPlan(raw: unknown): Record<string, Record<string, boolean>> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, Record<string, boolean>> = {};
+  for (const [num, c] of Object.entries(raw as Record<string, Record<string, unknown>>).slice(
+    0,
+    500,
+  )) {
+    out[String(num).slice(0, 80)] = {
+      pdf: c?.["pdf"] === true,
+      text: c?.["text"] === true,
+      call: c?.["call"] === true,
+    };
+  }
+  return out;
+}
 
 export const Route = createFileRoute("/api/contact-approvals")({
   server: {
@@ -39,6 +54,8 @@ export const Route = createFileRoute("/api/contact-approvals")({
               allow_multibranch?: boolean;
               /** Invoice numbers unticked at approval: only the ticked ones are sent this cycle. */
               excluded_invoices?: unknown;
+              /** Per invoice: { "INV-1": { pdf, text, call } }. */
+              invoice_plan?: unknown;
             }[];
           };
           const items = (b.items || [])
@@ -46,6 +63,8 @@ export const Route = createFileRoute("/api/contact-approvals")({
             .slice(0, 500)
             .map((i) => ({
               ...i,
+              allow_multibranch: false, // 5+ branches: PDF only, never texted or called
+              ...(cleanPlan(i.invoice_plan) ? { invoice_plan: cleanPlan(i.invoice_plan) } : {}),
               ...(Array.isArray(i.excluded_invoices)
                 ? {
                     excluded_invoices: i.excluded_invoices
@@ -56,20 +75,14 @@ export const Route = createFileRoute("/api/contact-approvals")({
             }));
           if (!items.length || !s(b.approved_by).trim())
             return json({ error: "approved_by and at least one client are required" }, 400);
-          const res = await fetch(APPROVAL_WEBHOOK, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-approval-secret": await requireSecret("N8N_APPROVAL_SECRET"),
-            },
-            body: JSON.stringify({ approved_by: s(b.approved_by).trim(), items }),
-          });
-          const out = (await res.json().catch(() => ({}))) as { ok?: boolean; saved?: number };
-          if (!res.ok || !out.ok) throw new Error(`n8n approval update failed (${res.status})`);
+          const who = s(b.approved_by).trim();
+          const { saved, handledBy, warnings } = await saveApprovals(items, who);
           clearDataTableCache(APPROVALS);
           // An invoice selection changes the clients' rows (n8n 28): show them fresh.
           clearDataTableCache("rJpqXxmxhqJnlLrJ");
-          return json({ ok: true, saved: out.saved ?? items.length });
+          return json({ ok: true, saved, ...(warnings.length ? { warnings } : {}) }, 200, {
+            "X-Handled-By": handledBy,
+          });
         } catch (err) {
           console.error("[contact-approvals] POST error:", err);
           return json({ error: "Failed to save", detail: String(err).slice(0, 300) }, 500);

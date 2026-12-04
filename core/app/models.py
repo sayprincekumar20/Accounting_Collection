@@ -1,0 +1,423 @@
+"""Phase 1 schema: foundation tables only.
+
+The business tables (clients, invoices, approvals, conversations, sends...) are added wave by wave. Until then the
+data of the n8n tables is landed as-is in `n8n_rows` (one JSON document per row), so it can be compared with n8n
+before anything depends on it.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class AuditLog(Base):
+    """Who did what and when: every approval, PDF confirmation, send and switch change is recorded here."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    actor: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    subject_type: Mapped[str | None] = mapped_column(String(40))
+    subject_id: Mapped[str | None] = mapped_column(String(200))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+
+
+class FeatureSwitch(Base):
+    """One switch per piece being moved off n8n. mode: n8n (old path), shadow (runs, writes nothing live), core."""
+
+    __tablename__ = "feature_switches"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(10), default="n8n")
+    note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(80), default="system")
+
+
+class ImportRun(Base):
+    __tablename__ = "import_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class N8nRow(Base):
+    """A row of an n8n data table, landed unchanged (read-only copy)."""
+
+    __tablename__ = "n8n_rows"
+
+    table_name: Mapped[str] = mapped_column(String(60), primary_key=True)
+    row_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Approval(Base):
+    """The accounting team's approval of a company for the current cycle (latest approval per company only).
+    The history of every change is in audit_log."""
+
+    __tablename__ = "approvals"
+
+    company_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(250))
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_by: Mapped[str] = mapped_column(String(80))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(String(500), default="")
+    allow_multibranch: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Invoice numbers unticked at approval: not sent this cycle.
+    excluded_invoices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # What Accounting decided per invoice: {invoice_number: {"pdf": bool, "text": bool, "call": bool}}.
+    # An invoice that is not listed gets the default (all three). 5+ branch accounts are always PDF only.
+    invoice_plan: Mapped[dict[str, dict[str, bool]]] = mapped_column(JSONB, default=dict)
+
+
+class ApprovalHistory(Base):
+    """Every approval action, per company and weekly cycle, with the invoices at that moment. The agents answer a
+    client's own message from this when the current cycle has no approval (nothing is ever deleted)."""
+
+    __tablename__ = "approval_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    client_id: Mapped[str] = mapped_column(String(250))
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    cycle_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    approved: Mapped[bool] = mapped_column(Boolean)
+    approved_by: Mapped[str] = mapped_column(String(80))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    excluded_invoices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    invoice_plan: Mapped[dict[str, dict[str, bool]]] = mapped_column(JSONB, default=dict)
+    invoices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    source: Mapped[str] = mapped_column(String(40), default="dashboard")
+
+
+class ApprovalBatch(Base):
+    """One approval action = one batch: the clients approved in that request, with their balance at that moment."""
+
+    __tablename__ = "approval_batches"
+
+    batch_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[str] = mapped_column(String(80))
+    source: Mapped[str] = mapped_column(String(40), default="dashboard")
+    client_count: Mapped[int] = mapped_column(Integer)
+    balance_at_approval: Mapped[float] = mapped_column(Numeric(14, 2))
+    overdue_at_approval: Mapped[float] = mapped_column(Numeric(14, 2))
+    clients: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    note: Mapped[str] = mapped_column(String(500), default="")
+
+
+class IssueEvent(Base):
+    """History of an escalation or a system notification: the AI's diagnosis, actions, status changes and the
+    final resolution, with who and when (replaces n8n's issue_log table)."""
+
+    __tablename__ = "issue_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    issue_id: Mapped[str] = mapped_column(String(200), index=True)
+    issue_kind: Mapped[str] = mapped_column(String(12))
+    ref: Mapped[str] = mapped_column(String(80), default="")
+    event: Mapped[str] = mapped_column(String(12))
+    summary: Mapped[str] = mapped_column(String(1000))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    actor: Mapped[str] = mapped_column(String(80), default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DashboardLog(Base):
+    """The assistant's audit log and the browser error reports (replaces n8n's assistant_audit_log table)."""
+
+    __tablename__ = "dashboard_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    timestamp_text: Mapped[str] = mapped_column(String(40), default="")
+    user_name: Mapped[str] = mapped_column(String(80), default="")
+    session_id: Mapped[str] = mapped_column(String(80), default="")
+    page: Mapped[str] = mapped_column(String(200), default="")
+    action_id: Mapped[str] = mapped_column(String(60), default="", index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="")
+    args: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(30), default="")
+    result_summary: Mapped[str] = mapped_column(String(500), default="")
+
+
+class Statement(Base):
+    """A statement PDF the accounting team confirmed. Every version is kept (messages already sent point to them)."""
+
+    __tablename__ = "statements"
+    __table_args__ = (UniqueConstraint("client_id", "version", name="uq_statements_client_version"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200))
+    client_name: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    file_key: Mapped[str] = mapped_column(String(300))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    overdue: Mapped[str] = mapped_column(String(30))
+    current: Mapped[str] = mapped_column(String(30))
+    total: Mapped[str] = mapped_column(String(30))
+    as_of: Mapped[str] = mapped_column(String(10))
+    confirmed_by: Mapped[str] = mapped_column(String(80))
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CrmAccount(Base):
+    """Read-only copy of the Zoho CRM Accounts fields the dashboard filters on (Channel, Sub Channel, Customer Status,
+    Account Level). Zoho stays the source; nothing is ever written back to it."""
+
+    __tablename__ = "crm_accounts"
+
+    zoho_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(300))
+    name_key: Mapped[str] = mapped_column(String(300), index=True)
+    customer_status: Mapped[str | None] = mapped_column(String(40))
+    channel: Mapped[str | None] = mapped_column(String(120))
+    sub_channel: Mapped[str | None] = mapped_column(String(200))
+    account_level: Mapped[str | None] = mapped_column(String(40))
+    parent_account: Mapped[str | None] = mapped_column(String(300))
+    parent_account_id: Mapped[str | None] = mapped_column(String(40))
+    collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    modified_time: Mapped[str | None] = mapped_column(String(40))
+    credit_terms: Mapped[str | None] = mapped_column(Text)
+    credit_limit: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    industry: Mapped[str | None] = mapped_column(Text)
+    owner_name: Mapped[str | None] = mapped_column(Text)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SalesTeamMember(Base):
+    """CRM users who belong to the 'Sales Team' group. A client whose Account Owner is not in this list is never
+    contacted (it goes to 'Other accounts'). Read-only copy of Zoho."""
+
+    __tablename__ = "sales_team_members"
+
+    name_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    full_name: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str] = mapped_column(String(40))
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CrmContact(Base):
+    """Read-only copy of the Zoho CRM Contacts (the people the dashboard contacts). Never written back."""
+
+    __tablename__ = "crm_contacts"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    account_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    full_name: Mapped[str | None] = mapped_column(Text)
+    mobile: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
+    contact_of: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    modified_time: Mapped[str | None] = mapped_column(String(40))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InventoryCustomer(Base):
+    """What Zoho Inventory knows about a customer: its link to CRM (contact and account) and payment terms."""
+
+    __tablename__ = "inventory_customers"
+
+    customer_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    contact_name: Mapped[str | None] = mapped_column(Text)
+    zcrm_contact_id: Mapped[str | None] = mapped_column(String(40))
+    zcrm_account_id: Mapped[str | None] = mapped_column(String(40))
+    payment_terms: Mapped[int | None] = mapped_column(Integer)
+    payment_terms_label: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    mobile: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ZohoEvent(Base):
+    """Every webhook Zoho sent, kept as received (audit and replay). Nothing here is ever sent back to Zoho."""
+
+    __tablename__ = "zoho_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    source: Mapped[str] = mapped_column(String(20))  # inventory | crm
+    kind: Mapped[str] = mapped_column(String(30))  # invoice | account | payment | creditnote | unknown
+    action: Mapped[str] = mapped_column(String(20))  # upsert | delete | refresh
+    record_id: Mapped[str | None] = mapped_column(String(60), index=True)
+    applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(String(200))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class Invoice(Base):
+    """Live copy of a Zoho Inventory invoice, kept current by webhooks (and the safety poll)."""
+
+    __tablename__ = "invoices"
+
+    invoice_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    invoice_number: Mapped[str | None] = mapped_column(String(60), index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    customer_name: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str | None] = mapped_column(String(30))
+    invoice_date: Mapped[str | None] = mapped_column(String(10))
+    due_date: Mapped[str | None] = mapped_column(String(10))
+    total: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    balance: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    currency_code: Mapped[str | None] = mapped_column(String(8))
+    salesperson_name: Mapped[str | None] = mapped_column(String(120))
+    last_modified: Mapped[str | None] = mapped_column(String(40))
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ClientMessage(Base):
+    """Every message to or from a client, on any channel. The agents read the latest ones as context."""
+
+    __tablename__ = "client_messages"
+    __table_args__ = (
+        UniqueConstraint("channel", "external_id", name="uq_client_messages_channel_external"),
+        CheckConstraint("direction in ('in','out')", name="ck_client_messages_direction"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    channel: Mapped[str] = mapped_column(String(30))
+    direction: Mapped[str] = mapped_column(String(3))
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    cycle_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    source: Mapped[str] = mapped_column(String(40), default="live")
+
+
+class Promise(Base):
+    """A client's payment promise or a pause on reminders. Never overwritten: each promise is a row."""
+
+    __tablename__ = "promises"
+    __table_args__ = (
+        CheckConstraint("status in ('open','kept','broken','cancelled')", name="ck_promises_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    promise_date: Mapped[Any] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(60))
+    channel: Mapped[str] = mapped_column(String(30), default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Escalation(Base):
+    """A case that needs a person. Shown in the dashboard; nothing is posted to Cliq."""
+
+    __tablename__ = "escalations"
+    __table_args__ = (
+        CheckConstraint("status in ('open','in_progress','resolved')", name="ck_escalations_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ref: Mapped[str] = mapped_column(String(120), unique=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    channel: Mapped[str] = mapped_column(String(30), default="")
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    assigned_to: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ClientNote(Base):
+    """Short rolling summary per client, rebuilt from stored facts when a newer message exists."""
+
+    __tablename__ = "client_notes"
+
+    client_id: Mapped[str] = mapped_column(String(250), primary_key=True)
+    note: Mapped[str] = mapped_column(String(1200), default="")
+    generated_from_message_id: Mapped[int] = mapped_column(BigInteger, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClientFlag(Base):
+    """A note the agent leaves on a client (wrong recipient, business closed, contact change request)."""
+
+    __tablename__ = "client_flags"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    note: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReplyDraft(Base):
+    """What the reply agent would say to a client's message. Never sent by the backend while the outbound lock is on;
+    Accounting reads it in the dashboard (approve / reject)."""
+
+    __tablename__ = "reply_drafts"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('draft','approved','rejected','sent','suppressed')", name="ck_reply_drafts_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    company_key: Mapped[str] = mapped_column(String(200), index=True)
+    channel: Mapped[str] = mapped_column(String(30))
+    inbound_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reply_text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    summary: Mapped[str] = mapped_column(String(500), default="")
+    notified_ar: Mapped[bool] = mapped_column(Boolean, default=False)
+    promise_recorded: Mapped[bool] = mapped_column(Boolean, default=False)
+    guard_notes: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    tool_log: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    model: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_by: Mapped[str] = mapped_column(String(80), default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

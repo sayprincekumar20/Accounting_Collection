@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ContactsRouteImport } from './routes/contacts'
+import { Route as DraftsRouteImport } from './routes/drafts'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as EscalationsRouteImport } from './routes/escalations'
 import { Route as LoginRouteImport } from './routes/login'
@@ -25,6 +26,7 @@ import { Route as ViberRouteImport } from './routes/viber'
 import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as WhatsappRouteImport } from './routes/whatsapp'
 import { Route as WorklistRouteImport } from './routes/worklist'
+import { Route as ApiAccountFiltersRouteImport } from './routes/api/account-filters'
 import { Route as ApiApprovalBatchReportRouteImport } from './routes/api/approval-batch-report'
 import { Route as ApiApprovalBatchesRouteImport } from './routes/api/approval-batches'
 import { Route as ApiCallNowRouteImport } from './routes/api/call-now'
@@ -36,7 +38,10 @@ import { Route as ApiClientsListRouteImport } from './routes/api/clients-list'
 import { Route as ApiContactApprovalsRouteImport } from './routes/api/contact-approvals'
 import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
+import { Route as ApiCoreDraftsRouteImport } from './routes/api/core-drafts'
+import { Route as ApiCoreEscalationsRouteImport } from './routes/api/core-escalations'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
+import { Route as ApiDataIssuesRouteImport } from './routes/api/data-issues'
 import { Route as ApiDvExpiryRouteImport } from './routes/api/dv-expiry'
 import { Route as ApiDvProgressRouteImport } from './routes/api/dv-progress'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
@@ -56,6 +61,7 @@ import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-
 import { Route as ApiReplyMediaRouteImport } from './routes/api/reply-media'
 import { Route as ApiSmsConversationsRouteImport } from './routes/api/sms-conversations'
 import { Route as ApiSmsSendRouteImport } from './routes/api/sms-send'
+import { Route as ApiStatementsRouteImport } from './routes/api/statements'
 import { Route as ApiVapiCallAudioRouteImport } from './routes/api/vapi-call-audio'
 import { Route as ApiVapiCallDetailRouteImport } from './routes/api/vapi-call-detail'
 import { Route as ApiVapiCallsListRouteImport } from './routes/api/vapi-calls-list'
@@ -65,8 +71,11 @@ import { Route as ApiWhatsappConversationsRouteImport } from './routes/api/whats
 import { Route as ApiWhatsappSendRouteImport } from './routes/api/whatsapp-send'
 import { Route as ApiWhatsappTemplateRouteImport } from './routes/api/whatsapp-template'
 import { Route as ApiWorklistRouteImport } from './routes/api/worklist'
+import { Route as ApiZohoEventsRouteImport } from './routes/api/zoho-events'
 import { Route as ClientsIndexRouteImport } from './routes/clients.index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients.$clientId'
+import { Route as ClientsInternalRouteImport } from './routes/clients.internal'
+import { Route as ClientsNotSalesTeamRouteImport } from './routes/clients.not-sales-team'
 import { Route as UploadTokenRouteImport } from './routes/upload.$token'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
 import { Route as VerificationReviewIdRouteImport } from './routes/verification.$reviewId'
@@ -107,6 +116,11 @@ const ApprovalsRoute = ApprovalsRouteImport.update({
 const ContactsRoute = ContactsRouteImport.update({
   id: '/contacts',
   path: '/contacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DraftsRoute = DraftsRouteImport.update({
+  id: '/drafts',
+  path: '/drafts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailRoute = EmailRouteImport.update({
@@ -174,6 +188,11 @@ const WorklistRoute = WorklistRouteImport.update({
   path: '/worklist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAccountFiltersRoute = ApiAccountFiltersRouteImport.update({
+  id: '/api/account-filters',
+  path: '/api/account-filters',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiApprovalBatchReportRoute = ApiApprovalBatchReportRouteImport.update({
   id: '/api/approval-batch-report',
   path: '/api/approval-batch-report',
@@ -229,9 +248,24 @@ const ApiContactsToFixRoute = ApiContactsToFixRouteImport.update({
   path: '/api/contacts-to-fix',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCoreDraftsRoute = ApiCoreDraftsRouteImport.update({
+  id: '/api/core-drafts',
+  path: '/api/core-drafts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCoreEscalationsRoute = ApiCoreEscalationsRouteImport.update({
+  id: '/api/core-escalations',
+  path: '/api/core-escalations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDailyRunLogsRoute = ApiDailyRunLogsRouteImport.update({
   id: '/api/daily-run-logs',
   path: '/api/daily-run-logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDataIssuesRoute = ApiDataIssuesRouteImport.update({
+  id: '/api/data-issues',
+  path: '/api/data-issues',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDvExpiryRoute = ApiDvExpiryRouteImport.update({
@@ -329,6 +363,11 @@ const ApiSmsSendRoute = ApiSmsSendRouteImport.update({
   path: '/api/sms-send',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStatementsRoute = ApiStatementsRouteImport.update({
+  id: '/api/statements',
+  path: '/api/statements',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiVapiCallAudioRoute = ApiVapiCallAudioRouteImport.update({
   id: '/api/vapi-call-audio',
   path: '/api/vapi-call-audio',
@@ -375,6 +414,11 @@ const ApiWorklistRoute = ApiWorklistRouteImport.update({
   path: '/api/worklist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiZohoEventsRoute = ApiZohoEventsRouteImport.update({
+  id: '/api/zoho-events',
+  path: '/api/zoho-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ClientsIndexRoute = ClientsIndexRouteImport.update({
   id: '/clients/',
   path: '/clients/',
@@ -383,6 +427,16 @@ const ClientsIndexRoute = ClientsIndexRouteImport.update({
 const ClientsClientIdRoute = ClientsClientIdRouteImport.update({
   id: '/clients/$clientId',
   path: '/clients/$clientId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsInternalRoute = ClientsInternalRouteImport.update({
+  id: '/clients/internal',
+  path: '/clients/internal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsNotSalesTeamRoute = ClientsNotSalesTeamRouteImport.update({
+  id: '/clients/not-sales-team',
+  path: '/clients/not-sales-team',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UploadTokenRoute = UploadTokenRouteImport.update({
@@ -526,6 +580,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -539,6 +594,7 @@ export interface FileRoutesByFullPath {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -550,7 +606,10 @@ export interface FileRoutesByFullPath {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
+  '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
@@ -570,6 +629,7 @@ export interface FileRoutesByFullPath {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -579,7 +639,10 @@ export interface FileRoutesByFullPath {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -612,6 +675,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -625,6 +689,7 @@ export interface FileRoutesByTo {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -636,7 +701,10 @@ export interface FileRoutesByTo {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
+  '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
@@ -656,6 +724,7 @@ export interface FileRoutesByTo {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -665,7 +734,10 @@ export interface FileRoutesByTo {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -699,6 +771,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/drafts': typeof DraftsRoute
   '/email': typeof EmailRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
@@ -712,6 +785,7 @@ export interface FileRoutesById {
   '/voice': typeof VoiceRoute
   '/whatsapp': typeof WhatsappRoute
   '/worklist': typeof WorklistRoute
+  '/api/account-filters': typeof ApiAccountFiltersRoute
   '/api/approval-batch-report': typeof ApiApprovalBatchReportRoute
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
@@ -723,7 +797,10 @@ export interface FileRoutesById {
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/core-drafts': typeof ApiCoreDraftsRoute
+  '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
+  '/api/data-issues': typeof ApiDataIssuesRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
@@ -743,6 +820,7 @@ export interface FileRoutesById {
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
+  '/api/statements': typeof ApiStatementsRoute
   '/api/vapi-call-audio': typeof ApiVapiCallAudioRoute
   '/api/vapi-call-detail': typeof ApiVapiCallDetailRoute
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
@@ -752,7 +830,10 @@ export interface FileRoutesById {
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
+  '/api/zoho-events': typeof ApiZohoEventsRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
+  '/clients/internal': typeof ClientsInternalRoute
+  '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -787,6 +868,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -800,6 +882,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -811,7 +894,10 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
+    | '/api/core-escalations'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-progress'
     | '/api/dv-requests'
@@ -831,6 +917,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -840,7 +927,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -873,6 +963,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -886,6 +977,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -897,7 +989,10 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
+    | '/api/core-escalations'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-progress'
     | '/api/dv-requests'
@@ -917,6 +1012,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -926,7 +1022,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -959,6 +1058,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/drafts'
     | '/email'
     | '/escalations'
     | '/login'
@@ -972,6 +1072,7 @@ export interface FileRouteTypes {
     | '/voice'
     | '/whatsapp'
     | '/worklist'
+    | '/api/account-filters'
     | '/api/approval-batch-report'
     | '/api/approval-batches'
     | '/api/call-now'
@@ -983,7 +1084,10 @@ export interface FileRouteTypes {
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/core-drafts'
+    | '/api/core-escalations'
     | '/api/daily-run-logs'
+    | '/api/data-issues'
     | '/api/dv-expiry'
     | '/api/dv-progress'
     | '/api/dv-requests'
@@ -1003,6 +1107,7 @@ export interface FileRouteTypes {
     | '/api/reply-media'
     | '/api/sms-conversations'
     | '/api/sms-send'
+    | '/api/statements'
     | '/api/vapi-call-audio'
     | '/api/vapi-call-detail'
     | '/api/vapi-calls-list'
@@ -1012,7 +1117,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
+    | '/api/zoho-events'
     | '/clients/$clientId'
+    | '/clients/internal'
+    | '/clients/not-sales-team'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1046,6 +1154,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApprovalsRoute: typeof ApprovalsRoute
   ContactsRoute: typeof ContactsRoute
+  DraftsRoute: typeof DraftsRoute
   EmailRoute: typeof EmailRoute
   EscalationsRoute: typeof EscalationsRoute
   LoginRoute: typeof LoginRoute
@@ -1059,6 +1168,7 @@ export interface RootRouteChildren {
   VoiceRoute: typeof VoiceRoute
   WhatsappRoute: typeof WhatsappRoute
   WorklistRoute: typeof WorklistRoute
+  ApiAccountFiltersRoute: typeof ApiAccountFiltersRoute
   ApiApprovalBatchReportRoute: typeof ApiApprovalBatchReportRoute
   ApiApprovalBatchesRoute: typeof ApiApprovalBatchesRoute
   ApiCallNowRoute: typeof ApiCallNowRoute
@@ -1070,7 +1180,10 @@ export interface RootRouteChildren {
   ApiContactApprovalsRoute: typeof ApiContactApprovalsRoute
   ApiContactNowRoute: typeof ApiContactNowRoute
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
+  ApiCoreDraftsRoute: typeof ApiCoreDraftsRoute
+  ApiCoreEscalationsRoute: typeof ApiCoreEscalationsRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
+  ApiDataIssuesRoute: typeof ApiDataIssuesRoute
   ApiDvExpiryRoute: typeof ApiDvExpiryRoute
   ApiDvProgressRoute: typeof ApiDvProgressRoute
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
@@ -1090,6 +1203,7 @@ export interface RootRouteChildren {
   ApiReplyMediaRoute: typeof ApiReplyMediaRoute
   ApiSmsConversationsRoute: typeof ApiSmsConversationsRoute
   ApiSmsSendRoute: typeof ApiSmsSendRoute
+  ApiStatementsRoute: typeof ApiStatementsRoute
   ApiVapiCallAudioRoute: typeof ApiVapiCallAudioRoute
   ApiVapiCallDetailRoute: typeof ApiVapiCallDetailRoute
   ApiVapiCallsListRoute: typeof ApiVapiCallsListRoute
@@ -1099,7 +1213,10 @@ export interface RootRouteChildren {
   ApiWhatsappSendRoute: typeof ApiWhatsappSendRoute
   ApiWhatsappTemplateRoute: typeof ApiWhatsappTemplateRoute
   ApiWorklistRoute: typeof ApiWorklistRoute
+  ApiZohoEventsRoute: typeof ApiZohoEventsRoute
   ClientsClientIdRoute: typeof ClientsClientIdRoute
+  ClientsInternalRoute: typeof ClientsInternalRoute
+  ClientsNotSalesTeamRoute: typeof ClientsNotSalesTeamRoute
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
   VerificationExpiryRoute: typeof VerificationExpiryRoute
@@ -1142,6 +1259,13 @@ declare module '@tanstack/react-router' {
       path: '/contacts'
       fullPath: '/contacts'
       preLoaderRoute: typeof ContactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drafts': {
+      id: '/drafts'
+      path: '/drafts'
+      fullPath: '/drafts'
+      preLoaderRoute: typeof DraftsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/email': {
@@ -1235,6 +1359,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorklistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/account-filters': {
+      id: '/api/account-filters'
+      path: '/api/account-filters'
+      fullPath: '/api/account-filters'
+      preLoaderRoute: typeof ApiAccountFiltersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/approval-batch-report': {
       id: '/api/approval-batch-report'
       path: '/api/approval-batch-report'
@@ -1312,11 +1443,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiContactsToFixRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/core-drafts': {
+      id: '/api/core-drafts'
+      path: '/api/core-drafts'
+      fullPath: '/api/core-drafts'
+      preLoaderRoute: typeof ApiCoreDraftsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/core-escalations': {
+      id: '/api/core-escalations'
+      path: '/api/core-escalations'
+      fullPath: '/api/core-escalations'
+      preLoaderRoute: typeof ApiCoreEscalationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/daily-run-logs': {
       id: '/api/daily-run-logs'
       path: '/api/daily-run-logs'
       fullPath: '/api/daily-run-logs'
       preLoaderRoute: typeof ApiDailyRunLogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/data-issues': {
+      id: '/api/data-issues'
+      path: '/api/data-issues'
+      fullPath: '/api/data-issues'
+      preLoaderRoute: typeof ApiDataIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dv-expiry': {
@@ -1452,6 +1604,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSmsSendRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/statements': {
+      id: '/api/statements'
+      path: '/api/statements'
+      fullPath: '/api/statements'
+      preLoaderRoute: typeof ApiStatementsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/vapi-call-audio': {
       id: '/api/vapi-call-audio'
       path: '/api/vapi-call-audio'
@@ -1515,6 +1674,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorklistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/zoho-events': {
+      id: '/api/zoho-events'
+      path: '/api/zoho-events'
+      fullPath: '/api/zoho-events'
+      preLoaderRoute: typeof ApiZohoEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/clients/': {
       id: '/clients/'
       path: '/clients'
@@ -1527,6 +1693,20 @@ declare module '@tanstack/react-router' {
       path: '/clients/$clientId'
       fullPath: '/clients/$clientId'
       preLoaderRoute: typeof ClientsClientIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/internal': {
+      id: '/clients/internal'
+      path: '/clients/internal'
+      fullPath: '/clients/internal'
+      preLoaderRoute: typeof ClientsInternalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/not-sales-team': {
+      id: '/clients/not-sales-team'
+      path: '/clients/not-sales-team'
+      fullPath: '/clients/not-sales-team'
+      preLoaderRoute: typeof ClientsNotSalesTeamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/upload/$token': {
@@ -1773,6 +1953,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApprovalsRoute: ApprovalsRoute,
   ContactsRoute: ContactsRoute,
+  DraftsRoute: DraftsRoute,
   EmailRoute: EmailRoute,
   EscalationsRoute: EscalationsRoute,
   LoginRoute: LoginRoute,
@@ -1786,6 +1967,7 @@ const rootRouteChildren: RootRouteChildren = {
   VoiceRoute: VoiceRoute,
   WhatsappRoute: WhatsappRoute,
   WorklistRoute: WorklistRoute,
+  ApiAccountFiltersRoute: ApiAccountFiltersRoute,
   ApiApprovalBatchReportRoute: ApiApprovalBatchReportRoute,
   ApiApprovalBatchesRoute: ApiApprovalBatchesRoute,
   ApiCallNowRoute: ApiCallNowRoute,
@@ -1797,7 +1979,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactApprovalsRoute: ApiContactApprovalsRoute,
   ApiContactNowRoute: ApiContactNowRoute,
   ApiContactsToFixRoute: ApiContactsToFixRoute,
+  ApiCoreDraftsRoute: ApiCoreDraftsRoute,
+  ApiCoreEscalationsRoute: ApiCoreEscalationsRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
+  ApiDataIssuesRoute: ApiDataIssuesRoute,
   ApiDvExpiryRoute: ApiDvExpiryRoute,
   ApiDvProgressRoute: ApiDvProgressRoute,
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
@@ -1817,6 +2002,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReplyMediaRoute: ApiReplyMediaRoute,
   ApiSmsConversationsRoute: ApiSmsConversationsRoute,
   ApiSmsSendRoute: ApiSmsSendRoute,
+  ApiStatementsRoute: ApiStatementsRoute,
   ApiVapiCallAudioRoute: ApiVapiCallAudioRoute,
   ApiVapiCallDetailRoute: ApiVapiCallDetailRoute,
   ApiVapiCallsListRoute: ApiVapiCallsListRoute,
@@ -1826,7 +2012,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWhatsappSendRoute: ApiWhatsappSendRoute,
   ApiWhatsappTemplateRoute: ApiWhatsappTemplateRoute,
   ApiWorklistRoute: ApiWorklistRoute,
+  ApiZohoEventsRoute: ApiZohoEventsRoute,
   ClientsClientIdRoute: ClientsClientIdRoute,
+  ClientsInternalRoute: ClientsInternalRoute,
+  ClientsNotSalesTeamRoute: ClientsNotSalesTeamRoute,
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
   VerificationExpiryRoute: VerificationExpiryRoute,

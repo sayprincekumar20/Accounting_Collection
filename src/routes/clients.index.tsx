@@ -4,7 +4,8 @@ import { Pager } from "@/components/collections/Pager";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useAccountFilter } from "@/components/collections/AccountFilters";
+import { useState, useEffect, useMemo } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -144,7 +145,12 @@ function useClients() {
 
 function ClientsPage() {
   const { data, isLoading, isFetching, error, refetch } = useClients();
-  const clients = data ?? [];
+  const accountFilter = useAccountFilter(data ?? []);
+  const allowByAccount = accountFilter.allow;
+  const clients = useMemo(
+    () => (data ?? []).filter((c) => allowByAccount(c.client_id)),
+    [data, allowByAccount],
+  );
   const [filters, setFilters, clearFilters] = useLogFilters("clients");
   const { data: queue } = useQuery({
     queryKey: ["reminder-queue-list"],
@@ -260,6 +266,7 @@ function ClientsPage() {
         </div>
       }
     >
+      {accountFilter.bar && <div className="mb-5">{accountFilter.bar}</div>}
       <div className="mb-5">
         <LogFilterBar
           filters={filters}

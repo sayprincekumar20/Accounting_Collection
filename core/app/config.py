@@ -1,0 +1,57 @@
+"""Settings come from environment variables only (in Dokploy: the Environment tab). Nothing secret in code."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "dev"
+    database_url: str = "postgresql+psycopg://rgf:rgf@localhost:5432/rgf_core"
+    # Shared secret sent by the dashboard server as X-API-Key. Empty means every protected endpoint refuses.
+    service_api_key: str = ""
+    # One-time import of the n8n data tables only.
+    n8n_base_url: str = "https://rareglobalfood.app.n8n.cloud"
+    n8n_api_key: str = ""
+    # n8n webhooks the backend still calls while a wave is not moved yet (statement PDFs, sending).
+    n8n_webhook_base: str = "https://rareglobalfood.app.n8n.cloud/webhook"
+    n8n_contact_secret: str = ""
+    # Read-only n8n workflow 36 that hands over the Zoho CRM Accounts (until the backend holds its own Zoho keys).
+    accounts_feed_secret: str = ""
+    # THE OUTBOUND LOCK. While False nothing in this backend may send a message or place a call (SMS, Viber,
+    # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
+    # It is switched on only by an explicit decision of the owner, per environment.
+    outbound_enabled: bool = False
+    # The reply agent (LangGraph). Same variable names as the dashboard. Drafts only while outbound_enabled is False.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5-mini"
+    # Read-only Gmail intake of client replies (same variable names as the dashboard).
+    gmail_business_email: str = ""
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_refresh_token: str = ""
+    # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
+    min_balance_pct: float = 1.1
+    # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).
+    zoho_client_id: str = ""
+    zoho_client_secret: str = ""
+    zoho_refresh_token: str = ""
+    zoho_org_id: str = ""
+    # Pause between Zoho Inventory calls that go customer by customer (its limit is about 100 calls a minute).
+    zoho_call_gap_seconds: float = 0.7
+    zoho_accounts_url: str = "https://accounts.zoho.com"
+    zoho_inventory_url: str = "https://www.zohoapis.com"
+    zoho_crm_url: str = "https://www.zohoapis.com"
+    # Automatic reload of Zoho accounts and invoices. 0 = off. Needs wave2.zoho_sync on `core`.
+    auto_refresh_hours: float = 0
+    # Address the backend uses to call itself (the refresh calls its own sync endpoints).
+    core_local_url: str = "http://127.0.0.1:8000"
+    # Where confirmed statement PDFs are kept (a Docker volume on the server).
+    statements_dir: str = "/data/statements"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

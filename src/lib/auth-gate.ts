@@ -14,7 +14,7 @@ import {
   sessionCookie,
 } from "./auth";
 
-export const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout"]);
+export const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/api/zoho-events"]);
 // Static files (built assets, icons) load without a session. Never for /api/ paths: an API route with an
 // ID in the path (e.g. /api/dv-reviews/<id>) must not skip the login just because the ID ends in ".json".
 export const isStaticAsset = (path: string) =>

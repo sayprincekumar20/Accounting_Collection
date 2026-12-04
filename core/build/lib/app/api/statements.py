@@ -1,0 +1,136 @@
+"""Statement preview and confirmation. Nothing here sends a message: it draws, stores and reads PDFs."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.approvals import get_n8n_tables
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.models import Statement
+from app.n8n_mirror import N8nTables
+from app.security import acting_user, require_service
+from app.services.statements import (
+    ClientNotFound,
+    StatementChanged,
+    confirm_statement,
+    current_statement,
+    preview_pdf,
+)
+from app.storage import LocalStatementStore
+from app.switch_gate import require_core_or_dry_run
+
+router = APIRouter(prefix="/v1", tags=["statements"], dependencies=[Depends(require_service)])
+SWITCH = "wave2.statements"
+
+
+class StatementRequest(BaseModel):
+    client_id: str = Field(min_length=1, max_length=250)
+    # Invoice numbers unticked in Contact Approvals: they are left out of the statement.
+    excluded_invoices: list[str] = Field(default_factory=list, max_length=500)
+
+
+class ConfirmRequest(StatementRequest):
+    # The hash returned with the preview: confirm exactly what was looked at.
+    expected_hash: str | None = Field(default=None, max_length=64)
+
+
+def get_store(settings: Settings = Depends(get_settings)) -> LocalStatementStore:
+    return LocalStatementStore(settings.statements_dir)
+
+
+def _dump(s: Statement) -> dict[str, Any]:
+    return {
+        "id": s.id, "client_id": s.client_id, "client_name": s.client_name, "version": s.version, "content_hash": s.content_hash,
+        "invoice_numbers": s.invoice_numbers, "overdue": s.overdue, "current": s.current, "total": s.total, "as_of": s.as_of,
+        "confirmed_by": s.confirmed_by, "confirmed_at": s.confirmed_at.isoformat(),
+    }  # fmt: skip
+
+
+def _data(n8n: N8nTables, body: StatementRequest) -> dict[str, Any]:
+    try:
+        return current_statement(n8n, body.client_id, body.excluded_invoices)
+    except ClientNotFound as exc:
+        raise HTTPException(status_code=404, detail="Client not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/statements/preview")
+def preview(
+    body: StatementRequest, _actor: str = Depends(acting_user), n8n: N8nTables = Depends(get_n8n_tables)
+) -> Response:
+    """The statement as the client would receive it, with a PREVIEW watermark. Nothing is saved anywhere."""
+    data = _data(n8n, body)
+    return Response(
+        content=preview_pdf(data), media_type="application/pdf",
+        headers={"X-Content-Hash": data["content_hash"], "Content-Disposition": 'inline; filename="statement-preview.pdf"', "Cache-Control": "no-store"},
+    )  # fmt: skip
+
+
+@router.post("/statements/confirm")
+def confirm(
+    body: ConfirmRequest,
+    actor: str = Depends(acting_user),
+    session: Session = Depends(get_session),
+    n8n: N8nTables = Depends(get_n8n_tables),
+    store: LocalStatementStore = Depends(get_store),
+) -> dict[str, Any]:
+    require_core_or_dry_run(session, SWITCH, False)
+    data = _data(n8n, body)
+    try:
+        row, created = confirm_statement(
+            session, store, data, client_id=body.client_id, actor=actor, expected_hash=body.expected_hash
+        )
+    except StatementChanged as exc:
+        raise HTTPException(
+            status_code=409, detail={"message": str(exc), "content_hash": data["content_hash"]}
+        ) from exc
+    return {"ok": True, "created": created, **_dump(row)}
+
+
+@router.get("/statements/latest")
+def latest(
+    client_ids: str = Query(default="", max_length=20000), session: Session = Depends(get_session)
+) -> dict[str, list[dict[str, Any]]]:
+    """The latest confirmed statement of each client (optionally only the given comma-separated client ids)."""
+    wanted = [c for c in client_ids.split(",") if c]
+    stmt = select(Statement).order_by(Statement.client_id, Statement.version.desc())
+    if wanted:
+        stmt = stmt.where(Statement.client_id.in_(wanted))
+    seen: set[str] = set()
+    items = []
+    for row in session.scalars(stmt):
+        if row.client_id not in seen:
+            seen.add(row.client_id)
+            items.append(_dump(row))
+    return {"items": items}
+
+
+@router.get("/statements")
+def versions(
+    client_id: str = Query(min_length=1, max_length=250), session: Session = Depends(get_session)
+) -> dict[str, list[dict[str, Any]]]:
+    rows = session.scalars(
+        select(Statement).where(Statement.client_id == client_id).order_by(Statement.version.desc())
+    ).all()
+    return {"items": [_dump(r) for r in rows]}
+
+
+@router.get("/statements/{statement_id}/file")
+def file(
+    statement_id: int,
+    session: Session = Depends(get_session),
+    store: LocalStatementStore = Depends(get_store),
+) -> Response:
+    row = session.get(Statement, statement_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Statement not found")
+    return Response(
+        content=store.read(row.file_key),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{row.client_name} v{row.version}.pdf"'},
+    )

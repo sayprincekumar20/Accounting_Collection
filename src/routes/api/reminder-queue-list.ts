@@ -48,6 +48,9 @@ export const Route = createFileRoute("/api/reminder-queue-list")({
                   .map((c) => s(c["client_id"])),
               )
             : null;
+          const scheduleOf = new Map<string, string>(
+            (clientsRes?.rows ?? []).map((c) => [s(c["client_id"]), s(c["collection_schedule"])]),
+          );
           const queue = rows.map((r) => ({
             queue_id: s(r.queue_id),
             client_id: s(r.client_id),
@@ -65,6 +68,7 @@ export const Route = createFileRoute("/api/reminder-queue-list")({
             sent_date: s(r.sent_date),
             trigger_source: s(r.trigger_source),
             requested_by: s(r.requested_by),
+            collection_schedule: scheduleOf.get(s(r.client_id)) ?? "",
           }));
           queue.sort(
             (a, b) => new Date(b.created_date).getTime() - new Date(a.created_date).getTime(),
