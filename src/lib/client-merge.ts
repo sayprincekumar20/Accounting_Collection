@@ -41,3 +41,23 @@ export function mergeClientRows(zoho: Row[], n8n: Row[]): Row[] {
     return out;
   });
 }
+
+/** Approvals from the backend (they carry `invoice_plan`) joined with n8n's rows: one row per company, the newest
+ * approval winning. The backend's `excluded_invoices` list is turned into the JSON text n8n's table uses. */
+export function mergeApprovalRows(mine: Row[], n8n: Row[]): Row[] {
+  const ms = (v: unknown) => new Date(s(v)).getTime() || 0;
+  const best = new Map<string, Row>();
+  for (const r of n8n) best.set(s(r["company_key"]) || companyOf(r["client_id"]), r);
+  for (const a of mine) {
+    const key = s(a["company_key"]) || companyOf(a["client_id"]);
+    const row: Row = {
+      ...a,
+      excluded_invoices: Array.isArray(a["excluded_invoices"])
+        ? JSON.stringify(a["excluded_invoices"])
+        : (a["excluded_invoices"] ?? ""),
+    };
+    const other = best.get(key);
+    if (!other || ms(a["approved_at"]) >= ms(other["approved_at"])) best.set(key, row);
+  }
+  return [...best.values()];
+}

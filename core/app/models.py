@@ -85,6 +85,9 @@ class Approval(Base):
     allow_multibranch: Mapped[bool] = mapped_column(Boolean, default=False)
     # Invoice numbers unticked at approval: not sent this cycle.
     excluded_invoices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # What Accounting decided per invoice: {invoice_number: {"pdf": bool, "text": bool, "call": bool}}.
+    # An invoice that is not listed gets the default (all three). 5+ branch accounts are always PDF only.
+    invoice_plan: Mapped[dict[str, dict[str, bool]]] = mapped_column(JSONB, default=dict)
 
 
 class ApprovalBatch(Base):

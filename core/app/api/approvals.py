@@ -1,11 +1,16 @@
+from datetime import datetime
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.contacts import build_clients
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.models import Approval
 from app.n8n_mirror import N8nHooks, N8nTables, hooks_from_settings, tables_from_settings
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError, apply_approvals
@@ -23,6 +28,8 @@ class ApprovalItem(BaseModel):
     allow_multibranch: bool = False
     # Invoice numbers unticked at approval: only the ticked ones are sent this cycle. None = no selection sent.
     excluded_invoices: list[Annotated[str, Field(max_length=80)]] | None = Field(default=None, max_length=500)
+    # Per invoice: {"INV-1": {"pdf": true, "text": true, "call": false}}. Missing invoice = all three.
+    invoice_plan: dict[str, dict[str, bool]] | None = None
 
 
 class ApprovalRequest(BaseModel):
@@ -47,15 +54,48 @@ def post_approvals(
     session: Session = Depends(get_session),
     n8n: N8nTables = Depends(get_n8n_tables),
     hooks: N8nHooks = Depends(get_n8n_hooks),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     require_core_or_dry_run(session, SWITCH, body.dry_run)
     items: list[dict[str, Any]] = [i.model_dump() for i in body.items]
+    pdf_only: set[str] = set()
+    if any(i.get("invoice_plan") for i in items):
+        day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+        pdf_only = {c["client_id"] for c in build_clients(session, settings, day) if c["multibranch"]}
     try:
         return apply_approvals(
-            session, n8n, hooks, items, actor=actor, source=body.source, dry_run=body.dry_run
+            session,
+            n8n,
+            hooks,
+            items,
+            actor=actor,
+            source=body.source,
+            dry_run=body.dry_run,
+            pdf_only_clients=pdf_only,
         )
     except MirrorError as exc:
         raise HTTPException(
             status_code=502,
             detail={"message": str(exc), "saved_in_backend": True, "batch_id": exc.summary["batch_id"]},
         ) from exc
+
+
+@router.get("/approvals")
+def list_approvals(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Every company's latest approval, with the invoices Accounting unticked and its per-invoice choices."""
+    rows = [
+        {
+            "company_key": a.company_key,
+            "client_id": a.client_id,
+            "client_name": a.client_name,
+            "approved": a.approved,
+            "approved_by": a.approved_by,
+            "approved_at": a.approved_at.isoformat(),
+            "note": a.note,
+            "allow_multibranch": a.allow_multibranch,
+            "excluded_invoices": a.excluded_invoices or [],
+            "invoice_plan": a.invoice_plan or {},
+        }
+        for a in session.scalars(select(Approval).order_by(Approval.approved_at.desc()))
+    ]
+    return {"approvals": rows, "count": len(rows)}

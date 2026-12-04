@@ -168,3 +168,21 @@ def test_a_batch_totals_all_approved_clients_only():
     assert p.batch["balance_at_approval"] == 361.12 and p.batch["overdue_at_approval"] == 311.12
     invoices = parse_json(p.batch["clients_json"], [])[1]["invoices"]
     assert invoices == [["9", 50, "C"]]
+
+
+def test_a_5_plus_branch_account_is_pdf_only_whatever_was_asked():
+    from app.domain.approvals import clean_invoice_plan
+
+    asked = {"A": {"pdf": True, "text": True, "call": True}}
+    assert clean_invoice_plan(asked, pdf_only=True) == {"A": {"pdf": True, "text": False, "call": False}}
+    assert clean_invoice_plan(asked, pdf_only=False) == {"A": {"pdf": True, "text": True, "call": True}}
+
+
+def test_unticked_and_malformed_choices_are_dropped():
+    from app.domain.approvals import clean_invoice_plan
+
+    raw = {"A": {"pdf": True}, "B": {"pdf": True}, "C": "yes", "": {"pdf": True}}
+    assert clean_invoice_plan(raw, pdf_only=False, excluded=["B"]) == {
+        "A": {"pdf": True, "text": False, "call": False}
+    }
+    assert clean_invoice_plan("nope", pdf_only=False) == {}

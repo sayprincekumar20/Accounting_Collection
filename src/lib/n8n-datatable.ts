@@ -2,7 +2,7 @@ import { getEnv } from "@/lib/env";
 import { manilaToday, withLiveStatus } from "./live-status";
 import { withSelectionRestored } from "./invoice-selection";
 import { coreFetch, switchMode } from "./core-client";
-import { mergeClientRows } from "./client-merge";
+import { mergeApprovalRows, mergeClientRows } from "./client-merge";
 
 // Direct calls to n8n's Data Table REST API (/api/v1/data-tables/{id}/rows),
 // authenticated with a dedicated read-only N8N_API_KEY. This is a genuine
@@ -172,10 +172,37 @@ async function loadClients<T>(dataTableId: string, q: TableQuery): Promise<DataT
   return loadTable<T>(dataTableId, q);
 }
 
+/** Approvals: the backend's own records (they carry Accounting's choice per invoice) joined with n8n's table, the
+ * newest approval of each company winning, once the approvals wave is on `core`. n8n's table otherwise. */
+async function loadApprovals<T>(dataTableId: string, q: TableQuery): Promise<DataTableResult<T>> {
+  const fromN8n = await loadTable<Record<string, unknown>>(dataTableId, q);
+  if ((await switchMode("wave1.approvals")) !== "core") return fromN8n as DataTableResult<T>;
+  try {
+    const res = await coreFetch("/v1/approvals", {
+      method: "GET",
+      actor: "dashboard",
+      timeoutMs: 30_000,
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const mine = ((await res.json()) as { approvals?: Record<string, unknown>[] }).approvals ?? [];
+    return { rows: mergeApprovalRows(mine, fromN8n.rows) as T[], truncated: fromN8n.truncated };
+  } catch (err) {
+    console.warn(
+      "[n8n-datatable] backend approvals unavailable: using n8n:",
+      String(err).slice(0, 120),
+    );
+    return fromN8n as DataTableResult<T>;
+  }
+}
+
 function startLoad<T>(dataTableId: string, q: TableQuery): Promise<DataTableResult<T>> {
   const key = keyOf(dataTableId, q);
   const p = (
-    dataTableId === CLIENTS_TABLE_ID ? loadClients<T>(dataTableId, q) : loadTable<T>(dataTableId, q)
+    dataTableId === CLIENTS_TABLE_ID
+      ? loadClients<T>(dataTableId, q)
+      : dataTableId === APPROVALS_TABLE_ID
+        ? loadApprovals<T>(dataTableId, q)
+        : loadTable<T>(dataTableId, q)
   )
     .then(async (value) => {
       const entry = { at: Date.now(), value };
@@ -202,6 +229,7 @@ export async function fetchDataTable<T = Record<string, unknown>>(
 
 // Clients: invoice statuses and overdue/current totals as of TODAY (lib/live-status.ts), for every page.
 // Worked out once per cached result and day.
+const APPROVALS_TABLE_ID = "3IvKKI4AwrBlDeOo";
 const CLIENTS_TABLE_ID = "rJpqXxmxhqJnlLrJ";
 const liveMemo = new WeakMap<object, { day: string; value: DataTableResult<unknown> }>();
 function clientsAsOfToday<T>(result: DataTableResult<T>): DataTableResult<T> {

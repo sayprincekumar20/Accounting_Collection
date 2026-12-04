@@ -14,6 +14,22 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra },
   });
 
+function cleanPlan(raw: unknown): Record<string, Record<string, boolean>> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, Record<string, boolean>> = {};
+  for (const [num, c] of Object.entries(raw as Record<string, Record<string, unknown>>).slice(
+    0,
+    500,
+  )) {
+    out[String(num).slice(0, 80)] = {
+      pdf: c?.["pdf"] === true,
+      text: c?.["text"] === true,
+      call: c?.["call"] === true,
+    };
+  }
+  return out;
+}
+
 export const Route = createFileRoute("/api/contact-approvals")({
   server: {
     handlers: {
@@ -38,6 +54,8 @@ export const Route = createFileRoute("/api/contact-approvals")({
               allow_multibranch?: boolean;
               /** Invoice numbers unticked at approval: only the ticked ones are sent this cycle. */
               excluded_invoices?: unknown;
+              /** Per invoice: { "INV-1": { pdf, text, call } }. */
+              invoice_plan?: unknown;
             }[];
           };
           const items = (b.items || [])
@@ -46,6 +64,7 @@ export const Route = createFileRoute("/api/contact-approvals")({
             .map((i) => ({
               ...i,
               allow_multibranch: false, // 5+ branches: PDF only, never texted or called
+              ...(cleanPlan(i.invoice_plan) ? { invoice_plan: cleanPlan(i.invoice_plan) } : {}),
               ...(Array.isArray(i.excluded_invoices)
                 ? {
                     excluded_invoices: i.excluded_invoices

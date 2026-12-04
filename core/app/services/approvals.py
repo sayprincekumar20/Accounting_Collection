@@ -59,6 +59,7 @@ def _store_here(session: Session, plan: Plan) -> None:
                 note=row["note"],
                 allow_multibranch=row["allow_multibranch"],
                 excluded_invoices=parse_json(row["excluded_invoices"], []),
+                invoice_plan=row.get("invoice_plan") or {},
             )
         )
     if plan.batch:
@@ -80,7 +81,10 @@ def _store_here(session: Session, plan: Plan) -> None:
 
 def _mirror(n8n: N8nTables, plan: Plan) -> None:
     """Write the same rows n8n's workflow 28 would have written."""
-    latest = {r["company_key"]: r for r in plan.approval_rows}  # the last row of a company wins
+    # the last row of a company wins; n8n's table has no invoice_plan column, so it is not mirrored
+    latest = {
+        r["company_key"]: {k: v for k, v in r.items() if k != "invoice_plan"} for r in plan.approval_rows
+    }
 
     def upsert(row: dict[str, Any]) -> None:
         existing = n8n.get_rows("approvals", "company_key", row["company_key"])
@@ -113,10 +117,13 @@ def apply_approvals(
     source: str = "dashboard",
     dry_run: bool = False,
     now: datetime | None = None,
+    pdf_only_clients: set[str] | None = None,
 ) -> dict[str, Any]:
     at = iso_z(now or datetime.now(UTC))
     rows = fetch_client_rows(n8n, [i["client_id"] for i in items])
-    plan = plan_approvals(items, rows, approved_by=actor, at=at, source=source)
+    plan = plan_approvals(
+        items, rows, approved_by=actor, at=at, source=source, pdf_only_clients=pdf_only_clients
+    )
     summary = _summary(plan, actor, source, dry_run)
 
     if dry_run:  # shadow mode: the plan is recorded, nothing is written anywhere

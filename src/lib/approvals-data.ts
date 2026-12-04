@@ -21,6 +21,24 @@ function excludedOf(a: Row | undefined): Set<string> {
   }
 }
 
+export type InvoiceChoice = { pdf: boolean; text: boolean; call: boolean };
+
+/** What Accounting chose per invoice (PDF statement, text, call), as stored on the approval of the company. */
+function planOf(a: Row | undefined): Record<string, InvoiceChoice> {
+  const raw = a?.["invoice_plan"];
+  const out: Record<string, InvoiceChoice> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [num, c] of Object.entries(raw as Record<string, Record<string, unknown>>)) {
+      out[num] = {
+        pdf: c?.["pdf"] === true,
+        text: c?.["text"] === true,
+        call: c?.["call"] === true,
+      };
+    }
+  }
+  return out;
+}
+
 export async function loadApprovalItems() {
   const [clients, approvals, activityTables] = await Promise.all([
     fetchAllDataTableRows<Row>(CLIENTS),
@@ -120,6 +138,7 @@ export async function loadApprovalItems() {
         pdf_file_id: s(c["pdf_file_id"]),
         pdf_generated_at: s(c["pdf_generated_date"]),
         invoices,
+        invoice_plan: planOf(a),
         approved: approvedThisCycle,
         approval_expired: everApproved && !approvedThisCycle,
         text_this_cycle: ms(act.last_text_at) >= cycleMs,

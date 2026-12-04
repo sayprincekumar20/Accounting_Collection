@@ -180,3 +180,39 @@ def test_unknown_clients_are_reported_and_bad_requests_are_refused(world):
 
 def test_the_real_app_object_uses_the_same_routes():
     assert "/v1/approvals" in create_app().openapi()["paths"]
+
+
+def test_the_choice_per_invoice_is_stored_and_listed_but_not_mirrored_to_n8n(world):
+    client, tables, hooks, db = world
+    go_core(client)
+    plan = {
+        "TEst": {"pdf": True, "text": True, "call": False},
+        "test sampleee": {"pdf": True, "text": False, "call": False},
+        "ONGOING TEST": {"pdf": True, "text": True, "call": True},  # unticked below: dropped
+    }
+    item = body()["items"][0] | {"invoice_plan": plan}
+    r = client.post("/v1/approvals", json={"items": [item]}, headers=ACTOR)
+    assert r.status_code == 200
+    stored = db.scalars(select(Approval)).one()
+    assert stored.invoice_plan == {
+        "TEst": {"pdf": True, "text": True, "call": False},
+        "test sampleee": {"pdf": True, "text": False, "call": False},
+    }
+    assert "invoice_plan" not in tables.tables["approvals"][0]
+    listed = client.get("/v1/approvals").json()
+    assert listed["count"] == 1
+    assert listed["approvals"][0]["invoice_plan"]["TEst"] == {"pdf": True, "text": True, "call": False}
+    assert listed["approvals"][0]["excluded_invoices"] == ["ONGOING TEST"]
+
+
+def test_removing_an_approval_clears_the_choices(world):
+    client, tables, hooks, db = world
+    go_core(client)
+    item = body()["items"][0] | {"invoice_plan": {"TEst": {"pdf": True, "text": True, "call": True}}}
+    client.post("/v1/approvals", json={"items": [item]}, headers=ACTOR)
+    client.post(
+        "/v1/approvals",
+        json={"items": [{"client_id": CLIENT, "client_name": "x", "approved": False}]},
+        headers=ACTOR,
+    )
+    assert db.scalars(select(Approval)).one().invoice_plan == {}
