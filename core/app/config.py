@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -39,7 +40,10 @@ class Settings(BaseSettings):
     sms_viber_route_id: str = ""
     sms_own_number: str = ""
     # WhatsApp: the signing token of the WhatsApp provider and the public address of this backend (the signature covers it).
-    whatsapp_auth_token: str = ""
+    # The same Twilio Auth Token the other services already hold; either name works.
+    whatsapp_auth_token: str = Field(
+        "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
+    )
     public_base_url: str = ""
     # Voice: the secret the voice provider sends with its webhooks.
     voice_webhook_secret: str = ""

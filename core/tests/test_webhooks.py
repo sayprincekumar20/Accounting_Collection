@@ -196,3 +196,13 @@ def test_inbound_modules_never_reach_an_outbound_provider():
     assert not re.search(
         r"httpx|requests\.|api\.twilio|api\.telerivet|api\.vapi|smtplib|ensure_allowed", text
     )
+
+
+def test_whatsapp_token_can_come_from_the_twilio_auth_token_name(monkeypatch):
+    monkeypatch.delenv("WHATSAPP_AUTH_TOKEN", raising=False)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "same-token")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().whatsapp_auth_token == "same-token"
+    finally:
+        get_settings.cache_clear()
