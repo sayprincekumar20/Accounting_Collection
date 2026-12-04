@@ -30,7 +30,7 @@ include = ["app*"]
 
 # The logo is part of the installed package (the Docker image installs it with pip).
 [tool.setuptools.package-data]
-app = ["assets/*.png"]
+app = ["assets/*.png", "agent/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
