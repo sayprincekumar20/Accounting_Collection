@@ -1,3 +1,4 @@
+import { readOrThrow } from "@/lib/api-error";
 import { useOpenFromLink } from "@/components/collections/open-from-link";
 import type React from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -169,7 +170,9 @@ function useSmsConversations() {
     queryKey: ["viber-conversations"],
     queryFn: async () => {
       const [smsRes, clientsRes, pRes, eRes, qRes] = await Promise.all([
-        fetch("/api/viber-conversations").then((r) => r.json()),
+        fetch("/api/viber-conversations").then((r) =>
+          readOrThrow<{ conversations?: unknown[] }>(r, "Failed to fetch Viber conversations"),
+        ),
         fetch("/api/clients-list").then((r) => r.json()),
         fetch("/api/promise-history").then((r) => r.json()),
         fetch("/api/escalations").then((r) => r.json()),
@@ -445,6 +448,7 @@ function SmsInbox() {
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-sm text-destructive">
                     Could not load Viber conversations.
+                    {error instanceof Error && error.message ? ` ${error.message}` : ""}
                   </td>
                 </tr>
               ) : null}
