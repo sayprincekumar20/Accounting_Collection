@@ -202,8 +202,7 @@ def run_intake(
             draft, dup = handle(client, msg)
             out["duplicates" if dup else "answered"] += 1
             out["drafts"].append({"draft_id": draft.id, "client_id": draft.client_id, "status": draft.status})
-            if (
-                draft.status == "sent"
-            ):  # only mail the agent really answered; the rest stays unread for the AR team
+            # only mail the agent really answered; the rest stays unread for the AR team
+            if draft.status == "sent":
                 done(mid)
     return out

@@ -60,3 +60,24 @@ def client(db):
 
     get_settings.cache_clear()
     return TestClient(create_app(), headers={"X-API-Key": "test-key"})
+
+
+@pytest.fixture()
+def hooks(client, monkeypatch):
+    """Webhook client without the service key (providers cannot send it) and a runner that records instead of drafting."""
+    monkeypatch.setenv("SMS_WEBHOOK_SECRETS", "s1,s2")
+    monkeypatch.setenv("SMS_VIBER_ROUTE_ID", "PHV")
+    monkeypatch.setenv("SMS_OWN_NUMBER", "09170000000")
+    monkeypatch.setenv("WHATSAPP_AUTH_TOKEN", "wa-token")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://core.example")
+    monkeypatch.setenv("VOICE_WEBHOOK_SECRET", "vs")
+    from app.api import webhooks
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    seen = []
+    client.app.dependency_overrides[webhooks.get_inbound_runner] = lambda: seen.append
+    client.headers.pop("X-API-Key", None)
+    client.seen = seen
+    yield client
+    get_settings.cache_clear()
