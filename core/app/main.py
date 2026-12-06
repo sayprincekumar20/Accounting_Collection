@@ -11,6 +11,7 @@ from app.api import (
     agent,
     approvals,
     audit,
+    compat,
     contacts,
     context,
     groups,
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
     app.include_router(zoho.router)
     app.include_router(contacts.router)
     app.include_router(sales_team.router)
+    app.include_router(compat.router)
     return app
 
 
