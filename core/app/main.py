@@ -25,6 +25,7 @@ from app.api import (
     zoho,
 )
 from app.config import get_settings
+from app.environment import check_environment
 from app.intake import auto as auto_intake
 
 
@@ -44,6 +45,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    check_environment(get_settings())
     dev = get_settings().app_env == "dev"  # the API documentation pages are for development only
     app = FastAPI(
         lifespan=lifespan,

@@ -57,3 +57,13 @@ Order: read-only first, then drafts, sending last.
 - Voice-note audio is not transcribed.
 - Viber replies are drafted only for contacts in the group "AR Collections - Viber".
 - Overview figures and reports on the new dashboard are not finished.
+
+## Staging and production are separate (enforced)
+
+- Staging: `docker-compose.dokploy.yml` (aliases `rgf-core-api`, `rgf-core-postgres`; `OUTBOUND_ENABLED` is a fixed `"false"`).
+- Production: `docker-compose.production.yml`, a separate Dokploy service with its own aliases (`rgf-core-prod-api`,
+  `rgf-core-prod-postgres`), volumes, database and passwords. `OUTBOUND_ENABLED` defaults to false; sending starts only
+  when you set it to true in that service on purpose. The dashboard's `CORE_URL` must point at `rgf-core-prod-api` for
+  `accounting.rareglobalfood.com` and at `rgf-core-api` for `dashboard-staging`.
+- The app refuses to start when: staging has outbound on, production has no `SERVICE_API_KEY`, or production points at
+  the staging database host. Tests pin all of this (`tests/test_environment_separation.py`).

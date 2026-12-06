@@ -1,0 +1,73 @@
+# RGF Core PRODUCTION (private, no public address). Dokploy > Create Service > Compose, a SEPARATE service from staging:
+# repository Accounting_Collection, branch main (after merge), Compose Path ./core/docker-compose.production.yml.
+# SEPARATION from staging, by design: its own network names (rgf-core-prod-api, rgf-core-prod-postgres), its own volumes,
+# its own database and passwords, APP_ENV=production. The app refuses to start if it points at the staging database.
+# LOCK: OUTBOUND_ENABLED defaults to false. Sending starts only when the owner sets OUTBOUND_ENABLED=true in this
+# service's Environment on purpose; nothing is live until then. Needs SERVICE_API_KEY (the app refuses to start without it).
+
+x-core: &core
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # Unique host names: the api is also on the shared dokploy-network, where another project's "postgres"
+    # could answer to the short name.
+    DATABASE_URL: postgresql+psycopg://core:${CORE_POSTGRES_PASSWORD:?set CORE_POSTGRES_PASSWORD}@rgf-core-prod-postgres:5432/core
+    APP_ENV: production
+    OUTBOUND_ENABLED: ${OUTBOUND_ENABLED:-false}
+  restart: unless-stopped
+  networks: [default]
+
+services:
+  migrate:
+    <<: *core
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *core
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    volumes:
+      - statements-prod:/data/statements
+    networks:
+      default: {}
+      dokploy-network:
+        aliases: [rgf-core-prod-api]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: core
+      POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD:?set CORE_POSTGRES_PASSWORD}
+      POSTGRES_DB: core
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U core -d core"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      default:
+        aliases: [rgf-core-prod-postgres]
+
+volumes:
+  pgdata-prod:
+  statements-prod:
+
+networks:
+  default: {}
+  dokploy-network:
+    external: true
