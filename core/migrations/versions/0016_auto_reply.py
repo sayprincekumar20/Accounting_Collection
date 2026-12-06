@@ -15,7 +15,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("reply_drafts", sa.Column("reply_to", postgresql.JSONB(), server_default="{}", nullable=False))
+    op.add_column(
+        "reply_drafts", sa.Column("reply_to", postgresql.JSONB(), server_default="{}", nullable=False)
+    )
     op.add_column("reply_drafts", sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("reply_drafts", sa.Column("send_error", sa.String(300), server_default="", nullable=False))
     op.create_table(

@@ -84,10 +84,29 @@ def test_the_telerivet_reader_can_only_read():
 
 
 def test_every_sender_checks_the_lock_before_any_request():
-    """In app/senders each function that makes a request must call ensure_allowed first (the folder is the only place
-    allowed to hold the providers' sending addresses)."""
+    """In app/senders each public function must call ensure_allowed before it makes a request or calls a private helper
+    (the folder is the only place allowed to hold the providers' sending addresses)."""
+    import ast
+
     folder = Path(__file__).resolve().parent.parent / "app" / "senders"
+    checked = 0
     for p in folder.glob("*.py"):
-        text = p.read_text(encoding="utf-8")
-        if ".post(" in text:
-            assert text.index("ensure_allowed(") < text.index(".post("), p.name
+        source = p.read_text(encoding="utf-8")
+        for fn in (
+            n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and not n.name.startswith("_")
+        ):
+            text = (ast.get_source_segment(source, fn) or "").split("\n", 1)[-1]  # the body, not the def line
+            first = min(
+                (
+                    text.index(t)
+                    for t in (".post(", "_token(", "send_text(", "send_whatsapp(", "send_email(")
+                    if t in text
+                ),
+                default=None,
+            )
+            if first is not None:
+                assert "ensure_allowed(" in text and text.index("ensure_allowed(") < first, (
+                    f"{p.name}:{fn.name}"
+                )
+                checked += 1
+    assert checked >= 4
