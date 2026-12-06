@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     zoho_crm_url: str = "https://www.zohoapis.com"
     # Automatic reload of Zoho accounts and invoices. 0 = off. Needs wave2.zoho_sync on `core`.
     auto_refresh_hours: float = 0
+    # Automatic Gmail intake (drafts only). 0 = off. Minutes between passes over the collections mailbox.
+    auto_intake_minutes: float = 0
     # Address the backend uses to call itself (the refresh calls its own sync endpoints).
     core_local_url: str = "http://127.0.0.1:8000"
     # Where confirmed statement PDFs are kept (a Docker volume on the server).

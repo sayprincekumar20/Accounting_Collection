@@ -24,17 +24,22 @@ from app.api import (
     zoho,
 )
 from app.config import get_settings
+from app.intake import auto as auto_intake
 
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    hours = get_settings().auto_refresh_hours
-    task = asyncio.create_task(refresh.loop(hours)) if hours > 0 else None
+    settings = get_settings()
+    tasks = []
+    if settings.auto_refresh_hours > 0:
+        tasks.append(asyncio.create_task(refresh.loop(settings.auto_refresh_hours)))
+    if settings.auto_intake_minutes > 0:
+        tasks.append(asyncio.create_task(auto_intake.loop(settings.auto_intake_minutes)))
     try:
         yield
     finally:
-        if task:
-            task.cancel()
+        for t in tasks:
+            t.cancel()
 
 
 def create_app() -> FastAPI:

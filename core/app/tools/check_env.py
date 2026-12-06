@@ -57,7 +57,10 @@ def report(s: Settings) -> tuple[list[str], bool]:
                 f"  {'CHECK  ' if issues else 'ok     '}  {name} ({len(value)} characters)"
                 + "".join(f"\n             -> {i}" for i in issues)
             )
-    lines.append(f"\nOutbound sending: {'ON' if s.outbound_enabled else 'locked (off)'}")
+    lines.append(
+        f"\nAutomatic Gmail intake: {'every ' + str(s.auto_intake_minutes) + ' minutes' if s.auto_intake_minutes > 0 else 'off'}"
+    )
+    lines.append(f"Outbound sending: {'ON' if s.outbound_enabled else 'locked (off)'}")
     return lines, bad
 
 
