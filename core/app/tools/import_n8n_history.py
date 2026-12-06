@@ -75,7 +75,8 @@ def run_import(
                     client_id=cid, company_key=company_key(cid), channel=str(r.get("channel") or "")[:30],
                     direction=direction, subject="", body=str(r.get("message_text") or "")[:8000],
                     external_id=ext, occurred_at=when, cycle_start=cycle_start(when), invoice_numbers=[],
-                    source="n8n_import",
+                    thread_id=str(r.get("thread_id") or "")[:200],
+                    source="reminder" if "REMINDER" in str(r.get("turn_id") or "").upper() else "n8n_import",
                 ))  # fmt: skip
     seen_prom = {(p.client_id, p.created_at) for p in session.scalars(select(Promise))}
     today = datetime.now(UTC).date()

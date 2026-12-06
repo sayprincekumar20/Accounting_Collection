@@ -329,6 +329,7 @@ class ClientMessage(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     cycle_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    thread_id: Mapped[str] = mapped_column(String(200), default="", server_default="", index=True)
     source: Mapped[str] = mapped_column(String(40), default="live")
 
 
@@ -425,15 +426,3 @@ class ReplyDraft(Base):
     reply_to: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     send_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
-
-
-class ChannelMode(Base):
-    """Per channel: 'review' (a person approves each reply) or 'auto' (the agent sends when the guards pass)."""
-
-    __tablename__ = "channel_modes"
-    __table_args__ = (CheckConstraint("mode in ('review','auto')", name="ck_channel_modes_mode"),)
-
-    channel: Mapped[str] = mapped_column(String(30), primary_key=True)
-    mode: Mapped[str] = mapped_column(String(10), default="review")
-    updated_by: Mapped[str] = mapped_column(String(80), default="")
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -21,6 +21,7 @@ from app.db import get_engine
 from app.domain.approval_scope import multibranch_client_ids
 from app.domain.test_account import with_test_account
 from app.intake.gmail import GmailClient, run_intake
+from app.intake.threads import inbound_args, make_thread_lookup
 
 
 def main() -> None:
@@ -56,12 +57,13 @@ def main() -> None:
         zoho = ZohoClient(s) if a.run else None
 
         def handle(client, msg):  # type: ignore[no-untyped-def]
-            return handle_inbound(session, model=model, zoho=zoho, client=client, channel="email", message=msg["text"],
-                                  external_id=f"gmail-{msg['id']}", subject=msg["subject"],
-                                  occurred_at=msg["occurred_at"])  # fmt: skip
+            # the manual tool never sends: it only stores the message and the agent's answer
+            return handle_inbound(session, model=model, zoho=zoho, client=client, channel="email",
+                                  **inbound_args(client, msg))  # fmt: skip
 
         out = run_intake(gmail, clients=clients, handle=handle, own_address=s.gmail_business_email,
-                         since_hours=a.hours, limit=a.limit, dry_run=not a.run)  # fmt: skip
+                         since_hours=a.hours, limit=a.limit, dry_run=not a.run,
+                         thread_lookup=make_thread_lookup(session))  # fmt: skip
     print(json.dumps(out, indent=2, default=str))
     if not a.run:
         print("Looked only. Add --run to make draft replies.")

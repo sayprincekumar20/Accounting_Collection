@@ -6,7 +6,7 @@ from typing import Any
 
 from app.domain.cycle import cycle_start
 
-HOLDING = "Thanks for your message. Our accounts team will follow up with you directly."
+HOLDING = "Thank you for your message. Our Accounts Receivable team will follow up shortly."
 _MISSING = re.compile(
     r"\b(not\s+(on\s+file|listed|available|recorded|found|indicated|provided|in\s+our\s+records)|n/a|none\s+(on\s+file|recorded))\b",
     re.I,

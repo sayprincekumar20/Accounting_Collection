@@ -6,12 +6,11 @@ from sqlalchemy import func, select
 
 from app.agent import service
 from app.config import Settings
-from app.models import ClientMessage, ReplyDraft
+from app.models import ClientMessage
 from app.outbound import OutboundDisabled
 from app.senders.dispatch import dispatch
-from app.services import channel_modes
 from tests.fakes_agent import FakeZoho, ScriptedModel
-from tests.test_context_api import CID, KEY, fake_client
+from tests.test_context_api import CID, fake_client
 
 OPEN = dict(
     outbound_enabled=True, telerivet_api_key="k", telerivet_project_id="PJa", telerivet_sms_phone_id="PNsms",
@@ -96,38 +95,30 @@ def test_missing_provider_settings_is_an_error_not_a_silent_send():
 
 
 # ---- the agent decides: auto sends, review waits ----
-def run(db, *, mode, send, reply="Thanks, noted.", script=None, reply_to=None):
-    if mode:
-        channel_modes.set_mode(db, channel="sms", mode=mode, who="Prince")
+def run(db, *, send, reply="Thanks, noted.", script=None, reply_to=None, silent=False):
     model = ScriptedModel(
         script=script or [("", [("submit_reply", {"reply_text": reply, "summary": "ack"})])]
     )
     return service.handle_inbound(
         db, model=model, zoho=FakeZoho(), client=fake_client(), channel="sms", message="hello", external_id="s1",
-        reply_to={"phone": "639171234567"} if reply_to is None else reply_to, send=send,
+        reply_to={"phone": "639171234567"} if reply_to is None else reply_to, send=send, silent=silent,
     )  # fmt: skip
 
 
-def test_review_mode_is_the_default_and_never_sends(db):
+def test_the_agent_sends_its_own_reply_to_the_sender_and_records_it(db):
     sent = []
-    draft, _ = run(db, mode=None, send=lambda *a: sent.append(a))
-    assert draft.status == "draft" and sent == []
-
-
-def test_auto_mode_sends_to_the_sender_and_records_it(db):
-    sent = []
-    draft, _ = run(db, mode="auto", send=lambda ch, to, text: sent.append((ch, to, text)) or {})
+    draft, _ = run(db, send=lambda ch, to, text: sent.append((ch, to, text)) or {})
     assert sent == [("sms", {"phone": "639171234567"}, "Thanks, noted.")]
     assert draft.status == "sent" and draft.sent_at and draft.reviewed_by == "agent (automatic)"
     out = db.scalar(select(ClientMessage).where(ClientMessage.direction == "out"))
     assert out.body == "Thanks, noted." and out.channel == "sms"
 
 
-def test_auto_mode_while_locked_leaves_a_draft_with_a_note(db):
+def test_while_locked_the_answer_is_kept_with_a_note(db):
     def locked(*a):
         raise OutboundDisabled("locked")
 
-    draft, _ = run(db, mode="auto", send=locked)
+    draft, _ = run(db, send=locked)
     assert draft.status == "draft" and "Not sent: outbound sending is locked" in draft.guard_notes
     assert (
         db.scalar(select(func.count()).select_from(ClientMessage).where(ClientMessage.direction == "out"))
@@ -139,13 +130,13 @@ def test_a_provider_error_leaves_a_draft_and_the_error(db):
     def boom(*a):
         raise RuntimeError("gateway down")
 
-    draft, _ = run(db, mode="auto", send=boom)
+    draft, _ = run(db, send=boom)
     assert draft.status == "draft" and "gateway down" in draft.send_error
 
 
 def test_no_address_means_no_send(db):
     sent = []
-    draft, _ = run(db, mode="auto", send=lambda *a: sent.append(a), reply_to={})
+    draft, _ = run(db, send=lambda *a: sent.append(a), reply_to={})
     assert draft.status == "draft" and sent == []
 
 
@@ -156,7 +147,7 @@ def test_an_open_handoff_suppresses_the_reply_and_nothing_is_sent(db):
         db, actor="x", client_id=CID, client_name="ACME", channel="sms", reason="wants a person", summary="s"
     )
     sent = []
-    draft, _ = run(db, mode="auto", send=lambda *a: sent.append(a))
+    draft, _ = run(db, send=lambda *a: sent.append(a))
     assert draft.status == "suppressed" and sent == []
 
 
@@ -164,43 +155,26 @@ def test_escalating_during_this_message_still_sends_the_follow_up_reply(db):
     sent = []
     script = [("", [("notify_ar_team", {"reason": "wants a statement", "summary": "asked for a statement"})]),
               ("", [("submit_reply", {"reply_text": "Our accounts team will follow up.", "summary": "x"})])]  # fmt: skip
-    draft, _ = run(db, mode="auto", send=lambda *a: sent.append(a) or {}, script=script)
+    draft, _ = run(db, send=lambda *a: sent.append(a) or {}, script=script)
     assert draft.status == "sent" and draft.notified_ar is True and len(sent) == 1
 
 
 def test_the_same_message_is_not_sent_twice(db):
     sent = []
     send = lambda *a: sent.append(a) or {}  # noqa: E731
-    run(db, mode="auto", send=send)
-    run(db, mode=None, send=send)
+    run(db, send=send)
+    run(db, send=send)
     assert len(sent) == 1
 
 
-# ---- API ----
-@pytest.fixture()
-def api(client, monkeypatch):
-    monkeypatch.setattr("app.api.context.build_clients", lambda *a, **k: [fake_client()])
-    client.headers.update(KEY)
-    client.headers.update({"X-Acting-User": "Prince%20Kumar"})
-    return client
+def test_a_silent_conversation_is_never_answered_but_is_kept_for_the_ar_team(db):
+    sent = []
+    draft, _ = run(db, send=lambda *a: sent.append(a), silent=True)
+    assert draft.status == "suppressed" and sent == []
+    assert "Not a reminder thread: the AR team replies" in draft.guard_notes
 
 
-def test_modes_default_to_review_and_can_be_changed_by_a_named_person(api):
-    r = api.get("/v1/agent/modes").json()
-    assert r["modes"] == {"sms": "review", "viber": "review", "whatsapp": "review", "email": "review"}
-    assert r["outbound_enabled"] is False
-    assert api.put("/v1/agent/modes/sms", json={"mode": "auto"}).json()["modes"]["sms"] == "auto"
-    assert api.put("/v1/agent/modes/voice", json={"mode": "auto"}).status_code == 422
-    assert api.put("/v1/agent/modes/sms", json={"mode": "bogus"}).status_code == 422
+def test_no_reply_from_the_agent_falls_back_to_the_n8n_wording(db):
+    from app.agent.guards import HOLDING
 
-
-def test_an_approved_draft_is_not_sent_while_locked_and_a_draft_cannot_be_sent_unapproved(api, db):
-    d = ReplyDraft(client_id=CID, company_key="ACME", channel="sms", reply_text="Thanks", status="draft",
-                   summary="", reply_to={"phone": "639171234567"})  # fmt: skip
-    db.add(d)
-    db.commit()
-    assert api.post(f"/v1/agent/drafts/{d.id}/send").status_code == 409
-    api.patch(f"/v1/agent/drafts/{d.id}", json={"status": "approved"})
-    r = api.post(f"/v1/agent/drafts/{d.id}/send")
-    assert r.status_code == 200 and r.json()["sent"] is False and r.json()["draft"]["status"] == "approved"
-    assert any("locked" in n for n in r.json()["draft"]["guard_notes"])
+    assert HOLDING == "Thank you for your message. Our Accounts Receivable team will follow up shortly."

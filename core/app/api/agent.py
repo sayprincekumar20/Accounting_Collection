@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -6,15 +6,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.agent.service import handle_inbound, send_draft
+from app.agent.service import handle_inbound
 from app.api.context import actor_name, known_client
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import ClientMessage, ReplyDraft
-from app.security import acting_user, require_service
-from app.senders.dispatch import dispatch
-from app.services import channel_modes
+from app.security import require_service
 from app.zoho_client import ZohoClient, direct_enabled
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"], dependencies=[Depends(require_service)])
@@ -86,75 +83,6 @@ def list_drafts(
         q = q.where(ReplyDraft.status == status)
     rows = [_draft_out(d, _inbound_text(session, d)) for d in session.scalars(q)]
     return {"drafts": rows, "count": len(rows)}
-
-
-class ReviewRequest(BaseModel):
-    status: Literal["approved", "rejected"]
-
-
-@router.patch("/drafts/{draft_id}")
-def review_draft(
-    draft_id: int,
-    item: ReviewRequest,
-    session: Session = Depends(get_session),
-    who: str = Depends(acting_user),
-) -> dict[str, Any]:
-    """Accounting's decision on a draft. Approving does NOT send it: sending stays locked until the owner allows it."""
-    d = session.get(ReplyDraft, draft_id)
-    if d is None:
-        raise HTTPException(status_code=404, detail="draft not found")
-    if d.status != "draft":
-        raise HTTPException(status_code=409, detail=f"draft is already {d.status}")
-    d.status, d.reviewed_by, d.reviewed_at = item.status, who, datetime.now(UTC)
-    audit.record(session, actor=who, action="agent.review", subject_type="reply_draft", subject_id=str(d.id),
-                 detail={"status": item.status})  # fmt: skip
-    session.commit()
-    return _draft_out(d, _inbound_text(session, d))
-
-
-@router.post("/drafts/{draft_id}/send")
-def send_approved_draft(
-    draft_id: int,
-    session: Session = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-    who: str = Depends(acting_user),
-) -> dict[str, Any]:
-    """Sends a draft a person approved. Does nothing (and says why) while the outbound lock is on."""
-    d = session.get(ReplyDraft, draft_id)
-    if d is None:
-        raise HTTPException(status_code=404, detail="draft not found")
-    if d.status != "approved":
-        raise HTTPException(
-            status_code=409, detail=f"only an approved draft can be sent (this one is {d.status})"
-        )
-    sent = send_draft(
-        session, d, send=lambda ch, to, text: dispatch(ch, to, text, settings=settings), who=who
-    )
-    return {"sent": sent, "draft": _draft_out(d, _inbound_text(session, d))}
-
-
-class ModeRequest(BaseModel):
-    mode: Literal["review", "auto"]
-
-
-@router.get("/modes")
-def list_modes(
-    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
-) -> dict[str, Any]:
-    return {"modes": channel_modes.all_modes(session), "outbound_enabled": settings.outbound_enabled}
-
-
-@router.put("/modes/{channel}")
-def set_mode(
-    channel: str, item: ModeRequest, session: Session = Depends(get_session), who: str = Depends(acting_user)
-) -> dict[str, Any]:
-    """review: a person approves each reply. auto: the agent sends its own reply when the guards pass. Either way nothing
-    is sent while the outbound lock is on."""
-    try:
-        channel_modes.set_mode(session, channel=channel, mode=item.mode, who=who)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    return {"modes": channel_modes.all_modes(session)}
 
 
 __all__ = ["router", "ClientMessage"]

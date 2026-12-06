@@ -15,6 +15,7 @@ from app.config import Settings, get_settings
 from app.db import get_engine
 from app.domain.approval_scope import multibranch_client_ids
 from app.intake.gmail import GmailClient, run_intake
+from app.intake.threads import inbound_args, make_thread_lookup
 from app.senders.dispatch import dispatch
 
 log = logging.getLogger("rgf.intake")
@@ -58,15 +59,11 @@ def run_once(
             return dispatch(channel, reply_to, text, settings=s)
 
         def handle(client, msg):  # type: ignore[no-untyped-def]
-            return handle_inbound(session, model=model, zoho=zoho, client=client, channel="email", message=msg["text"],
-                                  external_id=f"gmail-{msg['id']}", subject=msg["subject"],
-                                  occurred_at=msg["occurred_at"], actor="automatic intake",
-                                  reply_to={"email": msg["from"], "thread_id": msg["thread_id"], "subject": msg["subject"],
-                                            "in_reply_to": msg["message_id_header"]},
-                                  send=send)  # fmt: skip
+            return handle_inbound(session, model=model, zoho=zoho, client=client, channel="email",
+                                  actor="automatic intake", send=send, **inbound_args(client, msg))  # fmt: skip
 
         return run_intake(gmail, clients=clients, handle=handle, own_address=s.gmail_business_email,
-                          since_hours=WINDOW_HOURS, limit=LIMIT)  # fmt: skip
+                          since_hours=WINDOW_HOURS, limit=LIMIT, thread_lookup=make_thread_lookup(session))  # fmt: skip
 
 
 async def loop(minutes: float) -> None:

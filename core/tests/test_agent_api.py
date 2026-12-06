@@ -57,24 +57,12 @@ def test_missing_openai_key_is_503_not_a_crash(client, monkeypatch):
     assert client.post("/v1/agent/replies", json=body()).status_code == 503
 
 
-def test_review_approves_but_never_sends(api, db):
+def test_the_test_endpoint_stores_the_answer_and_never_sends(api):
     d = api.post("/v1/agent/replies", json=body()).json()["draft"]
-    r = api.patch(f"/v1/agent/drafts/{d['id']}", json={"status": "approved"}, headers=ACTOR)
-    assert (
-        r.status_code == 200
-        and r.json()["status"] == "approved"
-        and r.json()["reviewed_by"] == "Prince Kumar"
-    )
-    assert (
-        api.patch(f"/v1/agent/drafts/{d['id']}", json={"status": "rejected"}, headers=ACTOR).status_code
-        == 409
-    )
-    assert api.get("/v1/agent/drafts?status=sent").json()["count"] == 0
-
-
-def test_review_needs_a_named_person(api):
-    d = api.post("/v1/agent/replies", json=body()).json()["draft"]
-    assert api.patch(f"/v1/agent/drafts/{d['id']}", json={"status": "approved"}).status_code == 400
+    assert d["status"] == "draft" and api.get("/v1/agent/drafts?status=sent").json()["count"] == 0
+    assert api.patch(
+        f"/v1/agent/drafts/{d['id']}", json={"status": "approved"}, headers=ACTOR
+    ).status_code in (404, 405)
 
 
 def test_endpoints_need_the_service_key(client):

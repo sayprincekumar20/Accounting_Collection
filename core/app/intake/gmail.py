@@ -15,7 +15,10 @@ from app.config import Settings
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 AUTOMATED = re.compile(r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notification)", re.I)
-QUOTE_START = re.compile(r"^(On .{5,200}wrote:|-{2,}\s*Original Message|From:\s.+|Sent from my )", re.I)
+QUOTE_START = re.compile(
+    r"^(On .{5,200}wrote:|-{2,}\s*Original Message|-{4,}\s*Forwarded message\s*-{4,}|Begin forwarded message:|From:\s.+|Sent from my )",
+    re.I,
+)
 
 
 class GmailError(Exception):
@@ -85,14 +88,36 @@ def _text_of(payload: dict[str, Any]) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", "\n".join(html))).strip()
 
 
+def split_quote(text: str) -> tuple[str, str]:
+    """(what the client newly wrote, the quoted history below it)."""
+    lines = text.replace("\r", "").split("\n")
+    for i, line in enumerate(lines):
+        if QUOTE_START.match(line.strip()) or line.lstrip().startswith(">"):
+            return "\n".join(lines[:i]).strip(), "\n".join(lines[i:]).strip()
+    return "\n".join(lines).strip(), ""
+
+
 def strip_quote(text: str) -> str:
     """Only what the client newly wrote: cut at the first quoted-history line."""
-    kept = []
-    for line in text.replace("\r", "").split("\n"):
-        if QUOTE_START.match(line.strip()) or line.lstrip().startswith(">"):
-            break
-        kept.append(line)
-    return "\n".join(kept).strip()
+    return split_quote(text)[0]
+
+
+OWN_FORWARD = re.compile(
+    r"(-{4,}\s*Forwarded message\s*-{4,}|Begin forwarded message:)[\s\S]{0,300}?From:[^\n]*@rareglobalfood\.com",
+    re.I,
+)
+
+
+def agent_text(sender: str, name: str, new: str, quoted: str) -> str:
+    """What the reply agent reads: who wrote, what is new, and the history marked as context only (same as n8n)."""
+    who = f"{name} <{sender}>" if name else f"<{sender}>"
+    out = f"FROM: {who}\n\nNEW MESSAGE (written now by the sender):\n{new or '(empty: no new text)'}"
+    if quoted:
+        out += (
+            "\n\nEARLIER MESSAGES QUOTED BELOW IT (context only; includes our own emails, NOT written now by the "
+            f"client):\n{quoted[:2500]}"
+        )
+    return out
 
 
 def parse_message(raw: dict[str, Any]) -> dict[str, Any]:
@@ -101,12 +126,14 @@ def parse_message(raw: dict[str, Any]) -> dict[str, Any]:
         when = parsedate_to_datetime(headers["date"]).astimezone(UTC)
     except (KeyError, TypeError, ValueError):
         when = datetime.fromtimestamp(int(raw.get("internalDate", "0")) / 1000, UTC)
+    new, quoted = split_quote(_text_of(raw.get("payload", {})))
     return {
         "id": raw["id"], "thread_id": raw.get("threadId", ""), "from": parseaddr(headers.get("from", ""))[1].lower(),
         "subject": headers.get("subject", ""), "occurred_at": when, "message_id_header": headers.get("message-id", ""),
         "automated": bool(headers.get("auto-submitted", "no").lower() != "no" or headers.get("x-autoreply")
                           or headers.get("precedence", "").lower() in ("bulk", "auto_reply", "junk")),
-        "text": strip_quote(_text_of(raw.get("payload", {}))),
+        "text": new, "quoted": quoted, "from_name": parseaddr(headers.get("from", ""))[0].strip(),
+        "own_forward": bool(OWN_FORWARD.search(quoted)) and len(" ".join(new.split())) < 15,
     }  # fmt: skip
 
 
@@ -123,10 +150,14 @@ def client_by_email(clients: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 def run_intake(
     gmail: Any, *, clients: list[dict[str, Any]], handle: Any, own_address: str, since_hours: int = 24, limit: int = 50,
-    dry_run: bool = False,
+    dry_run: bool = False, thread_lookup: Any = None, internal_domain: str = "rareglobalfood.com",
 ) -> dict[str, Any]:  # fmt: skip
-    """handle(client, message_dict) -> (draft, duplicate). Returns counts and what was skipped, and why."""
+    """handle(client, msg) -> (draft, duplicate). Same rules as the n8n flow: bounces, our own staff and a forward of our own
+    email are never answered; the client is found by email address, then by the reminder thread the mail sits in.
+    thread_lookup(thread_id) -> (client_id or None, is_reminder_thread). msg['reminder_thread'] tells handle whether
+    the agent may answer (a reply on a reminder thread) or must stay silent (AR replies)."""
     by_email = client_by_email(clients)
+    by_id = {c["client_id"]: c for c in clients}
     out: dict[str, Any] = {"read": 0, "answered": 0, "duplicates": 0, "skipped": {}, "drafts": []}
 
     def skip(why: str) -> None:
@@ -136,18 +167,27 @@ def run_intake(
         out["read"] += 1
         msg = gmail.message(mid)
         sender = msg["from"]
+        thread_client, reminder = (
+            thread_lookup(msg["thread_id"]) if thread_lookup and msg["thread_id"] else (None, False)
+        )
+        client = by_email.get(sender) or by_id.get(thread_client or "")
+        msg["reminder_thread"] = bool(reminder)
         if sender == own_address.lower():
             skip("our own message")
+        elif sender.endswith("@" + internal_domain):
+            skip("our own staff")
         elif msg["automated"] or AUTOMATED.search(sender):
             skip("automatic mail")
-        elif sender not in by_email:
+        elif client is None:
             skip("not from a known client")
+        elif msg.get("own_forward"):
+            skip("forward of our own email")
         elif not msg["text"].strip():
             skip("no new text")
         elif dry_run:
             out["answered"] += 1
         else:
-            draft, dup = handle(by_email[sender], msg)
+            draft, dup = handle(client, msg)
             out["duplicates" if dup else "answered"] += 1
             out["drafts"].append({"draft_id": draft.id, "client_id": draft.client_id, "status": draft.status})
     return out
