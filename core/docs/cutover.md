@@ -1,0 +1,59 @@
+# Cutover runbook: from n8n to the RGF backend
+
+Status: DRAFT for Prince's approval. Nothing here has been done. Nothing goes live without his permission, and sending
+stays locked (OUTBOUND_ENABLED false) until he explicitly allows it.
+
+## What stays true throughout
+- One public link only: https://accounting.rareglobalfood.com (the production dashboard service).
+- rgf-core and dv-engine stay private. dashboard-staging is for testing only and is retired at the end.
+- The backend never writes to Zoho. Replies are drafts that a named person approves.
+- Roll back any wave to n8n with one call (`/v1/switches`); n8n workflows are archived only after proof.
+
+## Stage 0: staging is clean (done or in progress)
+- check_env on rgf-core-staging shows ok for every line except PUBLIC_BASE_URL and VOICE_WEBHOOK_SECRET.
+- gmail_intake and try_reply behave (promise recorded, no approval wording, handoff suppresses the reply).
+- Reply drafts page reviewed by the AR team for a week of real Gmail drafts (`AUTO_INTAKE_MINUTES=10` on staging).
+
+## Stage 1: production backend
+1. Create a NEW Dokploy compose service `rgf-core` (branch merged from core-backend), with a CLEAN database.
+   Do not copy the staging database.
+2. Set the same variables as staging (see check_env). New values: a fresh SERVICE_API_KEY, fresh CORE_POSTGRES_PASSWORD.
+3. Run the history import once with `--dry-run`, review the counts, then for real (the only step that reads n8n).
+4. Set CORE_URL and CORE_API_KEY on the production dashboard service. Redeploy it. Nothing switches yet.
+
+## Stage 2: public path for provider webhooks
+rgf-core is private, so the production dashboard domain must forward `/v1/webhooks/*` to rgf-core (this forwarding is
+NOT built yet; it is a small dashboard route or a Dokploy/Traefik path rule, decided when we start this stage).
+Then set PUBLIC_BASE_URL=https://accounting.rareglobalfood.com (no trailing slash).
+
+## Stage 3: move the waves one at a time (each is reversible)
+Order: read-only first, then drafts, sending last.
+1. Zoho sync and approvals (reads only).
+2. Context, escalations, reply drafts (internal only).
+3. Inbound channels, one provider at a time, each confirmed by a real test message from a test number:
+   - Email: turn on AUTO_INTAKE_MINUTES.
+   - WhatsApp: in Twilio, set the incoming-message URL to `<PUBLIC_BASE_URL>/v1/webhooks/whatsapp`.
+   - SMS and Viber: in Telerivet, edit the service URLs ("n8n AR Reply Agent (custom)" in Accounting Automation and
+     "Webhook Service" in Main Sales) to `<PUBLIC_BASE_URL>/v1/webhooks/sms`. Their secrets must be in SMS_WEBHOOK_SECRETS.
+     The Main Sales service is shared with the Sales team: tell them before editing it.
+   - Voice: in Vapi, point the tool URLs at `<PUBLIC_BASE_URL>/v1/webhooks/voice/tool/...` and the server URL at
+     `/v1/webhooks/voice/end-of-call`, with the x-vapi-secret header equal to VOICE_WEBHOOK_SECRET.
+4. Outbound (reminders, replies): only when Prince says so. Needs its own plan, test numbers first, per channel.
+
+## Stage 4: retire n8n
+- Archive the accounting workflows one at a time after a full week with no traffic on them (including 36 and 37).
+- Delete N8N_* variables from services; remove the history import tool and the old mirror/switch code.
+- Retire dashboard-staging and any n8n links.
+
+## Housekeeping before cutover
+- Rotate: ZOHO_EVENTS_SECRET, Twilio Auth Token, Telerivet service secrets, Vapi secret, any key ever pasted in chat.
+- Revoke the GitHub token that appears in the git remote URL.
+- Remove workflow 21's 5+ branch override; delete zz_TEMP workflows and test rows.
+- 176 queue rows are awaiting approval; keep approvals for Genesis BBQ Chicken Asia-SM North and Shang Global City
+  Properties; the three paid ones can be dropped.
+
+## Known limits at cutover
+- Viber and SMS attachments are not read yet (WhatsApp images and PDFs are).
+- Voice-note audio is not transcribed.
+- Viber replies are drafted only for contacts in the group "AR Collections - Viber".
+- Overview figures and reports on the new dashboard are not finished.
