@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     sms_webhook_secrets: str = ""
     sms_viber_route_id: str = ""
     sms_own_number: str = ""
+    # Viber replies from every client land in the shared Main Sales Telerivet project. Only contacts in the accounting
+    # group are ours; this is checked with a read-only lookup (API key of the Telerivet organisation).
+    telerivet_api_key: str = ""
+    telerivet_viber_project_id: str = "PJ0c188306515689f8"
+    ar_viber_group_id: str = "CG6dfae74aed188170"
     # WhatsApp: the signing token of the WhatsApp provider and the public address of this backend (the signature covers it).
     # The same Twilio Auth Token the other services already hold; either name works.
     twilio_account_sid: str = ""

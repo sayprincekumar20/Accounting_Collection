@@ -300,3 +300,92 @@ def test_attachment_text_is_added_to_the_message_the_agent_sees(db, monkeypatch)
         db, model=None, zoho=None, clients=clients, parsed=parsed2, read_media=lambda u: "[read: slip]"
     )
     assert seen["message"] == "here is the slip\n[read: slip]"
+
+
+class Reply:
+    def __init__(self, payload, status=200):
+        self.payload, self.status_code = payload, status
+
+    def json(self):
+        return self.payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class TeleHttp:
+    def __init__(self, *replies):
+        self.replies, self.calls = list(replies), []
+
+    def get(self, url, params=None, auth=None):
+        self.calls.append((url, params, auth))
+        return self.replies.pop(0)
+
+
+def test_viber_contact_in_the_accounting_group_is_ours():
+    from app.intake.telerivet import TelerivetReader
+
+    http = TeleHttp(Reply({"group_ids": ["CGx", "CGar"]}))
+    r = TelerivetReader("key", "PJ1", http)
+    assert r.in_group("CGar", contact_id="C1") is True
+    assert http.calls[0][0].endswith("/projects/PJ1/contacts/C1") and http.calls[0][2] == ("key", "")
+
+
+def test_viber_contact_outside_the_group_or_unknown_or_failing_is_not_ours():
+    from app.intake.telerivet import TelerivetReader
+
+    assert (
+        TelerivetReader("k", "P", TeleHttp(Reply({"group_ids": ["CGother"]}))).in_group(
+            "CGar", contact_id="C1"
+        )
+        is False
+    )
+    assert (
+        TelerivetReader("k", "P", TeleHttp(Reply({"data": []}))).in_group("CGar", phone="639171234567")
+        is False
+    )
+    assert TelerivetReader("k", "P", TeleHttp(Reply({}, 500))).in_group("CGar", contact_id="C1") is False
+
+
+def test_lookup_by_phone_when_the_event_has_no_contact_id():
+    from app.intake.telerivet import TelerivetReader
+
+    http = TeleHttp(Reply({"data": [{"group_ids": ["CGar"]}]}))
+    assert TelerivetReader("k", "P", http).in_group("CGar", phone="639171234567") is True
+    assert http.calls[0][1]["phone_number"] == "+639171234567"
+
+
+def test_only_viber_goes_through_the_group_check(monkeypatch):
+    from app.config import Settings
+
+    s = Settings(telerivet_api_key="", _env_file=None)
+    assert webhooks.viber_allowed(s, {"channel": "sms", "phone": "63917"}) is True
+    assert webhooks.viber_allowed(s, {"channel": "whatsapp", "phone": "63917"}) is True
+    assert webhooks.viber_allowed(s, {"channel": "viber", "phone": "63917"}) is False  # no key: fail closed
+
+    class Reader:
+        def in_group(self, gid, **k):
+            return k["contact_id"] == "C1"
+
+    s2 = Settings(telerivet_api_key="k", ar_viber_group_id="CGar", _env_file=None)
+    assert (
+        webhooks.viber_allowed(s2, {"channel": "viber", "phone": "63917", "contact_id": "C1"}, Reader())
+        is True
+    )
+    assert (
+        webhooks.viber_allowed(s2, {"channel": "viber", "phone": "63917", "contact_id": "C2"}, Reader())
+        is False
+    )
+
+
+def test_process_inbound_skips_a_conversation_the_gate_refuses(db):
+    from app.agent import inbound
+
+    clients = [{"client_id": CID, "phone": "09171234567"}]
+    parsed = {"channel": "viber", "phone": "639171234567", "text": "hi", "message_id": "V1"}
+    out = inbound.process_inbound(
+        db, model=None, zoho=None, clients=clients, parsed=parsed, allow=lambda p: False
+    )
+    assert out["result"] == "ignored"
+    assert db.scalar(select(func.count()).select_from(ClientMessage)) == 0

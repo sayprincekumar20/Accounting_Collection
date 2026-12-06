@@ -49,6 +49,7 @@ def parse_sms_event(body: dict[str, Any], *, viber_route_id: str, own_number: st
         "phone": phone,
         "text": text,
         "message_id": str(body["id"]),
+        "contact_id": str(body.get("contact_id") or ""),
     }
 
 

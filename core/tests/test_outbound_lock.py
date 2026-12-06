@@ -44,7 +44,8 @@ def test_there_is_no_sending_code_in_the_backend_yet():
     offenders = [
         p.name
         for p in app_dir.rglob("*.py")
-        if p.name not in ("outbound.py", "gmail.py") and forbidden.search(p.read_text(encoding="utf-8"))
+        if p.name not in ("outbound.py", "gmail.py", "telerivet.py")
+        and forbidden.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
 
@@ -69,3 +70,13 @@ def test_the_media_reader_can_only_download():
     )
     assert not re.search(r"\.(post|put|delete|patch)\(|Messages\.json|api\.twilio", text, re.I)
     assert text.count("client.get(") == 2
+
+
+def test_the_telerivet_reader_can_only_read():
+    """app/intake/telerivet.py looks up whether a contact is in a group. It must never gain a POST, PUT or DELETE, and
+    never reach the messages or services endpoints (a decision for the owner, made on purpose)."""
+    text = (Path(__file__).resolve().parent.parent / "app" / "intake" / "telerivet.py").read_text(
+        encoding="utf-8"
+    )
+    assert not re.search(r"\.(post|put|delete|patch)\(|/messages|/services|/send", text, re.I)
+    assert text.count("self.http.get(") == 2

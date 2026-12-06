@@ -12,11 +12,14 @@ from app.intake.channels import client_by_phone
 def process_inbound(
     session: Session, *, model: Any, zoho: Any, clients: list[dict[str, Any]], parsed: dict[str, Any],
     read_media: Callable[[str], str] | None = None,
+    allow: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """parsed = {channel, phone, text, message_id}. Returns {"result": ignored | duplicate | drafted, ...}."""
     client = client_by_phone(clients, parsed["phone"])
     if client is None:
         return {"result": "ignored", "why": "number does not belong to a known client"}
+    if allow is not None and not allow(parsed):
+        return {"result": "ignored", "why": "not a conversation this team handles"}
     text = parsed["text"]
     if parsed.get("attachment_url") and read_media is not None:
         note = read_media(parsed["attachment_url"])

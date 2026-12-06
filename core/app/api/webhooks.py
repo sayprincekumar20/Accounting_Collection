@@ -21,9 +21,25 @@ from app.intake.channels import (
     whatsapp_signature_ok,
 )
 from app.intake.media import read_attachment
+from app.intake.telerivet import TelerivetReader
 
 router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
 log = logging.getLogger("rgf.webhooks")
+
+
+def viber_allowed(settings: Settings, parsed: dict[str, Any], reader: Any = None) -> bool:
+    """Viber replies from all clients arrive together; only contacts in the accounting group are ours.
+    Without the Telerivet key the answer is no (a wrong draft is worse than a missed one that the AR team can still see)."""
+    if parsed.get("channel") != "viber":
+        return True
+    if reader is None:
+        if not settings.telerivet_api_key:
+            log.error("viber message ignored: TELERIVET_API_KEY is not set")
+            return False
+        reader = TelerivetReader(settings.telerivet_api_key, settings.telerivet_viber_project_id)
+    return reader.in_group(
+        settings.ar_viber_group_id, contact_id=parsed.get("contact_id", ""), phone=parsed["phone"]
+    )
 
 
 def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
@@ -51,6 +67,7 @@ def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
                     clients=clients,
                     zoho=ZohoClient(settings),
                     model=model,
+                    allow=lambda p: viber_allowed(settings, p),
                     read_media=lambda url: read_attachment(
                         url,
                         account_sid=settings.twilio_account_sid,
