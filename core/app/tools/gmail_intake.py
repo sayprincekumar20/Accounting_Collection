@@ -4,6 +4,7 @@ Docker Terminal, one line, no quotes:
     python -m app.tools.gmail_intake              (look only: shows what it WOULD answer, changes nothing)
     python -m app.tools.gmail_intake --run        (answers: stores the messages and draft replies, uses OpenAI)
     python -m app.tools.gmail_intake --run --hours 6 --limit 20
+    python -m app.tools.gmail_intake --include-test-account   (staging only: also answers ZOHO FORM TEST ACCOUNT)
 Needs GMAIL_* and OPENAI_API_KEY on this service. It never marks, labels or sends mail.
 """
 
@@ -18,6 +19,7 @@ from app.agent.service import handle_inbound
 from app.config import get_settings
 from app.db import get_engine
 from app.domain.approval_scope import multibranch_client_ids
+from app.domain.test_account import with_test_account
 from app.intake.gmail import GmailClient, run_intake
 
 
@@ -31,6 +33,9 @@ def main() -> None:
     p.add_argument("--run", action="store_true", help="answer for real (default: look only)")
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--limit", type=int, default=30)
+    p.add_argument(
+        "--include-test-account", action="store_true", help="staging only: treat the test account as a client"
+    )
     a = p.parse_args()
     s = get_settings()
     gmail = GmailClient(s)
@@ -42,6 +47,8 @@ def main() -> None:
         raise SystemExit("OPENAI_API_KEY is not set on this service.")
     with Session(get_engine()) as session:
         clients = build_clients(session, s, datetime.now(UTC).date().isoformat())
+        if a.include_test_account:
+            clients = with_test_account(clients, s.app_env)
         multi = multibranch_client_ids(clients)
         for c in clients:
             c["_multibranch"] = c["client_id"] in multi
