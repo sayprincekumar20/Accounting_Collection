@@ -17,6 +17,7 @@ from app.domain.approval_scope import multibranch_client_ids
 from app.intake.gmail import GmailClient, run_intake
 from app.intake.threads import inbound_args, make_thread_lookup
 from app.senders.dispatch import dispatch
+from app.senders.gmail_mark_read import mark_as_read
 
 log = logging.getLogger("rgf.intake")
 WINDOW_HOURS = 12
@@ -63,7 +64,8 @@ def run_once(
                                   actor="automatic intake", send=send, **inbound_args(client, msg))  # fmt: skip
 
         return run_intake(gmail, clients=clients, handle=handle, own_address=s.gmail_business_email,
-                          since_hours=WINDOW_HOURS, limit=LIMIT, thread_lookup=make_thread_lookup(session))  # fmt: skip
+                          since_hours=WINDOW_HOURS, limit=LIMIT, thread_lookup=make_thread_lookup(session),
+                          mark_read=(lambda mid: mark_as_read(s, mid)) if s.outbound_enabled else None)  # fmt: skip
 
 
 async def loop(minutes: float) -> None:

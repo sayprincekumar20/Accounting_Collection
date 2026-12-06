@@ -150,7 +150,7 @@ def client_by_email(clients: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 def run_intake(
     gmail: Any, *, clients: list[dict[str, Any]], handle: Any, own_address: str, since_hours: int = 24, limit: int = 50,
-    dry_run: bool = False, thread_lookup: Any = None, internal_domain: str = "rareglobalfood.com",
+    dry_run: bool = False, thread_lookup: Any = None, internal_domain: str = "rareglobalfood.com", mark_read: Any = None,
 ) -> dict[str, Any]:  # fmt: skip
     """handle(client, msg) -> (draft, duplicate). Same rules as the n8n flow: bounces, our own staff and a forward of our own
     email are never answered; the client is found by email address, then by the reminder thread the mail sits in.
@@ -158,7 +158,18 @@ def run_intake(
     the agent may answer (a reply on a reminder thread) or must stay silent (AR replies)."""
     by_email = client_by_email(clients)
     by_id = {c["client_id"]: c for c in clients}
-    out: dict[str, Any] = {"read": 0, "answered": 0, "duplicates": 0, "skipped": {}, "drafts": []}
+    out: dict[str, Any] = {"read": 0, "answered": 0, "duplicates": 0, "skipped": {}, "drafts": [],
+           "marked_read": 0, "mark_read_errors": 0}  # fmt: skip
+
+    def done(mid: str) -> None:
+        """Mark a handled email read (never for dry runs). A failure is counted, never raised."""
+        if mark_read is None or dry_run:
+            return
+        try:
+            mark_read(mid)
+            out["marked_read"] += 1
+        except Exception:
+            out["mark_read_errors"] += 1
 
     def skip(why: str) -> None:
         out["skipped"][why] = out["skipped"].get(why, 0) + 1
@@ -182,6 +193,7 @@ def run_intake(
             skip("not from a known client")
         elif msg.get("own_forward"):
             skip("forward of our own email")
+            done(mid)
         elif not msg["text"].strip():
             skip("no new text")
         elif dry_run:
@@ -190,4 +202,8 @@ def run_intake(
             draft, dup = handle(client, msg)
             out["duplicates" if dup else "answered"] += 1
             out["drafts"].append({"draft_id": draft.id, "client_id": draft.client_id, "status": draft.status})
+            if (
+                draft.status == "sent"
+            ):  # only mail the agent really answered; the rest stays unread for the AR team
+                done(mid)
     return out
