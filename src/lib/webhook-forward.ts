@@ -1,0 +1,51 @@
+// SERVER-ONLY. Provider webhooks (Telerivet SMS and Viber, Twilio WhatsApp, Vapi voice) arrive on the public dashboard
+// address and are passed, untouched, to the private backend, which checks each provider's own secret or signature.
+// Only the exact webhook paths are forwarded, only POST, and only the headers the providers use: the dashboard's
+// cookies, login and the backend's API key never travel with them. Nothing here sends a message.
+import { coreConfig } from "./core-client";
+
+const PATHS = new Set([
+  "/v1/webhooks/sms",
+  "/v1/webhooks/whatsapp",
+  "/v1/webhooks/voice/end-of-call",
+  "/v1/webhooks/voice/tool/record-promise",
+  "/v1/webhooks/voice/tool/notify-ar",
+  "/v1/webhooks/voice/tool/flag-account",
+]);
+const FORWARDED_HEADERS = ["content-type", "x-twilio-signature", "x-vapi-secret"];
+const MAX_BYTES = 2_000_000;
+
+export const isForwardablePath = (path: string) => PATHS.has(path);
+
+const plain = (status: number, text: string) =>
+  new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+
+export async function forwardWebhook(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  if (!isForwardablePath(url.pathname)) return plain(404, "Not found");
+  if (request.method !== "POST") return plain(405, "Method not allowed");
+  const cfg = await coreConfig();
+  if (!cfg) return plain(503, "Backend not configured");
+  const body = await request.arrayBuffer();
+  if (body.byteLength > MAX_BYTES) return plain(413, "Too large");
+  const headers = new Headers();
+  for (const name of FORWARDED_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  try {
+    const res = await fetch(`${cfg.url}${url.pathname}${url.search}`, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    const out = new Headers();
+    const type = res.headers.get("content-type");
+    if (type) out.set("Content-Type", type);
+    return new Response(await res.arrayBuffer(), { status: res.status, headers: out });
+  } catch (err) {
+    console.error("[webhook-forward] backend unreachable:", String(err).slice(0, 120));
+    return plain(502, "Backend not reachable");
+  }
+}

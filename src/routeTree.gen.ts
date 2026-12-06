@@ -91,6 +91,7 @@ import { Route as ApiOutboundMediaTokenRouteImport } from './routes/api/outbound
 import { Route as ApiReminderPreviewRouteImport } from './routes/api/reminder.preview'
 import { Route as ApiReminderSendRouteImport } from './routes/api/reminder.send'
 import { Route as ApiUploadTokenRouteImport } from './routes/api/upload.$token'
+import { Route as V1WebhooksSplatRouteImport } from './routes/v1.webhooks.$'
 import { Route as VerificationBatchesIndexRouteImport } from './routes/verification.batches.index'
 import { Route as VerificationBatchesBatchIdRouteImport } from './routes/verification.batches.$batchId'
 import { Route as ApiDvRequestsRequestIdResendRouteImport } from './routes/api/dv-requests.$requestId.resend'
@@ -511,6 +512,11 @@ const ApiUploadTokenRoute = ApiUploadTokenRouteImport.update({
   path: '/api/upload/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V1WebhooksSplatRoute = V1WebhooksSplatRouteImport.update({
+  id: '/v1/webhooks/$',
+  path: '/v1/webhooks/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerificationBatchesIndexRoute =
   VerificationBatchesIndexRouteImport.update({
     id: '/verification/batches/',
@@ -641,6 +647,7 @@ export interface FileRoutesByFullPath {
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
+  '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches/': typeof VerificationBatchesIndexRoute
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
@@ -733,6 +740,7 @@ export interface FileRoutesByTo {
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
+  '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches': typeof VerificationBatchesIndexRoute
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
@@ -826,6 +834,7 @@ export interface FileRoutesById {
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
+  '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches/': typeof VerificationBatchesIndexRoute
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
@@ -920,6 +929,7 @@ export interface FileRouteTypes {
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
+    | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches/'
     | '/api/dv-requests/$requestId/resend'
@@ -1012,6 +1022,7 @@ export interface FileRouteTypes {
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
+    | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches'
     | '/api/dv-requests/$requestId/resend'
@@ -1104,6 +1115,7 @@ export interface FileRouteTypes {
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
+    | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches/'
     | '/api/dv-requests/$requestId/resend'
@@ -1195,6 +1207,7 @@ export interface RootRouteChildren {
   ApiReminderPreviewRoute: typeof ApiReminderPreviewRoute
   ApiReminderSendRoute: typeof ApiReminderSendRoute
   ApiUploadTokenRoute: typeof ApiUploadTokenRouteWithChildren
+  V1WebhooksSplatRoute: typeof V1WebhooksSplatRoute
   VerificationBatchesBatchIdRoute: typeof VerificationBatchesBatchIdRoute
   VerificationBatchesIndexRoute: typeof VerificationBatchesIndexRoute
 }
@@ -1775,6 +1788,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v1/webhooks/$': {
+      id: '/v1/webhooks/$'
+      path: '/v1/webhooks/$'
+      fullPath: '/v1/webhooks/$'
+      preLoaderRoute: typeof V1WebhooksSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/verification/batches/': {
       id: '/verification/batches/'
       path: '/verification/batches'
@@ -1970,6 +1990,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReminderPreviewRoute: ApiReminderPreviewRoute,
   ApiReminderSendRoute: ApiReminderSendRoute,
   ApiUploadTokenRoute: ApiUploadTokenRouteWithChildren,
+  V1WebhooksSplatRoute: V1WebhooksSplatRoute,
   VerificationBatchesBatchIdRoute: VerificationBatchesBatchIdRoute,
   VerificationBatchesIndexRoute: VerificationBatchesIndexRoute,
 }
