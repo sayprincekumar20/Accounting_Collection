@@ -14,7 +14,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("client_messages", sa.Column("thread_id", sa.String(200), server_default="", nullable=False))
+    op.add_column(
+        "client_messages", sa.Column("thread_id", sa.String(200), server_default="", nullable=False)
+    )
     op.create_index("ix_client_messages_thread_id", "client_messages", ["thread_id"])
     op.drop_table("channel_modes")
 
