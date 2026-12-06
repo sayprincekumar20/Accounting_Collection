@@ -49,8 +49,8 @@ Order: read-only first, then drafts, sending last.
 - Rotate: ZOHO_EVENTS_SECRET, Twilio Auth Token, Telerivet service secrets, Vapi secret, any key ever pasted in chat.
 - Revoke the GitHub token that appears in the git remote URL.
 - Remove workflow 21's 5+ branch override; delete zz_TEMP workflows and test rows.
-- 176 queue rows are awaiting approval; keep approvals for Genesis BBQ Chicken Asia-SM North and Shang Global City
-  Properties; the three paid ones can be dropped.
+- The queue rows still awaiting approval and the approvals to keep are listed in the owner's notes (no customer names
+  in this repository).
 
 ## Known limits at cutover
 - Viber and SMS attachments are not read yet (WhatsApp images and PDFs are).
