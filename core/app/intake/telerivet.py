@@ -32,6 +32,14 @@ class TelerivetReader:
         rows = r.json().get("data") or []
         return self._groups(rows[0]) if rows else []
 
+    def group_exists(self, group_id: str) -> bool:
+        """Does this group id exist in the project? (A wrong AR_VIBER_GROUP_ID would silently drop every Viber reply.)"""
+        r = self.http.get(f"{BASE}/projects/{self.project_id}/groups/{group_id}", auth=self.auth)
+        if r.status_code == 404:
+            return False
+        r.raise_for_status()
+        return True
+
     def in_group(self, group_id: str, *, contact_id: str = "", phone: str = "") -> bool:
         """False when the contact is unknown or the lookup fails: a missed draft is safer than a wrong one."""
         try:

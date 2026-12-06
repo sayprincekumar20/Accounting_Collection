@@ -80,7 +80,7 @@ def test_the_telerivet_reader_can_only_read():
         encoding="utf-8"
     )
     assert not re.search(r"\.(post|put|delete|patch)\(|/messages|/services|/send", text, re.I)
-    assert text.count("self.http.get(") == 2
+    assert text.count("self.http.get(") == 3
 
 
 def test_every_sender_checks_the_lock_before_any_request():
