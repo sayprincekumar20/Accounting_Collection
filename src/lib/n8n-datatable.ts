@@ -195,6 +195,45 @@ async function loadApprovals<T>(dataTableId: string, q: TableQuery): Promise<Dat
   }
 }
 
+// The Messages page tables: read from the backend once `wave3.messages` is on `core`; n8n otherwise (and whenever
+// the backend cannot answer). message_logs stays on n8n until the reminder wave moves.
+const MESSAGE_TABLES: Record<string, string> = {
+  "2WtfkEaHiBSzgItW": "conversations",
+  ANfkZZDIrDuC4RjK: "escalations",
+  JyGFOqTqI3QXHJbb: "promise_history",
+};
+
+async function loadMessageTable<T>(
+  dataTableId: string,
+  q: TableQuery,
+): Promise<DataTableResult<T>> {
+  if ((await switchMode("wave3.messages")) === "core") {
+    try {
+      const res = await coreFetch(`/v1/compat/tables/${MESSAGE_TABLES[dataTableId]}`, {
+        method: "GET",
+        actor: "dashboard",
+        timeoutMs: 60_000,
+      });
+      if (res.ok) {
+        let rows = ((await res.json()) as { rows?: Record<string, unknown>[] }).rows ?? [];
+        if (q.sinceDays) {
+          const since = Date.now() - q.sinceDays * 86400000;
+          const col = q.dateColumn ?? "timestamp";
+          rows = rows.filter((r) => (new Date(String(r[col] ?? "")).getTime() || 0) >= since);
+        }
+        return { rows: rows as T[], truncated: false };
+      }
+      console.warn("[n8n-datatable] backend messages answered", res.status, ": using n8n");
+    } catch (err) {
+      console.warn(
+        "[n8n-datatable] backend messages unreachable: using n8n:",
+        String(err).slice(0, 120),
+      );
+    }
+  }
+  return loadTable<T>(dataTableId, q);
+}
+
 function startLoad<T>(dataTableId: string, q: TableQuery): Promise<DataTableResult<T>> {
   const key = keyOf(dataTableId, q);
   const p = (
@@ -202,7 +241,9 @@ function startLoad<T>(dataTableId: string, q: TableQuery): Promise<DataTableResu
       ? loadClients<T>(dataTableId, q)
       : dataTableId === APPROVALS_TABLE_ID
         ? loadApprovals<T>(dataTableId, q)
-        : loadTable<T>(dataTableId, q)
+        : dataTableId in MESSAGE_TABLES
+          ? loadMessageTable<T>(dataTableId, q)
+          : loadTable<T>(dataTableId, q)
   )
     .then(async (value) => {
       const entry = { at: Date.now(), value };
