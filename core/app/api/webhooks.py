@@ -14,6 +14,7 @@ from app.config import Settings, get_settings
 from app.db import get_engine, get_session
 from app.domain.approval_scope import multibranch_client_ids
 from app.domain.cycle import manila_today
+from app.domain.test_account import with_test_account
 from app.intake.channels import (
     parse_sms_event,
     parse_whatsapp_form,
@@ -58,6 +59,7 @@ def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
                 return
             with Session(get_engine()) as session:
                 clients = build_clients(session, settings, manila_today())
+                clients = with_test_account(clients, settings.app_env, settings.test_account_phone)
                 multi = multibranch_client_ids(clients)
                 for c in clients:
                     c["_multibranch"] = c["client_id"] in multi

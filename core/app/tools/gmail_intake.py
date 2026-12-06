@@ -49,7 +49,7 @@ def main() -> None:
     with Session(get_engine()) as session:
         clients = build_clients(session, s, datetime.now(UTC).date().isoformat())
         if a.include_test_account:
-            clients = with_test_account(clients, s.app_env)
+            clients = with_test_account(clients, s.app_env, s.test_account_phone)
         multi = multibranch_client_ids(clients)
         for c in clients:
             c["_multibranch"] = c["client_id"] in multi

@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     whatsapp_auth_token: str = Field(
         "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
     )
+    # Staging only: the phone of the ZOHO FORM TEST ACCOUNT, so a text from it is matched. Never used in production.
+    test_account_phone: str = ""
     public_base_url: str = ""
     # Voice: the secret the voice provider sends with its webhooks.
     voice_webhook_secret: str = ""
