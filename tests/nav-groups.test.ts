@@ -22,7 +22,6 @@ describe("nav groups", () => {
       "/whatsapp",
       "/voice",
       "/notifications",
-      "/drafts",
     ];
     for (const p of old) expect(groupFor(p), p).toBeDefined();
   });

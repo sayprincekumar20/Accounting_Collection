@@ -53,9 +53,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Escalations", to: "/escalations" },
       { label: "Promises", to: "/promises" },
       { label: "Worklist", to: "/worklist" },
-      { label: "Reply drafts", to: "/drafts" },
     ],
-    has: exact("/escalations", "/promises", "/worklist", "/drafts"),
+    has: exact("/escalations", "/promises", "/worklist"),
   },
   {
     id: "messages",
