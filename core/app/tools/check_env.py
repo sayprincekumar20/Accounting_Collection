@@ -42,6 +42,9 @@ def report(s: Settings) -> tuple[list[str], bool]:
         ("WhatsApp", [("TWILIO_AUTH_TOKEN (or WHATSAPP_AUTH_TOKEN)", s.whatsapp_auth_token),
                       ("TWILIO_ACCOUNT_SID", s.twilio_account_sid), ("PUBLIC_BASE_URL", s.public_base_url)]),
         ("Voice", [("VOICE_WEBHOOK_SECRET", s.voice_webhook_secret)]),
+        ("Sending (only used once you allow it)", [("TELERIVET_PROJECT_ID", s.telerivet_project_id),
+                                                   ("TELERIVET_SMS_PHONE_ID", s.telerivet_sms_phone_id),
+                                                   ("TWILIO_WHATSAPP_NUMBER", s.twilio_whatsapp_number)]),
     ]  # fmt: skip
     lines, bad = [], False
     for title, items in groups:

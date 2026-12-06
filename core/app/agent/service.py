@@ -1,6 +1,8 @@
-"""Handles one inbound client message: store it, run the reply agent, store the draft. Never sends anything."""
+"""Handles one inbound client message: store it, run the reply agent, store the answer. The answer goes out by itself only
+when the channel is in auto mode, the guards passed, AND the outbound lock is open. Otherwise it waits as a draft."""
 
-from datetime import datetime
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -10,12 +12,15 @@ from app import audit
 from app.agent.graph import run_agent
 from app.domain.approvals import company_key
 from app.models import ReplyDraft
+from app.outbound import OutboundDisabled
+from app.services import channel_modes
 from app.services import context as svc
 
 
 def handle_inbound(
     session: Session, *, model: Any, zoho: Any, client: dict[str, Any], channel: str, message: str,
     external_id: str | None = None, subject: str = "", occurred_at: datetime | None = None, actor: str = "agent",
+    reply_to: dict[str, Any] | None = None, send: Callable[..., dict[str, Any]] | None = None,
 ) -> tuple[ReplyDraft, bool]:  # fmt: skip
     """Returns (draft, duplicate). The same channel + external_id is answered once."""
     cid = client["client_id"]
@@ -36,9 +41,45 @@ def handle_inbound(
         reply_text=result["reply_text"], status="suppressed" if result["suppressed"] else "draft",
         summary=result["summary"], notified_ar=result["notified_ar"], promise_recorded=result["promise_recorded"],
         guard_notes=result["guard_notes"], tool_log=result["tool_log"], model=str(getattr(model, "model_name", "")),
+        reply_to=reply_to or {},
     )  # fmt: skip
     session.add(draft)
     audit.record(session, actor="agent", action="agent.draft", subject_type="client", subject_id=cid,
                  detail={"status": draft.status, "notified_ar": draft.notified_ar})  # fmt: skip
     session.commit()
+    if send is not None and draft.status == "draft" and channel_modes.get_mode(session, channel) == "auto":
+        send_draft(session, draft, send=send, who="agent (automatic)")
     return draft, False
+
+
+def send_draft(session: Session, draft: ReplyDraft, *, send: Callable[..., dict[str, Any]], who: str) -> bool:
+    """Sends the draft to the address it came from. Returns True when it went out. A locked outbound, a missing address or a
+    provider error leaves the draft as it was (with a note) so a person can see it and decide."""
+    note = ""
+    try:
+        if not draft.reply_to:
+            raise RuntimeError("no address to reply to")
+        send(draft.channel, draft.reply_to, draft.reply_text)
+    except OutboundDisabled:
+        note = "Not sent: outbound sending is locked"
+    except Exception as exc:  # noqa: BLE001 - the provider's error text is shown to the AR team, never raised to a client
+        note = f"Not sent: {str(exc)[:200]}"
+        draft.send_error = note
+    if note:
+        if note not in draft.guard_notes:
+            draft.guard_notes = [*draft.guard_notes, note]
+        session.commit()
+        return False
+    now = datetime.now(UTC)
+    draft.status, draft.sent_at, draft.send_error = "sent", now, ""
+    if not draft.reviewed_by:
+        draft.reviewed_by, draft.reviewed_at = who, now
+    svc.add_message(
+        session, actor=who, client_id=draft.client_id,
+        data={"channel": draft.channel, "direction": "out", "subject": str(draft.reply_to.get("subject", "")),
+              "body": draft.reply_text, "external_id": f"reply-{draft.id}", "occurred_at": now, "source": "agent"},
+    )  # fmt: skip
+    audit.record(session, actor=who, action="agent.sent", subject_type="reply_draft", subject_id=str(draft.id),
+                 detail={"channel": draft.channel})  # fmt: skip
+    session.commit()
+    return True

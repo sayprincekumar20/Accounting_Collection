@@ -22,6 +22,7 @@ from app.intake.channels import (
 )
 from app.intake.media import read_attachment
 from app.intake.telerivet import TelerivetReader
+from app.senders.dispatch import dispatch
 
 router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
 log = logging.getLogger("rgf.webhooks")
@@ -68,6 +69,7 @@ def get_inbound_runner(settings: Settings = Depends(get_settings)) -> Any:
                     zoho=ZohoClient(settings),
                     model=model,
                     allow=lambda p: viber_allowed(settings, p),
+                    send=lambda ch, to, text: dispatch(ch, to, text, settings=settings),
                     read_media=lambda url: read_attachment(
                         url,
                         account_sid=settings.twilio_account_sid,

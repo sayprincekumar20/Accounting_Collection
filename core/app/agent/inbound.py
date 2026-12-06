@@ -13,6 +13,7 @@ def process_inbound(
     session: Session, *, model: Any, zoho: Any, clients: list[dict[str, Any]], parsed: dict[str, Any],
     read_media: Callable[[str], str] | None = None,
     allow: Callable[[dict[str, Any]], bool] | None = None,
+    send: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """parsed = {channel, phone, text, message_id}. Returns {"result": ignored | duplicate | drafted, ...}."""
     client = client_by_phone(clients, parsed["phone"])
@@ -26,7 +27,7 @@ def process_inbound(
         text = note if text.startswith("[The client sent an attachment]") else f"{text}\n{note}"
     draft, duplicate = handle_inbound(
         session, model=model, zoho=zoho, client=client, channel=parsed["channel"], message=text,
-        external_id=f"{parsed['channel']}-{parsed['message_id']}",
+        external_id=f"{parsed['channel']}-{parsed['message_id']}", reply_to={"phone": parsed["phone"]}, send=send,
     )  # fmt: skip
     return {"result": "duplicate" if duplicate else "drafted", "client_id": client["client_id"], "draft_id": draft.id,
             "status": draft.status}  # fmt: skip

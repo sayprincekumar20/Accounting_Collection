@@ -45,6 +45,7 @@ def test_there_is_no_sending_code_in_the_backend_yet():
         p.name
         for p in app_dir.rglob("*.py")
         if p.name not in ("outbound.py", "gmail.py", "telerivet.py")
+        and p.parent.name != "senders"
         and forbidden.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
@@ -80,3 +81,13 @@ def test_the_telerivet_reader_can_only_read():
     )
     assert not re.search(r"\.(post|put|delete|patch)\(|/messages|/services|/send", text, re.I)
     assert text.count("self.http.get(") == 2
+
+
+def test_every_sender_checks_the_lock_before_any_request():
+    """In app/senders each function that makes a request must call ensure_allowed first (the folder is the only place
+    allowed to hold the providers' sending addresses)."""
+    folder = Path(__file__).resolve().parent.parent / "app" / "senders"
+    for p in folder.glob("*.py"):
+        text = p.read_text(encoding="utf-8")
+        if ".post(" in text:
+            assert text.index("ensure_allowed(") < text.index(".post("), p.name

@@ -421,3 +421,19 @@ class ReplyDraft(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_by: Mapped[str] = mapped_column(String(80), default="")
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Where the answer goes (the number or address the client wrote from) and the outcome of sending it.
+    reply_to: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    send_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class ChannelMode(Base):
+    """Per channel: 'review' (a person approves each reply) or 'auto' (the agent sends when the guards pass)."""
+
+    __tablename__ = "channel_modes"
+    __table_args__ = (CheckConstraint("mode in ('review','auto')", name="ck_channel_modes_mode"),)
+
+    channel: Mapped[str] = mapped_column(String(30), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(10), default="review")
+    updated_by: Mapped[str] = mapped_column(String(80), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

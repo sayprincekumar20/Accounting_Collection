@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
+    gmail_send_refresh_token: str = ""  # only if the token above does not have the gmail.send permission
     # Inbound channel webhooks (no sending). Secrets are read from the service environment only.
     # SMS and Viber replies both arrive from the SMS gateway; its shared secrets (comma separated), the id of the
     # Viber route and our own gateway number (replies from it are ignored).
@@ -42,11 +43,14 @@ class Settings(BaseSettings):
     # Viber replies from every client land in the shared Main Sales Telerivet project. Only contacts in the accounting
     # group are ours; this is checked with a read-only lookup (API key of the Telerivet organisation).
     telerivet_api_key: str = ""
+    telerivet_project_id: str = ""  # the Accounting Automation project (its SMS phone sends the SMS replies)
+    telerivet_sms_phone_id: str = ""
     telerivet_viber_project_id: str = "PJ0c188306515689f8"
     ar_viber_group_id: str = "CG6dfae74aed188170"
     # WhatsApp: the signing token of the WhatsApp provider and the public address of this backend (the signature covers it).
     # The same Twilio Auth Token the other services already hold; either name works.
     twilio_account_sid: str = ""
+    twilio_whatsapp_number: str = ""
     whatsapp_auth_token: str = Field(
         "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
     )

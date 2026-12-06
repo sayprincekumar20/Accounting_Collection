@@ -7,12 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.agent.service import handle_inbound
+from app.agent.service import handle_inbound, send_draft
 from app.api.context import actor_name, known_client
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import ClientMessage, ReplyDraft
 from app.security import acting_user, require_service
+from app.senders.dispatch import dispatch
+from app.services import channel_modes
 from app.zoho_client import ZohoClient, direct_enabled
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"], dependencies=[Depends(require_service)])
@@ -46,7 +48,7 @@ def _draft_out(d: ReplyDraft, inbound_text: str = "") -> dict[str, Any]:
         "id": d.id, "client_id": d.client_id, "channel": d.channel, "inbound_message_id": d.inbound_message_id,
         "reply_text": d.reply_text, "status": d.status, "summary": d.summary, "notified_ar": d.notified_ar,
         "promise_recorded": d.promise_recorded, "guard_notes": d.guard_notes, "tool_log": d.tool_log,
-        "model": d.model, "inbound_text": inbound_text, "created_at": d.created_at, "reviewed_by": d.reviewed_by, "reviewed_at": d.reviewed_at,
+        "model": d.model, "inbound_text": inbound_text, "sent_at": d.sent_at, "send_error": d.send_error, "created_at": d.created_at, "reviewed_by": d.reviewed_by, "reviewed_at": d.reviewed_at,
     }  # fmt: skip
 
 
@@ -108,6 +110,51 @@ def review_draft(
                  detail={"status": item.status})  # fmt: skip
     session.commit()
     return _draft_out(d, _inbound_text(session, d))
+
+
+@router.post("/drafts/{draft_id}/send")
+def send_approved_draft(
+    draft_id: int,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: str = Depends(acting_user),
+) -> dict[str, Any]:
+    """Sends a draft a person approved. Does nothing (and says why) while the outbound lock is on."""
+    d = session.get(ReplyDraft, draft_id)
+    if d is None:
+        raise HTTPException(status_code=404, detail="draft not found")
+    if d.status != "approved":
+        raise HTTPException(
+            status_code=409, detail=f"only an approved draft can be sent (this one is {d.status})"
+        )
+    sent = send_draft(
+        session, d, send=lambda ch, to, text: dispatch(ch, to, text, settings=settings), who=who
+    )
+    return {"sent": sent, "draft": _draft_out(d, _inbound_text(session, d))}
+
+
+class ModeRequest(BaseModel):
+    mode: Literal["review", "auto"]
+
+
+@router.get("/modes")
+def list_modes(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    return {"modes": channel_modes.all_modes(session), "outbound_enabled": settings.outbound_enabled}
+
+
+@router.put("/modes/{channel}")
+def set_mode(
+    channel: str, item: ModeRequest, session: Session = Depends(get_session), who: str = Depends(acting_user)
+) -> dict[str, Any]:
+    """review: a person approves each reply. auto: the agent sends its own reply when the guards pass. Either way nothing
+    is sent while the outbound lock is on."""
+    try:
+        channel_modes.set_mode(session, channel=channel, mode=item.mode, who=who)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"modes": channel_modes.all_modes(session)}
 
 
 __all__ = ["router", "ClientMessage"]

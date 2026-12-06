@@ -103,7 +103,7 @@ def parse_message(raw: dict[str, Any]) -> dict[str, Any]:
         when = datetime.fromtimestamp(int(raw.get("internalDate", "0")) / 1000, UTC)
     return {
         "id": raw["id"], "thread_id": raw.get("threadId", ""), "from": parseaddr(headers.get("from", ""))[1].lower(),
-        "subject": headers.get("subject", ""), "occurred_at": when,
+        "subject": headers.get("subject", ""), "occurred_at": when, "message_id_header": headers.get("message-id", ""),
         "automated": bool(headers.get("auto-submitted", "no").lower() != "no" or headers.get("x-autoreply")
                           or headers.get("precedence", "").lower() in ("bulk", "auto_reply", "junk")),
         "text": strip_quote(_text_of(raw.get("payload", {}))),
