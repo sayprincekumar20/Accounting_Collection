@@ -13,6 +13,7 @@ from app.db import get_session
 from app.models import Statement
 from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
+from app.services.statement_pdf import statement_filename
 from app.services.statements import (
     ClientNotFound,
     StatementChanged,
@@ -67,7 +68,7 @@ def preview(
     data = _data(n8n, body)
     return Response(
         content=preview_pdf(data), media_type="application/pdf",
-        headers={"X-Content-Hash": data["content_hash"], "Content-Disposition": 'inline; filename="statement-preview.pdf"', "Cache-Control": "no-store"},
+        headers={"X-Content-Hash": data["content_hash"], "Content-Disposition": f'inline; filename="{statement_filename(data["client_name"], data["as_of"])}"', "Cache-Control": "no-store"},
     )  # fmt: skip
 
 

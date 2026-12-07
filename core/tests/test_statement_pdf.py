@@ -110,3 +110,25 @@ def test_the_logo_is_listed_as_package_data_so_the_docker_image_ships_it():
 
     text = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
     assert "[tool.setuptools.package-data]" in text and "assets/*.png" in text
+
+
+def test_every_statement_carries_a_rare_background_and_only_a_preview_says_preview(monkeypatch):
+    import app.services.statement_pdf as mod
+
+    data = data_for([inv("A", 5)])
+    with_mark = text_of(render_statement(data, preview=False)).count("RARE")
+    preview_marks = text_of(render_statement(data, preview=True)).count("RARE")
+    monkeypatch.setattr(mod, "_rare_mark", lambda canvas: None)
+    without = text_of(render_statement(data, preview=False)).count("RARE")
+    assert with_mark == without + 1
+    assert preview_marks == without + 1
+
+
+def test_the_file_name_has_the_customer_and_the_date():
+    from app.services.statement_pdf import statement_filename
+
+    assert (
+        statement_filename("(MANILA WET MARKET) FOUR C'S MEAT TRADING", "11/25/2026")
+        == "(MANILA WET MARKET) FOUR C'S MEAT TRADING - Statement - 2026-11-25.pdf"
+    )
+    assert statement_filename('A/B: "C"?', "1/5/2026") == "A B C - Statement - 2026-01-05.pdf"

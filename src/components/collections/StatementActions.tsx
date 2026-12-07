@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FileSearch } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { statementFileName } from "@/lib/statement-file";
 import { useStatements } from "@/components/collections/statements-data";
 
 type Phase = "loading" | "ready" | "confirming" | "confirmed" | "error";
@@ -108,7 +109,7 @@ function StatementDialog(props: {
         {url && (phase === "ready" || phase === "confirming" || phase === "confirmed") ? (
           <iframe
             title="Statement preview"
-            src={url}
+            src={`${url}#toolbar=0`}
             className="h-[60vh] w-full rounded border border-border"
           />
         ) : null}
@@ -128,6 +129,15 @@ function StatementDialog(props: {
           >
             Close
           </button>
+          {url ? (
+            <a
+              href={url}
+              download={statementFileName(clientName)}
+              className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold hover:bg-muted"
+            >
+              Download PDF
+            </a>
+          ) : null}
           {canConfirm && phase === "ready" ? (
             <button
               type="button"

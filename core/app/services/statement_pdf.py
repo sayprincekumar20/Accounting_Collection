@@ -3,6 +3,7 @@
 OVERDUE, yellow TOTAL). No Google Drive, no network, nothing sent."""
 
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -39,18 +40,45 @@ def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _watermark(canvas: Any, doc: Any) -> None:
+def statement_filename(client_name: str, as_of: str) -> str:
+    """'<customer> - Statement - YYYY-MM-DD.pdf' (as_of is M/D/YYYY, as printed on the statement)."""
+    month, day, year = (int(x) for x in as_of.split("/"))
+    name = re.sub(r'[\\/:*?"<>|]+', " ", client_name)
+    return f"{' '.join(name.split())} - Statement - {year:04d}-{month:02d}-{day:02d}.pdf"
+
+
+def _rare_mark(canvas: Any) -> None:
+    """A light RARE background on every statement, preview or final."""
+    canvas.saveState()
+    canvas.setFont("Helvetica-Bold", 150)
+    canvas.setFillColor(colors.Color(0.9, 0.9, 0.9, alpha=0.35))
+    canvas.translate(letter[0] / 2, letter[1] / 2)
+    canvas.rotate(45)
+    canvas.drawCentredString(0, 0, "RARE")
+    canvas.restoreState()
+
+
+def _preview_mark(canvas: Any) -> None:
     canvas.saveState()
     canvas.setFont("Helvetica-Bold", 90)
     canvas.setFillColor(colors.Color(0.85, 0.85, 0.85, alpha=0.45))
     canvas.translate(letter[0] / 2, letter[1] / 2)
     canvas.rotate(45)
-    canvas.drawCentredString(0, 0, "PREVIEW")
+    canvas.drawCentredString(0, -100, "PREVIEW")
     canvas.restoreState()
 
 
+def _background(preview: bool) -> Any:
+    def draw(canvas: Any, doc: Any) -> None:
+        _rare_mark(canvas)
+        if preview:
+            _preview_mark(canvas)
+
+    return draw
+
+
 def render_statement(data: dict[str, Any], *, preview: bool = False) -> bytes:
-    """`data` comes from app.domain.statement.statement_data. A preview carries a PREVIEW watermark."""
+    """`data` comes from app.domain.statement.statement_data. Every statement has a RARE background; a preview also says PREVIEW."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=letter, leftMargin=86, rightMargin=49, topMargin=50, bottomMargin=46,
@@ -133,8 +161,5 @@ def render_statement(data: dict[str, Any], *, preview: bool = False) -> bytes:
     totals.setStyle(TableStyle([("BACKGROUND", (0, 2), (1, 2), colors.yellow), ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5)]))  # fmt: skip
     story.append(totals)
 
-    if preview:
-        doc.build(story, onFirstPage=_watermark, onLaterPages=_watermark)
-    else:
-        doc.build(story)
+    doc.build(story, onFirstPage=_background(preview), onLaterPages=_background(preview))
     return buffer.getvalue()
