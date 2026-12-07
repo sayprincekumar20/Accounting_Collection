@@ -169,7 +169,7 @@ Nothing is called automatically after that. A promise recorded on the call suppr
 | Worker crash while `PROCESSING` | row reclaimed after 10 min only if no provider id was stored; else `UNKNOWN` |
 
 Every failure writes an event with a reason code; nothing is swallowed. Health job flags: no run in expected window, queue
-rows stuck, error rate over threshold, provider auth failing, bounce spike; alerts to the dashboard (and Cliq if you allow).
+rows stuck, error rate over threshold, provider auth failing, bounce spike; alerts on the dashboard only (no Cliq).
 
 ## 10. Scheduling (Asia/Manila, all editable in `engine_schedule`, seeded from n8n times read per slice)
 
