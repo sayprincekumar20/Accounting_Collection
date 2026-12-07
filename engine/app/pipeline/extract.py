@@ -28,6 +28,7 @@ from app.extraction.spreadsheet import DOCUMENT_TYPE as CIS_TYPE
 from app.extraction.spreadsheet import extract_customer_info_sheet
 from app.pipeline.read import PIPELINE_VERSION
 from app.services.audit import record_event
+from app.services.liveness import beat
 from app.storage.base import Storage
 
 log = logging.getLogger(__name__)
@@ -167,6 +168,7 @@ def extract_job(db: Session, job: VerificationJob, storage: Storage, provider: V
                         "validity": row.validity_status,
                         "issues": [i["code"] for i in (row.issues or [])
                                    if i.get("severity") != "INFO"]})
+        beat(db, job)
         db.commit()
     job.status = JobStatus.EXTRACTED
     record_event(db, "EXTRACTION_FINISHED", f"{len(docs)} document(s) extracted", job.id,

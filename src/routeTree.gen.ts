@@ -38,6 +38,7 @@ import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
 import { Route as ApiDvExpiryRouteImport } from './routes/api/dv-expiry'
+import { Route as ApiDvLogsRouteImport } from './routes/api/dv-logs'
 import { Route as ApiDvProgressRouteImport } from './routes/api/dv-progress'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
@@ -71,6 +72,7 @@ import { Route as UploadTokenRouteImport } from './routes/upload.$token'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
 import { Route as VerificationReviewIdRouteImport } from './routes/verification.$reviewId'
 import { Route as VerificationExpiryRouteImport } from './routes/verification.expiry'
+import { Route as VerificationLogsRouteImport } from './routes/verification.logs'
 import { Route as VerificationRequestsRouteImport } from './routes/verification.requests'
 import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant.chat'
 import { Route as ApiAssistantClientErrorRouteImport } from './routes/api/assistant.client-error'
@@ -239,6 +241,11 @@ const ApiDvExpiryRoute = ApiDvExpiryRouteImport.update({
   path: '/api/dv-expiry',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDvLogsRoute = ApiDvLogsRouteImport.update({
+  id: '/api/dv-logs',
+  path: '/api/dv-logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDvProgressRoute = ApiDvProgressRouteImport.update({
   id: '/api/dv-progress',
   path: '/api/dv-progress',
@@ -405,6 +412,11 @@ const VerificationExpiryRoute = VerificationExpiryRouteImport.update({
   path: '/verification/expiry',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VerificationLogsRoute = VerificationLogsRouteImport.update({
+  id: '/verification/logs',
+  path: '/verification/logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerificationRequestsRoute = VerificationRequestsRouteImport.update({
   id: '/verification/requests',
   path: '/verification/requests',
@@ -552,6 +564,7 @@ export interface FileRoutesByFullPath {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-logs': typeof ApiDvLogsRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -583,6 +596,7 @@ export interface FileRoutesByFullPath {
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
+  '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients/': typeof ClientsIndexRoute
   '/verification/': typeof VerificationIndexRoute
@@ -638,6 +652,7 @@ export interface FileRoutesByTo {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-logs': typeof ApiDvLogsRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -669,6 +684,7 @@ export interface FileRoutesByTo {
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
+  '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients': typeof ClientsIndexRoute
   '/verification': typeof VerificationIndexRoute
@@ -725,6 +741,7 @@ export interface FileRoutesById {
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/dv-expiry': typeof ApiDvExpiryRoute
+  '/api/dv-logs': typeof ApiDvLogsRoute
   '/api/dv-progress': typeof ApiDvProgressRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
@@ -756,6 +773,7 @@ export interface FileRoutesById {
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
+  '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients/': typeof ClientsIndexRoute
   '/verification/': typeof VerificationIndexRoute
@@ -813,6 +831,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-logs'
     | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -844,6 +863,7 @@ export interface FileRouteTypes {
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
+    | '/verification/logs'
     | '/verification/requests'
     | '/clients/'
     | '/verification/'
@@ -899,6 +919,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-logs'
     | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -930,6 +951,7 @@ export interface FileRouteTypes {
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
+    | '/verification/logs'
     | '/verification/requests'
     | '/clients'
     | '/verification'
@@ -985,6 +1007,7 @@ export interface FileRouteTypes {
     | '/api/contacts-to-fix'
     | '/api/daily-run-logs'
     | '/api/dv-expiry'
+    | '/api/dv-logs'
     | '/api/dv-progress'
     | '/api/dv-requests'
     | '/api/dv-reviews'
@@ -1016,6 +1039,7 @@ export interface FileRouteTypes {
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
+    | '/verification/logs'
     | '/verification/requests'
     | '/clients/'
     | '/verification/'
@@ -1072,6 +1096,7 @@ export interface RootRouteChildren {
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
   ApiDvExpiryRoute: typeof ApiDvExpiryRoute
+  ApiDvLogsRoute: typeof ApiDvLogsRoute
   ApiDvProgressRoute: typeof ApiDvProgressRoute
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
@@ -1103,6 +1128,7 @@ export interface RootRouteChildren {
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
   VerificationExpiryRoute: typeof VerificationExpiryRoute
+  VerificationLogsRoute: typeof VerificationLogsRoute
   VerificationRequestsRoute: typeof VerificationRequestsRoute
   ClientsIndexRoute: typeof ClientsIndexRoute
   VerificationIndexRoute: typeof VerificationIndexRoute
@@ -1324,6 +1350,13 @@ declare module '@tanstack/react-router' {
       path: '/api/dv-expiry'
       fullPath: '/api/dv-expiry'
       preLoaderRoute: typeof ApiDvExpiryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/dv-logs': {
+      id: '/api/dv-logs'
+      path: '/api/dv-logs'
+      fullPath: '/api/dv-logs'
+      preLoaderRoute: typeof ApiDvLogsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dv-progress': {
@@ -1555,6 +1588,13 @@ declare module '@tanstack/react-router' {
       path: '/verification/expiry'
       fullPath: '/verification/expiry'
       preLoaderRoute: typeof VerificationExpiryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verification/logs': {
+      id: '/verification/logs'
+      path: '/verification/logs'
+      fullPath: '/verification/logs'
+      preLoaderRoute: typeof VerificationLogsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/verification/requests': {
@@ -1799,6 +1839,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactsToFixRoute: ApiContactsToFixRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
   ApiDvExpiryRoute: ApiDvExpiryRoute,
+  ApiDvLogsRoute: ApiDvLogsRoute,
   ApiDvProgressRoute: ApiDvProgressRoute,
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
@@ -1830,6 +1871,7 @@ const rootRouteChildren: RootRouteChildren = {
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
   VerificationExpiryRoute: VerificationExpiryRoute,
+  VerificationLogsRoute: VerificationLogsRoute,
   VerificationRequestsRoute: VerificationRequestsRoute,
   ClientsIndexRoute: ClientsIndexRoute,
   VerificationIndexRoute: VerificationIndexRoute,

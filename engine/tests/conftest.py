@@ -35,3 +35,14 @@ def db():
     session = sessionmaker(bind=engine, expire_on_commit=False)()
     yield session
     session.close()
+
+
+@pytest.fixture(autouse=True)
+def _fake_redis():
+    """Job locks / heartbeats use an in-memory Redis in tests."""
+    from app.services import liveness
+    from tests.fakeredis_min import FakeRedis
+    fake = FakeRedis()
+    liveness.use_redis(fake)
+    yield fake
+    liveness.use_redis(None)

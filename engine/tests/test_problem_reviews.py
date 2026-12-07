@@ -81,8 +81,9 @@ def test_stuck_job_is_closed_and_a_new_click_starts_fresh(db, settings, monkeypa
     from app.services import jobs
     settings.engine_reviews = True
     monkeypatch.setattr(jobs, "get_settings", lambda: settings)
+    two_h = datetime.now(UTC) - timedelta(hours=2)
     old = VerificationJob(account_id=ACC, status=JobStatus.QUEUED,
-                          created_at=datetime.now(UTC) - timedelta(hours=2))
+                          created_at=two_h, updated_at=two_h)
     db.add(old)
     db.commit()
     req = JobCreate(account_id=ACC, reason="again", document_status="YES")

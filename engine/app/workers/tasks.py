@@ -18,6 +18,7 @@ from app.pipeline.read import read_job
 from app.pipeline.review_record import create_review_record
 from app.review.engine import create_engine_review, create_problem_review
 from app.services.audit import record_event
+from app.services.liveness import job_lock
 from app.storage.base import build_storage
 from app.workers.celery_app import celery_app
 from app.zoho.activation import activate_account
@@ -26,6 +27,26 @@ from app.zoho.factory import get_zoho_client
 
 log = logging.getLogger(__name__)
 MAX_RETRIES = 5
+TASK_TIME_LIMIT = 3 * 3600      # a single task; progress is tracked per file (heartbeat)
+
+
+def _setup() -> None:
+    setup_logging(get_settings().log_level, component="worker")
+
+
+def _postpone(job_id: uuid.UUID, seconds: int) -> None:
+    """A retry is planned: count the wait as progress, so recovery does not re-queue it."""
+    from datetime import timedelta
+    with session_scope() as db:
+        job = db.get(VerificationJob, job_id)
+        if job is not None:
+            job.heartbeat_at = datetime.now(UTC) + timedelta(seconds=seconds)
+
+
+def enqueue_stage(stage: str, job_id: str) -> None:
+    """Queue a job again at a step (recovery)."""
+    {"collect": collect_documents, "read": read_documents,
+     "extract": extract_documents}[stage].delay(job_id)
 
 
 def _cleanup(job_id: uuid.UUID) -> None:
@@ -72,8 +93,17 @@ def _problem_review(job_id: uuid.UUID, status: str, reason: str) -> None:
 
 @celery_app.task(bind=True, name="collect_documents", max_retries=MAX_RETRIES)
 def collect_documents(self, job_id: str) -> str:
-    setup_logging(get_settings().log_level)
+    _setup()
     jid = uuid.UUID(job_id)
+    with job_lock(jid) as mine:
+        if not mine:
+            log.info("Job is already being collected; duplicate delivery skipped",
+                     extra={"job_id": job_id, "event": "DUPLICATE_SKIPPED"})
+            return "busy"
+        return _collect(self, job_id, jid)
+
+
+def _collect(self, job_id: str, jid: uuid.UUID) -> str:
     settings = get_settings()
     try:
         with session_scope() as db:
@@ -96,7 +126,11 @@ def collect_documents(self, job_id: str) -> str:
         return status
     except ZohoTransientError as exc:
         if self.request.retries < MAX_RETRIES:
-            raise self.retry(exc=exc, countdown=min(60 * 2**self.request.retries, 1800)) from exc
+            wait = min(60 * 2**self.request.retries, 1800)
+            _postpone(jid, wait)
+            log.warning("Zoho unavailable; collect retry %d in %ss: %s", self.request.retries + 1,
+                        wait, exc, extra={"job_id": job_id, "event": "JOB_RETRY"})
+            raise self.retry(exc=exc, countdown=wait) from exc
         _fail(jid, f"Zoho unavailable after retries: {exc}")
     except (ZohoAuthError, ZohoNotFoundError) as exc:
         _fail(jid, str(exc))
@@ -106,11 +140,20 @@ def collect_documents(self, job_id: str) -> str:
     return JobStatus.FAILED
 
 
-@celery_app.task(name="read_documents", soft_time_limit=1800)
+@celery_app.task(name="read_documents", soft_time_limit=TASK_TIME_LIMIT)
 def read_documents(job_id: str) -> str:
     """Phase 1B: OCR + classify every stored file of the job (cached per file content)."""
-    setup_logging(get_settings().log_level)
+    _setup()
     jid = uuid.UUID(job_id)
+    with job_lock(jid) as mine:
+        if not mine:
+            log.info("Job is already being read; duplicate delivery skipped",
+                     extra={"job_id": job_id, "event": "DUPLICATE_SKIPPED"})
+            return "busy"
+        return _read(job_id, jid)
+
+
+def _read(job_id: str, jid: uuid.UUID) -> str:
     try:
         with session_scope() as db:
             job = db.get(VerificationJob, jid)
@@ -139,11 +182,21 @@ def build_vision_provider():
                           s.extraction_model, reasoning_effort=s.extraction_reasoning_effort)
 
 
-@celery_app.task(bind=True, name="extract_documents", max_retries=5, soft_time_limit=1800)
+@celery_app.task(bind=True, name="extract_documents", max_retries=5,
+                 soft_time_limit=TASK_TIME_LIMIT)
 def extract_documents(self, job_id: str) -> str:
     """Phase 1C: vision-model extraction, grounded against OCR text (cached per content)."""
-    setup_logging(get_settings().log_level)
+    _setup()
     jid = uuid.UUID(job_id)
+    with job_lock(jid) as mine:
+        if not mine:
+            log.info("Job is already being extracted; duplicate delivery skipped",
+                     extra={"job_id": job_id, "event": "DUPLICATE_SKIPPED"})
+            return "busy"
+        return _extract(self, job_id, jid)
+
+
+def _extract(self, job_id: str, jid: uuid.UUID) -> str:
     try:
         provider = build_vision_provider()
         with session_scope() as db:
@@ -183,7 +236,11 @@ def extract_documents(self, job_id: str) -> str:
         return status
     except TransientExtractionError as exc:
         if self.request.retries < 5:
-            raise self.retry(exc=exc, countdown=min(60 * 2**self.request.retries, 1800)) from exc
+            wait = min(60 * 2**self.request.retries, 1800)
+            _postpone(jid, wait)
+            log.warning("AI provider unavailable; retry %d in %ss: %s", self.request.retries + 1,
+                        wait, exc, extra={"job_id": job_id, "event": "JOB_RETRY"})
+            raise self.retry(exc=exc, countdown=wait) from exc
         _fail(jid, f"AI provider unavailable after retries: {exc}")
     except Exception as exc:
         log.exception("Extraction crashed", extra={"job_id": job_id})

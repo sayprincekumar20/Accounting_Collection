@@ -240,7 +240,8 @@ def advance(db: Session, enqueue, parallel: int = PARALLEL) -> dict:
             job, created = create_or_get_active_job(db, JobCreate(
                 account_id=item.account_id, customer_number=item.customer_number or None,
                 reason=(f"Batch check {batch.number} ({batch.channel}"
-                        f"{', ' + batch.customer_status if batch.customer_status == 'Inactive' else ''})"), document_status="YES",
+                        + (", Inactive" if batch.customer_status == "Inactive" else "") + ")"),
+                document_status="YES",
                 source="batch"))
             if created:
                 enqueue(str(job.id))

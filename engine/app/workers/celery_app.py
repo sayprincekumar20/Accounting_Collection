@@ -12,4 +12,8 @@ celery_app.conf.update(
     task_default_queue="verification",
     broker_connection_retry_on_startup=True,
     timezone="Asia/Manila",
+    # Redis redelivers an unacknowledged task after this long: longer than any task, so a
+    # slow job is not delivered twice (the job lock would stop it anyway).
+    broker_transport_options={"visibility_timeout": 4 * 3600},
+    worker_cancel_long_running_tasks_on_connection_loss=True,
 )

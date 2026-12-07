@@ -27,6 +27,7 @@ from app.reading.classify import classify_text
 from app.reading.normalize import UnreadableFileError
 from app.reading.pipeline import read_document
 from app.services.audit import record_event
+from app.services.liveness import beat
 from app.storage.base import Storage
 
 log = logging.getLogger(__name__)
@@ -108,6 +109,7 @@ def read_job(db: Session, job: VerificationJob, storage: Storage,
         reading = read_file(db, storage, stored, doc.file_name, version)
         summary.append({"file": doc.file_name, "status": reading.status,
                         "type": reading.document_type, "pages": reading.page_count})
+        beat(db, job)
         db.commit()  # keep finished files even if a later one crashes
     job.status = JobStatus.READ
     record_event(db, "READING_FINISHED", f"{len(docs)} file(s) read", job.id,
