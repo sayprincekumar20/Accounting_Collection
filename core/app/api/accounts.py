@@ -31,6 +31,7 @@ class AccountIn(BaseModel):
     Channel: str | None = None
     Sub_Channel: str | None = None
     Account_Level: str | None = None
+    Bill_to_parent: bool | None = None
     Parent_Account: Any = None
     Collection_Schedule: list[Any] = Field(default_factory=list)
     Modified_Time: str | None = None
@@ -63,7 +64,7 @@ def _store(
     for a in accounts:
         session.merge(CrmAccount(
             zoho_id=a.id, name=a.Account_Name, name_key=name_key(a.Account_Name), customer_status=a.Customer_Status,
-            channel=a.Channel, sub_channel=a.Sub_Channel, account_level=a.Account_Level,
+            channel=a.Channel, sub_channel=a.Sub_Channel, account_level=a.Account_Level, bill_to_parent=a.Bill_to_parent,
             parent_account=_parent(a.Parent_Account), parent_account_id=_parent_id(a.Parent_Account), collection_schedule=a.Collection_Schedule,
             modified_time=a.Modified_Time, credit_terms=a.Credit_Terms, credit_limit=a.Credit_Limit,
             industry=a.Industry, owner_name=_parent(a.Owner),

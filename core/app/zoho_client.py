@@ -15,7 +15,7 @@ from app.config import Settings
 INVOICE_FILTERS = ("Status.Unpaid", "Status.OverDue", "Status.PartiallyPaid")
 ACCOUNT_FIELDS = (
     "Account_Name,Customer_Status,Channel,Sub_Channel,Account_Level,Parent_Account,Collection_Schedule,"
-    "Modified_Time,Credit_Terms,Credit_Limit,Industry,Owner"
+    "Modified_Time,Credit_Terms,Credit_Limit,Industry,Owner,Bill_to_parent"
 )
 CONTACT_FIELDS = "Full_Name,Mobile,Phone,Email,Contact_of,Account_Primary_Contact,Modified_Time,Account_Name"
 MAX_PAGES = 120
@@ -104,6 +104,11 @@ class ZohoClient:
                 return out
             params = {**params, "page_token": info.get("next_page_token")}
         raise ZohoError(f"Accounts: more than {MAX_PAGES} pages, stopped")
+
+    def account_field_names(self) -> set[str]:
+        """API names of every field of the CRM Accounts module (read-only metadata)."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/settings/fields"
+        return {str(f.get("api_name")) for f in self._get(url, {"module": "Accounts"}).get("fields", [])}
 
     def contacts(self) -> list[dict[str, Any]]:
         """Every CRM Contact (page token, like the accounts)."""

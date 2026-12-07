@@ -194,7 +194,7 @@ def test_the_head_revision_is_found_through_core_home_even_when_run_from_another
     source = Path(preflight.__file__).resolve().parents[2]
     monkeypatch.setenv("CORE_HOME", str(source))
     monkeypatch.chdir(tmp_path)
-    assert preflight._head_revision() == "0020"
+    assert preflight._head_revision() == "0021"
 
 
 def test_an_unfindable_migrations_folder_is_a_warning_and_the_other_checks_still_run(db, monkeypatch):

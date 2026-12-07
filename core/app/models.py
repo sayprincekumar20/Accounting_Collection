@@ -211,6 +211,7 @@ class CrmAccount(Base):
     channel: Mapped[str | None] = mapped_column(String(120))
     sub_channel: Mapped[str | None] = mapped_column(String(200))
     account_level: Mapped[str | None] = mapped_column(String(40))
+    bill_to_parent: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     parent_account: Mapped[str | None] = mapped_column(String(300))
     parent_account_id: Mapped[str | None] = mapped_column(String(40))
     collection_schedule: Mapped[list[Any]] = mapped_column(JSONB, default=list)

@@ -61,6 +61,7 @@ def receive_event(body: dict[str, Any], session: Session = Depends(get_session))
             session.merge(CrmAccount(
                 zoho_id=ev["record_id"], name=name, name_key=name_key(name), customer_status=r.get("Customer_Status"),
                 channel=r.get("Channel"), sub_channel=r.get("Sub_Channel"), account_level=r.get("Account_Level"),
+                bill_to_parent=r.get("Bill_to_parent") if isinstance(r.get("Bill_to_parent"), bool) else None,
                 parent_account=parent.get("name") if isinstance(parent, dict) else parent,
                 collection_schedule=r.get("Collection_Schedule") or [], modified_time=r.get("Modified_Time"),
             ))  # fmt: skip
