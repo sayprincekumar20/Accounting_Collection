@@ -91,7 +91,7 @@ def test_the_pdf_carries_the_logo_above_the_address():
 
     pdf = render_statement(data_for([inv("A", 5)]))
     page = PdfReader(io.BytesIO(pdf)).pages[0]
-    assert len(page.images) == 1  # exactly the logo
+    assert len(page.images) == 2  # the header logo and the faint background logo
     assert text_of(pdf).index("Address:") < text_of(pdf).index("Statement of Account")
 
 
@@ -112,16 +112,18 @@ def test_the_logo_is_listed_as_package_data_so_the_docker_image_ships_it():
     assert "[tool.setuptools.package-data]" in text and "assets/*.png" in text
 
 
-def test_every_statement_carries_a_rare_background_and_only_a_preview_says_preview(monkeypatch):
+def test_every_statement_carries_the_rare_logo_as_a_background_and_only_a_preview_says_preview(monkeypatch):
     import app.services.statement_pdf as mod
 
+    def images(pdf: bytes) -> int:
+        return sum(len(p.images) for p in PdfReader(io.BytesIO(pdf)).pages)
+
     data = data_for([inv("A", 5)])
-    with_mark = text_of(render_statement(data, preview=False)).count("RARE")
-    preview_marks = text_of(render_statement(data, preview=True)).count("RARE")
+    final, preview = render_statement(data, preview=False), render_statement(data, preview=True)
     monkeypatch.setattr(mod, "_rare_mark", lambda canvas: None)
-    without = text_of(render_statement(data, preview=False)).count("RARE")
-    assert with_mark == without + 1
-    assert preview_marks == without + 1
+    bare = images(render_statement(data, preview=False))
+    assert images(final) == bare + 1 and images(preview) == bare + 1
+    assert "PREVIEW" in text_of(preview) and "PREVIEW" not in text_of(final)
 
 
 def test_the_file_name_has_the_customer_and_the_date():

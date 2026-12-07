@@ -78,6 +78,7 @@ export const Route = createFileRoute("/api/statements")({
               headers: {
                 "Content-Type": "application/pdf",
                 "X-Content-Hash": res.headers.get("x-content-hash") ?? "",
+                "X-File-Name": res.headers.get("x-file-name") ?? "",
                 "Cache-Control": "no-store",
               },
             });

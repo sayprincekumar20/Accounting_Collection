@@ -20,6 +20,7 @@ function StatementDialog(props: {
   const [phase, setPhase] = useState<Phase>("loading");
   const [url, setUrl] = useState("");
   const [hash, setHash] = useState("");
+  const [fileName, setFileName] = useState("");
   const [message, setMessage] = useState("");
   const urlRef = useRef("");
 
@@ -46,6 +47,8 @@ function StatementDialog(props: {
       urlRef.current = URL.createObjectURL(blob);
       setUrl(urlRef.current);
       setHash(res.headers.get("X-Content-Hash") ?? "");
+      const named = res.headers.get("X-File-Name");
+      setFileName(named ? decodeURIComponent(named) : statementFileName(clientName));
       setPhase("ready");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "The preview could not be made.");
@@ -132,7 +135,7 @@ function StatementDialog(props: {
           {url ? (
             <a
               href={url}
-              download={statementFileName(clientName)}
+              download={fileName || statementFileName(clientName)}
               className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold hover:bg-muted"
             >
               Download PDF

@@ -1,6 +1,7 @@
 """Statement preview and confirmation. Nothing here sends a message: it draws, stores and reads PDFs."""
 
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -68,7 +69,7 @@ def preview(
     data = _data(n8n, body)
     return Response(
         content=preview_pdf(data), media_type="application/pdf",
-        headers={"X-Content-Hash": data["content_hash"], "Content-Disposition": f'inline; filename="{statement_filename(data["client_name"], data["as_of"])}"', "Cache-Control": "no-store"},
+        headers={"X-Content-Hash": data["content_hash"], "Content-Disposition": f'inline; filename="{statement_filename(data["client_name"], data["as_of"])}"', "X-File-Name": quote(statement_filename(data["client_name"], data["as_of"])), "Cache-Control": "no-store"},
     )  # fmt: skip
 
 

@@ -48,13 +48,15 @@ def statement_filename(client_name: str, as_of: str) -> str:
 
 
 def _rare_mark(canvas: Any) -> None:
-    """A light RARE background on every statement, preview or final."""
+    """The Rare logo as a faint diagonal background on every statement, preview or final."""
+    if not LOGO.is_file():
+        return
     canvas.saveState()
-    canvas.setFont("Helvetica-Bold", 150)
-    canvas.setFillColor(colors.Color(0.9, 0.9, 0.9, alpha=0.35))
+    canvas.setFillAlpha(0.1)
     canvas.translate(letter[0] / 2, letter[1] / 2)
     canvas.rotate(45)
-    canvas.drawCentredString(0, 0, "RARE")
+    w, h = 420.0, 420.0 * 180 / 473
+    canvas.drawImage(str(LOGO), -w / 2, -h / 2 + 40, width=w, height=h, mask="auto")
     canvas.restoreState()
 
 

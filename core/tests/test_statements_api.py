@@ -188,3 +188,14 @@ def test_the_store_never_leaves_its_folder(tmp_path):
 
 def test_the_routes_exist(world):
     assert {"/v1/statements/preview", "/v1/statements/confirm"} <= set(create_app().openapi()["paths"])
+
+
+def test_the_preview_names_its_file_with_the_customer_and_the_as_of_date(world):
+    from urllib.parse import unquote
+
+    client = world[0]
+    r = client.post(
+        "/v1/statements/preview", json={"client_id": CLIENT, "excluded_invoices": []}, headers=ACTOR
+    )
+    name = unquote(r.headers["x-file-name"])
+    assert name.startswith("ZOHO FORM TEST ACCOUNT") and " - Statement - 20" in name and name.endswith(".pdf")
