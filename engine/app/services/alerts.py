@@ -1,5 +1,6 @@
-"""Operational alert emails (ALERT_EMAILS): batch finished, high failure rate, many failed
-checks, scheduler / worker down and back. Each alert is sent once (dedupe in the notifications
+"""Operational alert emails (ALERT_EMAILS) for real problems only: batch failure rate, many
+failed checks, scheduler / worker down and back (batch finished: only with
+ALERT_BATCH_COMPLETED=true). Each alert is sent once (dedupe in the notifications
 table, or per outage in Redis). Never raises: a failed alert is logged."""
 
 import logging
@@ -78,7 +79,8 @@ def batch_alerts(db: Session, settings, mailer=None, now: datetime | None = None
                     "after the cause is fixed. Pause the batch if Zoho or the AI service is "
                     "down." + _link(settings, f"/verification/batches/{b.id}"), mailer):
                 sent += 1
-        if b.status == "Completed" and not already_sent(db, "alert", f"batch-done|{b.id}"):
+        if (settings.alert_batch_completed and b.status == "Completed"
+                and not already_sent(db, "alert", f"batch-done|{b.id}")):
             took = ""
             if b.completed_at and b.created_at:
                 end, start = (t if t.tzinfo else t.replace(tzinfo=UTC)

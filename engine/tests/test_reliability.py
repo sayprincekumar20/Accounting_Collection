@@ -131,9 +131,18 @@ def test_batch_failure_rate_alert_is_sent_once(db, settings):
     assert alerts.batch_alerts(db, s, mail) == 0          # once per batch
 
 
-def test_low_failure_rate_no_alert_and_completion_summary(db, settings):
+def test_completed_batch_sends_nothing_by_default(db, settings):
     from app.services import alerts
     s = settings.model_copy(update={"alert_emails": "ops@example.com"})
+    _batch(db, ["Done"] * 9 + ["Failed"], completed=True)
+    mail = Mail()
+    assert alerts.batch_alerts(db, s, mail) == 0 and mail.sent == []
+
+
+def test_low_failure_rate_no_alert_and_optional_completion_summary(db, settings):
+    from app.services import alerts
+    s = settings.model_copy(update={"alert_emails": "ops@example.com",
+                                    "alert_batch_completed": True})
     _batch(db, ["Done"] * 9 + ["Failed"], completed=True)
     mail = Mail()
     alerts.batch_alerts(db, s, mail)

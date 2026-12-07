@@ -22,7 +22,7 @@
 ## Alert emails (`ALERT_EMAILS`, comma list; sent with the Gmail account)
 | Alert | When | How often |
 |---|---|---|
-| Batch completed | a batch finishes: counts per status, duration, link | once per batch |
+| Batch completed | only with `ALERT_BATCH_COMPLETED=true` (off: results are in the dashboard) | once per batch |
 | Batch failing | ≥ `ALERT_FAILURE_RATE` (30%) of ≥ `ALERT_FAILURE_MIN_CHECKS` (5) finished checks failed | once per batch |
 | Many failures | ≥ `ALERT_FAILED_JOBS_PER_HOUR` (5) checks failed in the last hour (any source) | once per hour |
 | Worker down / back | the worker does not answer pings for `ALERT_SERVICE_DOWN_MINUTES` (10) | once per outage |

@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     job_max_recoveries: int = 3              # then the job is closed as failed
     job_max_minutes: int = 240               # no lock and older than this: closed as failed
     alert_emails: str = ""                   # comma list; empty = no alert emails
+    alert_batch_completed: bool = False      # email when a batch finishes (off: see the Logs tab)
     alert_failure_rate: float = 0.3          # batch: alert when this share of checks failed
     alert_failure_min_checks: int = 5        # ... once at least this many have finished
     alert_failed_jobs_per_hour: int = 5      # any source: alert when this many fail in 1 hour
