@@ -67,3 +67,11 @@ Order: read-only first, then drafts, sending last.
   `accounting.rareglobalfood.com` and at `rgf-core-api` for `dashboard-staging`.
 - The app refuses to start when: staging has outbound on, production has no `SERVICE_API_KEY`, or production points at
   the staging database host. Tests pin all of this (`tests/test_environment_separation.py`).
+
+## Reminder engine foundations (slice 1, nothing sends)
+
+Design: `docs/superpowers/specs/2026-12-07-reminder-engine-design.md`. Slice 1 adds the tables (migration 0020), the kill switch
+(`GET /v1/engine/status`, `POST /v1/engine/kill-switch`: everything, voice, or one channel; a reason is required and audited), the send
+guard every sender will call (`app/engine/guard.py`, fails closed), `DryRunSender` (writes what would be sent, reaches nothing) and the
+Manila-time scheduler (one process at a time). The scheduler is OFF unless `ENGINE_SCHEDULER_ENABLED=true`; its only job today is a
+heartbeat. Switch `wave4.reminders` stays `n8n`. Outbound is still locked.
