@@ -83,8 +83,9 @@ Deliberate changes Prince approved: call windows 12:00-18:00 Wed-Fri, second cal
 6. **Callbacks to the outbound number:** not built (explained to Prince; needs his go-ahead, Vapi number setting stays at n8n
    until cutover).
 7. **`flag_account` from a call** keeps the flag row; a "closed" note also opens an escalation.
-8. **Agent-error holding text** differs: n8n "I'm connecting you with our accounts team, who will follow up shortly." (email) vs
-   "Thank you for your message. Our Accounts Receivable team will follow up shortly." (SMS/core). Pending Prince's wording.
+8. **Agent-error holding text** was different in n8n (email: "I'm connecting you with our accounts team, who will follow up
+   shortly."). Prince confirmed (7 Dec) one wording for every channel, as core already uses: "Thank you for your message. Our
+   Accounts Receivable team will follow up shortly." No change needed.
 
 ## 5. Cutover list from this audit (only with Prince's permission)
 
