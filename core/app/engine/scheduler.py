@@ -15,6 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.db import get_engine
 from app.engine.delivery import quota_release_job, text_release_job
+from app.engine.jobs import (
+    bounce_watch_job,
+    close_out_job,
+    health_check_job,
+    promise_recheck_job,
+    silence_watch_job,
+    weekly_report_job,
+)
 from app.engine.schedule import DEFAULT_WINDOWS, Window, is_due
 from app.engine.voice import voice_pump_job
 from app.models import EngineRun, EngineSchedule
@@ -27,6 +35,12 @@ JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "text_release": text_release_job,
     "quota_release": quota_release_job,
     "voice_pump": voice_pump_job,
+    "close_out": close_out_job,
+    "health_check": health_check_job,
+    "bounce_watch": bounce_watch_job,
+    "promise_recheck": promise_recheck_job,
+    "silence_watch": silence_watch_job,
+    "weekly_report": weekly_report_job,
 }
 
 

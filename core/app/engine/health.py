@@ -1,0 +1,167 @@
+"""Health checks over the engine's own data (read-only). Findings become dashboard alerts and clear themselves.
+
+Provider probes (SMS phone, Twilio, Vapi credit) are passed in as (name, callable) pairs; none are wired until cutover,
+when they need the provider credentials."""
+
+import logging
+from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.engine.alerts import raise_alert, resolve_missing
+from app.engine.control import ControlUnreadable, kill_state
+from app.models import EngineRun, ReminderAttempt, ReminderEvent, ReminderQueue
+
+log = logging.getLogger("engine.health")
+Finding = dict[str, str]
+Probe = tuple[str, Callable[[datetime], list[Finding]]]
+CRITICAL_JOBS = {"text_release", "voice_pump", "quota_release"}
+
+
+def _f(key: str, severity: str, title: str, detail: str, affected: str = "", fix: str = "") -> Finding:
+    return {
+        "key": key,
+        "severity": severity,
+        "title": title,
+        "detail": detail,
+        "affected": affected,
+        "fix": fix,
+    }
+
+
+def _failures(session: Session, now: datetime) -> list[Finding]:
+    since = now - timedelta(hours=24)
+    out: list[Finding] = []
+    attempts = session.scalars(
+        select(ReminderAttempt).where(
+            ReminderAttempt.outcome == "FAILED",
+            ReminderAttempt.dry_run.is_(False),
+            ReminderAttempt.started_at >= since,
+        )
+    ).all()
+    funds = [a for a in attempts if "insufficient funds" in (a.error_text or "").lower()]
+    if funds:
+        out.append(
+            _f("viber_credit", "urgent", "Viber credit empty",
+               f"{len(funds)} send(s) failed with 'Insufficient funds' in the last 24 hours (they fall back to SMS).",
+               f"{len(funds)} sends", "Top up the Viber balance.")
+        )  # fmt: skip
+    if len(attempts) >= 5:
+        by: dict[str, int] = {}
+        for a in attempts:
+            by[a.channel] = by.get(a.channel, 0) + 1
+        out.append(
+            _f("send_failures", "warning", "Many failed sends",
+               f"{len(attempts)} failed sends in the last 24 hours: " + ", ".join(f"{k} x{v}" for k, v in sorted(by.items())),
+               f"{len(attempts)} failures", "Open the Reminders log and read the error messages.")
+        )  # fmt: skip
+    return out
+
+
+def _jobs(session: Session, now: datetime) -> list[Finding]:
+    runs = session.scalars(
+        select(EngineRun).where(EngineRun.ok.is_(False), EngineRun.started_at >= now - timedelta(hours=3))
+    )
+    by: dict[str, list[EngineRun]] = {}
+    for r in runs:
+        by.setdefault(r.job, []).append(r)
+    return [
+        _f(f"job_failing:{job}", "urgent" if job in CRITICAL_JOBS and len(rs) >= 2 else "warning",
+           f"Engine job failing: {job}", f"{len(rs)} failed run(s) in the last 3 hours. Last error: {(rs[-1].error or '')[:200]}",
+           "", "Check the Engine page and the service log.")
+        for job, rs in sorted(by.items())
+    ]  # fmt: skip
+
+
+def _stuck(session: Session, now: datetime) -> list[Finding]:
+    out: list[Finding] = []
+    n = session.scalar(
+        select(func.count())
+        .select_from(ReminderQueue)
+        .where(ReminderQueue.status == "PROCESSING", ReminderQueue.claimed_at < now - timedelta(minutes=30))
+    )
+    if n:
+        out.append(
+            _f("stuck_processing", "warning", "Messages stuck in sending",
+               f"{n} row(s) have been in PROCESSING for more than 30 minutes (outcome unknown).", f"{n} rows",
+               "Check the provider before anything is resent.")
+        )  # fmt: skip
+    today = now.astimezone(ZoneInfo("Asia/Manila")).replace(hour=0, minute=0, second=0, microsecond=0)
+    old = session.scalars(select(ReminderQueue).where(ReminderQueue.status == "WAITING_QUOTA")).all()
+    stale = 0
+    for r in old:
+        since = session.scalar(
+            select(func.min(ReminderEvent.at)).where(
+                ReminderEvent.queue_id == r.id, ReminderEvent.reason_code == "WAITING_QUOTA"
+            )
+        )
+        if since is not None and since < today:
+            stale += 1
+    if stale:
+        out.append(
+            _f("waiting_quota", "warning", "Queue stuck waiting for the daily limit",
+               f"{stale} row(s) have waited for quota since an earlier day.", f"{stale} rows",
+               "Check the daily channel limits and the quota release job.")
+        )  # fmt: skip
+    return out
+
+
+def _kill(session: Session) -> list[Finding]:
+    try:
+        st = kill_state(session)
+    except ControlUnreadable as exc:
+        return [
+            _f(
+                "kill_unreadable",
+                "urgent",
+                "Kill switch cannot be read",
+                str(exc),
+                "",
+                "Sending is blocked until it is fixed.",
+            )
+        ]
+    on = [k for k in ("all", "voice") if st[k]] + [f"pause.{c}" for c, v in st["paused"].items() if v]
+    if on:
+        return [
+            _f(
+                "kill_switch",
+                "info",
+                "A kill switch is ON",
+                "Switched on: " + ", ".join(on) + ". Nothing is sent on these.",
+            )
+        ]
+    return []
+
+
+def run_checks(session: Session, now: datetime, probes: Sequence[Probe] = ()) -> dict[str, Any]:
+    findings: list[Finding] = [
+        *_failures(session, now),
+        *_jobs(session, now),
+        *_stuck(session, now),
+        *_kill(session),
+    ]
+    for name, probe in probes:
+        try:
+            findings.extend(probe(now))
+        except Exception as exc:  # a probe that cannot run is itself worth a warning
+            log.warning("health probe %s failed", name, exc_info=True)
+            findings.append(
+                _f(
+                    f"probe_failed:{name}",
+                    "warning",
+                    f"{name} could not be checked",
+                    f"{type(exc).__name__}: {exc}"[:300],
+                )
+            )
+    for f in findings:
+        raise_alert(
+            session, key=f["key"], severity=f["severity"], category="health", title=f["title"],
+            detail=f["detail"], affected=f.get("affected", ""), fix=f.get("fix", ""),
+        )  # fmt: skip
+    resolved = resolve_missing(session, "health", {f["key"] for f in findings})
+    session.commit()
+    return {"findings": len(findings), "resolved": resolved}

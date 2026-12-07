@@ -22,6 +22,13 @@ DEFAULT_WINDOWS: tuple[Window, ...] = (
     Window("text_release", (2, 3, 4), "09:00", "17:00", 120, enabled=False),
     Window("quota_release", (3, 4), "09:00", "09:10", 600, enabled=False),
     Window("voice_pump", (2, 3, 4), "12:00", "19:00", 3, enabled=False),
+    # Slice 6. Times are n8n's (close-out moved from 17:00 to 19:15 after the last call window, to confirm with Prince).
+    Window("close_out", (4,), "19:15", "19:25", 600, enabled=False),
+    Window("health_check", (0, 1, 2, 3, 4, 5), "07:00", "19:30", 30, enabled=False),
+    Window("bounce_watch", (0, 1, 2, 3, 4, 5, 6), "06:30", "06:40", 600, enabled=False),
+    Window("promise_recheck", (0, 1, 2, 3, 4, 5, 6), "09:00", "09:10", 600, enabled=False),
+    Window("silence_watch", (0, 1, 2, 3, 4, 5, 6), "11:00", "11:10", 600, enabled=False),
+    Window("weekly_report", (4,), "19:30", "19:40", 600, enabled=False),
 )
 
 

@@ -568,3 +568,45 @@ class ReminderEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     actor: Mapped[str] = mapped_column(String(80), default="engine")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class EngineAlert(Base):
+    """A problem or a to-do for a person, shown on the dashboard only (nothing is posted to Cliq, email or SMS).
+    One row per key: it counts occurrences, resolves itself when its cause is gone and reopens if the cause returns."""
+
+    __tablename__ = "engine_alerts"
+    __table_args__ = (
+        CheckConstraint("severity in ('info','warning','urgent')", name="ck_engine_alerts_severity"),
+        CheckConstraint("status in ('open','resolved')", name="ck_engine_alerts_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    severity: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(30), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    affected: Mapped[str] = mapped_column(String(300), default="")
+    suggested_fix: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(80))
+    occurrences: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class EmailBounce(Base):
+    """A delivery-failure notice read from the accounting mailbox. Recorded once per Gmail message."""
+
+    __tablename__ = "email_bounces"
+
+    message_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    address: Mapped[str] = mapped_column(String(200), index=True)
+    reason_code: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    detail: Mapped[str] = mapped_column(String(400), default="")
+    contact_id: Mapped[str | None] = mapped_column(String(40))
+    account_id: Mapped[str | None] = mapped_column(String(40))
+    bounced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

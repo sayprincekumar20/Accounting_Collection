@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.domain.cycle import cycle_start
-from app.domain.engine_groups import Group, InvoiceIn, build_groups
+from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.sales_team import name_key
+from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
 from app.engine.source import load_inputs
 from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQueue, SalesTeamMember
@@ -122,6 +123,13 @@ def build_cycle(
     start = cycle_start(now)
     invoices, accounts, contacts = load_inputs(session, settings, today)
     result = build_groups(invoices, accounts, contacts, today)
+    bounced = bounced_addresses(session)
+    for g in result.groups:  # an address that bounced is not used until it is changed in Zoho
+        if g.email and g.email.strip().lower() in bounced:
+            result.fix.append(
+                FixItem(g.payer_id, g.payer_name, "BOUNCED", f"{g.email}: {bounced[g.email.strip().lower()]}")
+            )
+            g.email = ""
     approvals = {a.company_key: a for a in session.scalars(select(Approval))}
     members = {m.name_key for m in session.scalars(select(SalesTeamMember))}
     promises = {

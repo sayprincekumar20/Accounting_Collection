@@ -63,6 +63,21 @@ class GmailClient:
         data = self._get("messages", {"q": f"in:inbox newer_than:{days}d", "maxResults": limit})
         return [m["id"] for m in data.get("messages", [])]
 
+    def bounce_messages(self, since_days: int, limit: int = 100) -> list[dict[str, Any]]:
+        """Delivery-failure notices (sender mailer-daemon or postmaster) as {id, subject, snippet, internal_ms}. Read-only."""
+        q = f"from:(mailer-daemon OR postmaster) newer_than:{max(1, since_days)}d"
+        out = []
+        for m in self._get("messages", {"q": q, "maxResults": limit}).get("messages", []):
+            raw = self._get(
+                f"messages/{m['id']}", {"format": "metadata", "metadataHeaders": ["Subject", "Date"]}
+            )
+            headers = {h["name"]: h["value"] for h in raw.get("payload", {}).get("headers", [])}
+            out.append(
+                {"id": raw.get("id", m["id"]), "subject": headers.get("Subject", ""),
+                 "snippet": raw.get("snippet", ""), "internal_ms": int(raw.get("internalDate") or 0)}
+            )  # fmt: skip
+        return out
+
     def message(self, message_id: str) -> dict[str, Any]:
         return parse_message(self._get(f"messages/{message_id}", {"format": "full"}))
 

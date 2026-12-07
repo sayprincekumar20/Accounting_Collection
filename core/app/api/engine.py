@@ -1,10 +1,12 @@
 """Reminder engine: status (is anything allowed to send, what ran last) and the global kill switch."""
 
+import csv
+import io
 from datetime import UTC, datetime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,7 +18,9 @@ from app.engine.control import ControlUnreadable, kill_state, set_control
 from app.engine.delivery import apply_receipt
 from app.engine.queue_builder import build_cycle
 from app.engine.voice import ProviderCaller, apply_call_report, call_again
+from app.engine.weekly import COLUMNS, weekly_rows
 from app.models import (
+    EngineAlert,
     EngineCycle,
     EngineRun,
     EngineSchedule,
@@ -275,3 +279,72 @@ def call_report(
             now=datetime.now(UTC),
         )
     }
+
+
+@router.get("/alerts")
+def list_alerts(
+    status: Literal["open", "resolved"] = "open", session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    """What needs a person: health problems, close-out lists, broken promises, silent clients. Dashboard only."""
+    rank = {"urgent": 0, "warning": 1, "info": 2}
+    rows = session.scalars(
+        select(EngineAlert).where(EngineAlert.status == status).order_by(EngineAlert.last_seen.desc())
+    ).all()
+    rows = sorted(rows, key=lambda a: rank[a.severity])
+    return {
+        "items": [
+            {
+                "id": a.id, "key": a.key, "severity": a.severity, "category": a.category, "title": a.title,
+                "detail": a.detail, "affected": a.affected, "suggested_fix": a.suggested_fix,
+                "first_seen": a.first_seen.isoformat() if a.first_seen else None,
+                "last_seen": a.last_seen.isoformat() if a.last_seen else None, "occurrences": a.occurrences,
+            }
+            for a in rows
+        ]
+    }  # fmt: skip
+
+
+@router.post("/alerts/{alert_id}/resolve")
+def resolve_alert(
+    alert_id: int, session: Session = Depends(get_session), actor: str = Depends(acting_user)
+) -> dict[str, Any]:
+    row = session.get(EngineAlert, alert_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such alert")
+    row.status, row.resolved_at, row.resolved_by = "resolved", datetime.now(UTC), actor[:80]
+    session.commit()
+    return {"id": row.id, "status": row.status}
+
+
+def _report(session: Session, cycle_id: int | None) -> tuple[EngineCycle, list[dict[str, Any]]]:
+    cycle = (
+        session.get(EngineCycle, cycle_id)
+        if cycle_id is not None
+        else session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()))
+    )
+    if cycle is None:
+        raise HTTPException(status_code=404, detail="no such cycle")
+    return cycle, weekly_rows(session, cycle.id)
+
+
+@router.get("/reports/weekly")
+def weekly_report(cycle_id: int | None = None, session: Session = Depends(get_session)) -> dict[str, Any]:
+    cycle, rows = _report(session, cycle_id)
+    return {
+        "cycle": {"id": cycle.id, "start_at": cycle.start_at.isoformat(), "status": cycle.status},
+        "columns": COLUMNS,
+        "rows": rows,
+    }
+
+
+@router.get("/reports/weekly.csv")
+def weekly_report_csv(cycle_id: int | None = None, session: Session = Depends(get_session)) -> Response:
+    cycle, rows = _report(session, cycle_id)
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=COLUMNS)
+    writer.writeheader()
+    writer.writerows(rows)
+    return Response(
+        buf.getvalue(), media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="AR Report - cycle {cycle.id}.csv"'},
+    )  # fmt: skip

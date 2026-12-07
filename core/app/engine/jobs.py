@@ -1,0 +1,74 @@
+"""Scheduler entry points for close-out, health, bounces, promise recheck, silence watch and the weekly report.
+All start switched off and do nothing while the engine is still on n8n."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.engine.alerts import raise_alert
+from app.engine.bounces import poll_bounces
+from app.engine.closeout import close_cycle
+from app.engine.followup import detect_silence
+from app.engine.health import run_checks
+from app.engine.promises import recheck_promises
+from app.engine.weekly import weekly_rows
+from app.intake.gmail import GmailClient
+from app.models import EngineCycle, FeatureSwitch
+
+
+def _mode(session: Session) -> str:
+    switch = session.get(FeatureSwitch, "wave4.reminders")
+    return switch.mode if switch else "missing"
+
+
+def _guarded(fn):  # type: ignore[no-untyped-def]
+    def job(session: Session) -> dict[str, Any]:
+        mode = _mode(session)
+        if mode not in ("shadow", "core"):
+            return {"skipped": f"mode {mode}"}
+        return fn(session)
+
+    job.__name__ = fn.__name__
+    return job
+
+
+@_guarded
+def close_out_job(session: Session) -> dict[str, Any]:
+    return close_cycle(session, datetime.now(UTC))
+
+
+@_guarded
+def health_check_job(session: Session) -> dict[str, Any]:
+    return run_checks(session, datetime.now(UTC))
+
+
+@_guarded
+def bounce_watch_job(session: Session) -> dict[str, Any]:
+    return poll_bounces(session, GmailClient(get_settings()))
+
+
+@_guarded
+def promise_recheck_job(session: Session) -> dict[str, Any]:
+    return recheck_promises(session, get_settings(), datetime.now(UTC))
+
+
+@_guarded
+def silence_watch_job(session: Session) -> dict[str, Any]:
+    return detect_silence(session, datetime.now(UTC))
+
+
+@_guarded
+def weekly_report_job(session: Session) -> dict[str, Any]:
+    cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()))
+    if cycle is None:
+        return {"skipped": "no cycle"}
+    rows = weekly_rows(session, cycle.id)
+    raise_alert(
+        session, key=f"weekly:{cycle.id}", severity="info", category="weekly_report",
+        title="Weekly AR report is ready", detail=f"{len(rows)} invoice line(s). Open it from the Engine page.", reopen=False,
+    )  # fmt: skip
+    session.commit()
+    return {"cycle_id": cycle.id, "rows": len(rows)}
