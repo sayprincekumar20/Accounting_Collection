@@ -21,6 +21,7 @@ function StatementDialog(props: {
   const [url, setUrl] = useState("");
   const [hash, setHash] = useState("");
   const [fileName, setFileName] = useState("");
+  const [confirmedId, setConfirmedId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const urlRef = useRef("");
 
@@ -78,7 +79,11 @@ function StatementDialog(props: {
           expected_hash: hash,
         }),
       });
-      const out = (await res.json().catch(() => ({}))) as { error?: string; version?: number };
+      const out = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        version?: number;
+        id?: number;
+      };
       if (res.status === 409) {
         await load();
         setMessage(
@@ -88,6 +93,7 @@ function StatementDialog(props: {
       }
       if (!res.ok) throw new Error(out.error || `Confirming failed (${res.status}).`);
       setMessage(`Confirmed as version ${out.version ?? ""}.`);
+      setConfirmedId(typeof out.id === "number" ? out.id : null);
       setPhase("confirmed");
       await qc.invalidateQueries({ queryKey: ["statements"] });
     } catch (err) {
@@ -138,7 +144,15 @@ function StatementDialog(props: {
               download={fileName || statementFileName(clientName)}
               className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold hover:bg-muted"
             >
-              Download PDF
+              Download preview (marked PREVIEW)
+            </a>
+          ) : null}
+          {phase === "confirmed" && confirmedId !== null ? (
+            <a
+              href={`/api/statements?file=${confirmedId}`}
+              className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
+            >
+              Download confirmed PDF
             </a>
           ) : null}
           {canConfirm && phase === "ready" ? (

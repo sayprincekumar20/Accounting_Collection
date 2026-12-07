@@ -16,8 +16,35 @@ export const Route = createFileRoute("/api/statements")({
   server: {
     handlers: {
       /** What the screen needs: the mode of the switch and the latest confirmed statement of each client. */
-      GET: async () => {
+      GET: async ({ request }) => {
         const mode = await switchMode(SWITCH);
+        const file = new URL(request.url).searchParams.get("file");
+        if (file !== null) {
+          // The confirmed PDF itself (no PREVIEW mark), named "<customer> - Statement - <date>.pdf".
+          if (!/^\d{1,9}$/.test(file)) return json({ error: "Bad statement number." }, 400);
+          if (mode === "n8n") return json({ error: "Statements are not switched on." }, 409);
+          try {
+            const res = await coreFetch(`/v1/statements/${file}/file`, {
+              method: "GET",
+              actor: "dashboard",
+              timeoutMs: 20_000,
+            });
+            if (!res.ok)
+              return json({ error: "Statement not found." }, res.status === 404 ? 404 : 502);
+            const name = res.headers.get("x-file-name") ?? "statement.pdf";
+            return new Response(res.body, {
+              status: 200,
+              headers: {
+                "Content-Type": "application/pdf",
+                "Content-Disposition": `attachment; filename*=UTF-8''${name}`,
+                "Cache-Control": "no-store",
+              },
+            });
+          } catch (err) {
+            console.warn("[statements] file unreadable:", String(err).slice(0, 120));
+            return json({ error: "Statement could not be read." }, 502);
+          }
+        }
         if (mode === "n8n") return json({ mode, latest: [] });
         try {
           const res = await coreFetch("/v1/statements/latest", {

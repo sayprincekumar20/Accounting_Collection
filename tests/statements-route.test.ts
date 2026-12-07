@@ -44,6 +44,8 @@ const handlers = async () =>
   ).options.server.handlers;
 const get = async () =>
   (await handlers())["GET"]!({ request: new Request("https://dash.example/") });
+const getFile = async (id: string) =>
+  (await handlers())["GET"]!({ request: new Request(`https://dash.example/?file=${id}`) });
 const post = async (payload: unknown) =>
   (await handlers())["POST"]!({
     request: new Request("https://dash.example/", {
@@ -74,6 +76,28 @@ describe("Statement preview and confirmation: the route", () => {
       latest: [{ client_id: "A___x", version: 2 }],
     });
     expect(headersOf(by("/v1/statements/latest")[0]!)["X-API-Key"]).toBe("core-key");
+  });
+
+  it("a confirmed statement can be downloaded with its proper name, and only by number", async () => {
+    mode = "core";
+    backend = (u) =>
+      u.endsWith("/v1/statements/7/file")
+        ? new Response("%PDF-1.4", {
+            headers: {
+              "Content-Type": "application/pdf",
+              "X-File-Name": "ACME%20-%20Statement.pdf",
+            },
+          })
+        : Response.json({}, { status: 404 });
+    const ok = await getFile("7");
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("Content-Disposition")).toBe(
+      "attachment; filename*=UTF-8''ACME%20-%20Statement.pdf",
+    );
+    expect((await getFile("../x")).status).toBe(400);
+    mode = "n8n";
+    clearSwitchCache();
+    expect((await getFile("7")).status).toBe(409);
   });
 
   it("if the backend cannot be read the buttons are hidden, not broken", async () => {

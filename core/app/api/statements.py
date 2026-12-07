@@ -131,8 +131,12 @@ def file(
     row = session.get(Statement, statement_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Statement not found")
+    name = statement_filename(row.client_name, row.as_of)
     return Response(
         content=store.read(row.file_key),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{row.client_name} v{row.version}.pdf"'},
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(name),
+            "X-File-Name": quote(name),
+        },
     )

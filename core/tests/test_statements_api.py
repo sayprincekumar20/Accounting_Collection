@@ -175,6 +175,10 @@ def test_the_latest_confirmed_statement_of_each_client_and_the_file_can_be_read_
         and "ONGOING TEST" in text_of(file.content)
     )
     assert client.get("/v1/statements/99999/file").status_code == 404
+    from urllib.parse import unquote
+
+    assert unquote(file.headers["x-file-name"]).startswith("ZOHO FORM TEST ACCOUNT - Statement - 20")
+    assert "attachment" in file.headers["content-disposition"] and "PREVIEW" not in text_of(file.content)
 
 
 def test_the_store_never_leaves_its_folder(tmp_path):
