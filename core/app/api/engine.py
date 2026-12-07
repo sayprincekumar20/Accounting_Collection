@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.engine.composer import compose, statement_filename
 from app.engine.control import ControlUnreadable, kill_state, set_control
 from app.engine.queue_builder import build_cycle
 from app.models import EngineCycle, EngineRun, EngineSchedule, FeatureSwitch, ReminderQueue
@@ -139,3 +141,20 @@ def contacts_to_fix(
 ) -> dict[str, Any]:
     out = build_cycle(session, settings, datetime.now(UTC), shadow=True, dry_run=True)
     return {"items": out["fix"]}
+
+
+@router.get("/queue/{queue_id}/preview")
+def preview(queue_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Exactly what this row would say and how its statement file would be named. Sends nothing."""
+    row = session.get(ReminderQueue, queue_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such queue row")
+    snap = row.invoice_snapshot or {}
+    text = compose(row.channel, snap) if row.kind == "TEXT" and row.channel and snap.get("invoices") else None
+    branches = sorted({str(i.get("customer_name") or "") for i in snap.get("invoices", [])})
+    today = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    return {
+        "id": row.id, "kind": row.kind, "channel": row.channel, "text": text,
+        "chars": len(text) if text else 0,
+        "statement_filename": statement_filename(snap.get("payer") or "", branches, today) if snap else None,
+    }  # fmt: skip

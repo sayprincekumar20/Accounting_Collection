@@ -81,3 +81,9 @@ heartbeat. Switch `wave4.reminders` stays `n8n`. Outbound is still locked.
 - `POST /v1/engine/cycles/build {"dry_run": true}` shows what this week's queue would be and writes nothing. A real build (`dry_run: false`) is refused (409) until `wave4.reminders` is `shadow` or `core`.
 - `GET /v1/engine/queue` (filters `status`, `kind`, `q`) and `GET /v1/engine/contacts-to-fix` are read-only. Nothing in this slice sends a message or a call.
 - Needs migration 0021 (`Bill_to_parent`). Before the first shadow cycle on staging run `python -m app.tools.check_zoho_fields` to confirm the backend's Zoho keys can read `Bill_to_parent`.
+
+## Reminder engine: composer and daily limit (slice 3)
+
+- Channel rule (copied from n8n workflow 01): a mobile with 11+ digits and something overdue goes by Viber, any other mobile by SMS, an email alone by email. Texts are built only from the frozen invoice snapshot; the statement goes as a file, never a link.
+- Daily limit: `ENGINE_DAILY_LIMIT` (default 100) per channel per Manila day, voice included, counted in `engine_counters` (migration 0022). Shadow sends are counted apart from real ones. Rows over the limit wait as `WAITING_QUOTA` and are released first the next morning.
+- `GET /v1/engine/queue/{id}/preview` shows the exact text and statement file name of a row. It sends nothing.

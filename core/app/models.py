@@ -5,7 +5,7 @@ data of the n8n tables is landed as-is in `n8n_rows` (one JSON document per row)
 before anything depends on it.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -447,6 +447,17 @@ class EngineControl(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class EngineCounter(Base):
+    """Sends per channel per Manila day. Real and shadow are counted apart so a comparison never uses up the real limit."""
+
+    __tablename__ = "engine_counters"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20), primary_key=True)
+    shadow: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class EngineSchedule(Base):

@@ -106,3 +106,16 @@ def test_contacts_to_fix_lists_payers_nobody_can_reach(client, db):
     fix = client.get("/v1/engine/contacts-to-fix", headers=H).json()["items"]
     assert ("NO_CONTACT", "Lonely Co") in {(i["code"], i["payer_name"]) for i in fix}
     assert db.scalars(select(ReminderQueue)).all() == []
+
+
+def test_preview_shows_the_exact_text_and_statement_name_without_sending(client, db):
+    seed(db)
+    set_mode(db, "shadow")
+    client.post("/v1/engine/cycles/build", headers=H, json={"dry_run": False})
+    text_row = next(r for r in client.get("/v1/engine/queue?kind=TEXT", headers=H).json()["rows"])
+    p = client.get(f"/v1/engine/queue/{text_row['id']}/preview", headers=H).json()
+    assert p["channel"] == "viber" and "Branch: Branch 0" in p["text"] and "attached as a PDF" in p["text"]
+    assert p["statement_filename"].startswith("(Branch 0) Famous Group - Statement - 20")
+    assert client.get("/v1/engine/queue/999999/preview", headers=H).status_code == 404
+    call_row = next(r for r in client.get("/v1/engine/queue?kind=CALL", headers=H).json()["rows"])
+    assert client.get(f"/v1/engine/queue/{call_row['id']}/preview", headers=H).json()["text"] is None

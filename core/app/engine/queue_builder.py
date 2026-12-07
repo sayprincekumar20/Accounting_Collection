@@ -14,6 +14,7 @@ from app.config import Settings
 from app.domain.cycle import cycle_start
 from app.domain.engine_groups import Group, InvoiceIn, build_groups
 from app.domain.sales_team import name_key
+from app.engine.composer import choose_channel
 from app.engine.source import load_inputs
 from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQueue, SalesTeamMember
 
@@ -103,16 +104,14 @@ def _desired(
     if g.mobile and (not live or any(f["call"] for _, f in approved)):
         kinds.append("CALL")
     snap = _snapshot(g, approved, today) if live else {}
+    text_channel = choose_channel(g.mobile, g.email, overdue_total=g.overdue_total(today))
     base = {
         "group_key": g.key, "old_client_id": next((i.old_client_id for i in g.invoices if i.old_client_id), None),
         "parent_key": g.payer_name.strip().lower(), "contact_number": g.mobile or None, "contact_email": g.email or None,
         "status": status, "reason_code": code or None, "reason": reason or None,
         "invoice_snapshot": snap, "overdue_total": g.overdue_total(today),
     }  # fmt: skip
-    return [
-        base | {"kind": k, "channel": ("voice" if k == "CALL" else ("sms" if g.mobile else "email"))}
-        for k in kinds
-    ]
+    return [base | {"kind": k, "channel": "voice" if k == "CALL" else text_channel} for k in kinds]
 
 
 def build_cycle(

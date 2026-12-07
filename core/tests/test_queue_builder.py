@@ -124,7 +124,7 @@ def test_an_approved_group_is_pending_with_a_text_and_a_call_and_only_approved_i
     got = rows(db)
     assert set(got) == {("TEXT", "PENDING"), ("CALL", "PENDING")} and out["groups"] == 1
     text = got[("TEXT", "PENDING")]
-    assert text.group_key == "FAMOUS GROUP___639171112222" and text.channel == "sms" and text.shadow is True
+    assert text.group_key == "FAMOUS GROUP___639171112222" and text.channel == "viber" and text.shadow is True
     assert sorted(i["number"] for i in text.invoice_snapshot["invoices"]) == ["INV-0", "INV-1"]
     assert got[("CALL", "PENDING")].channel == "voice"
     assert text.invoice_snapshot["overdue_total"] == 2000.0
@@ -259,3 +259,12 @@ def test_contacts_to_fix_are_reported(db):
     db.commit()
     out = build(db, dry_run=True)
     assert [(f["code"], f["payer_name"]) for f in out["fix"]] == [("NO_CONTACT", "Lonely Co")]
+
+
+def test_a_client_with_only_current_invoices_gets_the_text_by_sms_not_viber(db):
+    seed(db)
+    for inv in db.scalars(select(Invoice)):
+        inv.due_date, inv.invoice_date = "2027-01-30", "2026-12-01"
+    db.commit()
+    build(db)
+    assert rows(db)[("TEXT", "PENDING")].channel == "sms"
