@@ -87,3 +87,13 @@ heartbeat. Switch `wave4.reminders` stays `n8n`. Outbound is still locked.
 - Channel rule (copied from n8n workflow 01): a mobile with 11+ digits and something overdue goes by Viber, any other mobile by SMS, an email alone by email. Texts are built only from the frozen invoice snapshot; the statement goes as a file, never a link.
 - Daily limit: `ENGINE_DAILY_LIMIT` (default 100) per channel per Manila day, voice included, counted in `engine_counters` (migration 0022). Shadow sends are counted apart from real ones. Rows over the limit wait as `WAITING_QUOTA` and are released first the next morning.
 - `GET /v1/engine/queue/{id}/preview` shows the exact text and statement file name of a row. It sends nothing.
+
+## Reminder engine: sending path (slice 4, dry-run only)
+
+- A text row is sent only from PROCESSING (claimed through the daily limit). A row with an attempt that went out, may have gone out (UNKNOWN) or was a dry run is never sent again.
+- Retry: 1, 5, 15 minutes for temporary failures (network before the provider accepted, 5xx, 429); then the fallback. A timeout after the provider may have accepted is UNKNOWN and is never resent automatically.
+- Fallback chain (from n8n workflow 09, which is switched OFF in n8n today): email -> Viber -> SMS -> WhatsApp; SMS -> Viber -> WhatsApp; Viber -> WhatsApp. Each channel gets its own text. Nothing left -> FAILED / NO_FALLBACK, shown to AR.
+- Delivery receipts: `POST /v1/engine/receipts` (delivered | failed). A late "failed" never undoes "delivered". **Provider status webhooks are NOT pointed at the backend yet**; translating Telerivet/Promotexter/Twilio receipts is a cutover task, done only with Prince's OK.
+- `GET /v1/engine/queue/{id}/log` shows every event and attempt of a row.
+- Shadow rows always use the dry-run transport. The real sender only does SMS text today; Viber, WhatsApp and email need file sending built (cutover) and are blocked (`NO_FILE_SUPPORT`) until then.
+- Scheduler jobs `text_release` (Wed-Fri 09:00-17:00 every 2 h) and `quota_release` (Thu/Fri 09:00) are seeded OFF. The times are placeholders to confirm with Prince before they are switched on. In n8n mode they do nothing even if on.

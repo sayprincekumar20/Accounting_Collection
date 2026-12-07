@@ -13,9 +13,15 @@ class Window:
     end: str  # "HH:MM", inclusive to the minute
     every_minutes: int
     tz: str = "Asia/Manila"
+    enabled: bool = True
 
 
-DEFAULT_WINDOWS: tuple[Window, ...] = (Window("heartbeat", (0, 1, 2, 3, 4, 5, 6), "00:00", "23:59", 5),)
+# The two text jobs are seeded OFF: n8n reads times to be confirmed with Prince before they are switched on.
+DEFAULT_WINDOWS: tuple[Window, ...] = (
+    Window("heartbeat", (0, 1, 2, 3, 4, 5, 6), "00:00", "23:59", 5),
+    Window("text_release", (2, 3, 4), "09:00", "17:00", 120, enabled=False),
+    Window("quota_release", (3, 4), "09:00", "09:10", 600, enabled=False),
+)
 
 
 def is_due(window: Window, now_utc: datetime, last_run_utc: datetime | None) -> bool:

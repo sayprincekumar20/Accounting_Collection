@@ -42,5 +42,9 @@ def test_naive_datetimes_are_refused():
         is_due(WED_ALL_DAY, datetime(2026, 12, 9, 5, 0), None)
 
 
-def test_only_the_heartbeat_is_scheduled_in_slice_1():
-    assert [w.job for w in DEFAULT_WINDOWS] == ["heartbeat"]
+def test_the_heartbeat_runs_and_the_text_jobs_are_seeded_switched_off():
+    assert [(w.job, w.enabled) for w in DEFAULT_WINDOWS] == [
+        ("heartbeat", True),
+        ("text_release", False),
+        ("quota_release", False),
+    ]

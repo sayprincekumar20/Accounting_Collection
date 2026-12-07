@@ -14,13 +14,18 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
+from app.engine.delivery import quota_release_job, text_release_job
 from app.engine.schedule import DEFAULT_WINDOWS, Window, is_due
 from app.models import EngineRun, EngineSchedule
 
 log = logging.getLogger("engine.scheduler")
 LOCK_KEY = 7420001
 
-JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {"heartbeat": lambda _session: {}}
+JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
+    "heartbeat": lambda _session: {},
+    "text_release": text_release_job,
+    "quota_release": quota_release_job,
+}
 
 
 class Leader:
@@ -62,6 +67,7 @@ def _seed(session: Session) -> None:
                     end_time=w.end,
                     every_minutes=w.every_minutes,
                     tz=w.tz,
+                    enabled=w.enabled,
                 )
             )
     session.commit()

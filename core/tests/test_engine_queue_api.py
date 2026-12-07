@@ -119,3 +119,34 @@ def test_preview_shows_the_exact_text_and_statement_name_without_sending(client,
     assert client.get("/v1/engine/queue/999999/preview", headers=H).status_code == 404
     call_row = next(r for r in client.get("/v1/engine/queue?kind=CALL", headers=H).json()["rows"])
     assert client.get(f"/v1/engine/queue/{call_row['id']}/preview", headers=H).json()["text"] is None
+
+
+def test_the_log_of_a_row_lists_every_event_and_attempt_and_receipts_update_it(client, db):
+    from app.config import Settings
+    from app.engine.delivery import DryRunTransport, deliver_text
+
+    seed(db)
+    set_mode(db, "shadow")
+    client.post("/v1/engine/cycles/build", headers=H, json={"dry_run": False})
+    text_row = db.scalars(select(ReminderQueue).where(ReminderQueue.kind == "TEXT")).one()
+    text_row.status = "PROCESSING"
+    db.commit()
+    deliver_text(db, text_row, Settings(), datetime.now(UTC), DryRunTransport())
+    log = client.get(f"/v1/engine/queue/{text_row.id}/log", headers=H).json()
+    assert [e["event"] for e in log["events"]][-1] == "DRY_RUN_SENT"
+    assert log["attempts"][0]["outcome"] == "DRY_RUN" and log["attempts"][0]["dry_run"] is True
+    assert client.get("/v1/engine/queue/999999/log", headers=H).status_code == 404
+    r = client.post(
+        "/v1/engine/receipts", headers=H, json={"provider_message_id": "nope", "status": "delivered"}
+    )
+    assert r.json() == {"result": "UNKNOWN_MESSAGE"}
+    mid = log["attempts"][0]["provider_message_id"]
+    assert client.post(
+        "/v1/engine/receipts", headers=H, json={"provider_message_id": mid, "status": "delivered"}
+    ).json() == {"result": "DELIVERED"}
+    assert (
+        client.post(
+            "/v1/engine/receipts", headers=H, json={"provider_message_id": mid, "status": "bogus"}
+        ).status_code
+        == 422
+    )

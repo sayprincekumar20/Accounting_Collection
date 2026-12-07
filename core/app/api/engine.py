@@ -13,8 +13,17 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.engine.composer import compose, statement_filename
 from app.engine.control import ControlUnreadable, kill_state, set_control
+from app.engine.delivery import apply_receipt
 from app.engine.queue_builder import build_cycle
-from app.models import EngineCycle, EngineRun, EngineSchedule, FeatureSwitch, ReminderQueue
+from app.models import (
+    EngineCycle,
+    EngineRun,
+    EngineSchedule,
+    FeatureSwitch,
+    ReminderAttempt,
+    ReminderEvent,
+    ReminderQueue,
+)
 from app.outbound import CHANNELS
 from app.security import acting_user, require_service
 
@@ -158,3 +167,48 @@ def preview(queue_id: int, session: Session = Depends(get_session)) -> dict[str,
         "chars": len(text) if text else 0,
         "statement_filename": statement_filename(snap.get("payer") or "", branches, today) if snap else None,
     }  # fmt: skip
+
+
+@router.get("/queue/{queue_id}/log")
+def row_log(queue_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """The complete story of one row: every event (with its reason) and every send attempt."""
+    if session.get(ReminderQueue, queue_id) is None:
+        raise HTTPException(status_code=404, detail="no such queue row")
+    events = session.scalars(
+        select(ReminderEvent).where(ReminderEvent.queue_id == queue_id).order_by(ReminderEvent.id)
+    )
+    attempts = session.scalars(
+        select(ReminderAttempt).where(ReminderAttempt.queue_id == queue_id).order_by(ReminderAttempt.id)
+    )
+    return {
+        "events": [
+            {"at": e.at.isoformat() if e.at else None, "event": e.event, "reason_code": e.reason_code, "detail": e.detail, "actor": e.actor}
+            for e in events
+        ],
+        "attempts": [
+            {
+                "channel": a.channel, "provider": a.provider, "outcome": a.outcome, "provider_message_id": a.provider_message_id,
+                "http_status": a.http_status, "error_code": a.error_code, "error_text": a.error_text, "dry_run": a.dry_run,
+                "at": a.started_at.isoformat() if a.started_at else None, "retry_at": a.retry_at.isoformat() if a.retry_at else None,
+            }
+            for a in attempts
+        ],
+    }  # fmt: skip
+
+
+class Receipt(BaseModel):
+    provider_message_id: str
+    status: Literal["delivered", "failed"]
+    reason: str | None = None
+
+
+@router.post("/receipts")
+def receipt(
+    body: Receipt, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """A delivery receipt (already translated from the provider's format). Provider webhooks are not pointed here before cutover."""
+    return {
+        "result": apply_receipt(
+            session, settings, body.provider_message_id, body.status, datetime.now(UTC), body.reason
+        )
+    }
