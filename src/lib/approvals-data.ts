@@ -2,6 +2,7 @@
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { isEmployeeOwner, parseEmployeeOwners } from "@/lib/account-class";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
 
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
@@ -49,6 +50,7 @@ export async function loadApprovalItems() {
   // every new cycle, Accounting approves again.
   const cycle = cycleStart();
   const cycleMs = cycle.getTime();
+  const employeeOwners = parseEmployeeOwners(process.env["EMPLOYEE_OWNERS"]);
   const activityFor = buildActivity(...activityTables);
   const ms = (v: unknown) => new Date(s(v)).getTime() || 0;
   const byCompany = new Map(approvals.map((a) => [s(a["company_key"]), a]));
@@ -118,6 +120,10 @@ export async function loadApprovalItems() {
       const everApproved = !!(a && (a["approved"] === true || s(a["approved"]) === "true"));
       const approvedThisCycle = everApproved && ms(a?.["approved_at"]) >= cycleMs;
       const act = activityFor(s(c["client_id"]));
+      const employee =
+        c["employee_account"] === true ||
+        s(c["employee_account"]) === "true" ||
+        isEmployeeOwner(c["ar_owner"], employeeOwners);
       return {
         client_id: s(c["client_id"]),
         client_name: s(c["client_name"]),
@@ -152,6 +158,7 @@ export async function loadApprovalItems() {
           (a?.["allow_multibranch"] === true || s(a?.["allow_multibranch"]) === "true"),
         // CRM Account Owner in the 'Sales Team' group (set by the weekly / /call refresh); false = never contacted.
         sales_team:
+          employee ||
           c["sales_team"] === false ||
           s(c["sales_team"]) === "false" ||
           c["internal_account"] === true || // internal Rare accounts are never contacted, whoever owns them
@@ -163,6 +170,8 @@ export async function loadApprovalItems() {
         collection_schedule: s(c["collection_schedule"]),
         // Internal Rare account (set by the weekly refresh): shown on Other Accounts with an "Internal" tag.
         internal_account: c["internal_account"] === true || s(c["internal_account"]) === "true",
+        // Account Owner is a Rare employee (e.g. MARK YAP, who is also in the Sales Team): treated as internal.
+        employee_account: employee,
         credit_terms: s(c["credit_terms"]),
         credit_limit:
           c["credit_limit"] != null && s(c["credit_limit"]) !== ""

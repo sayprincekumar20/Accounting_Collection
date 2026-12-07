@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
@@ -11,7 +12,6 @@ import { ownerName } from "@/lib/owner";
 import { ScheduleLine } from "@/components/collections/ScheduleBadge";
 import { CreditLine } from "@/components/collections/CreditLine";
 import { Pager } from "@/components/collections/Pager";
-import { OtherAccountsContent } from "./other-accounts";
 import { InvoiceTable, InvoiceToggle } from "@/components/collections/InvoiceTable";
 import { StatementLink } from "@/components/collections/StatementLink";
 import { StatementActions } from "@/components/collections/StatementActions";
@@ -111,8 +111,8 @@ function ApprovalsPage() {
     },
     refetchInterval: 600000,
   });
-  // Clients whose CRM Account Owner is not in the 'Sales Team' group are never contacted: they are on the
-  // 'Other Accounts' tab, not here.
+  // Other accounts (owner not in the Sales Team, internal Rare accounts, employee-owned) are never contacted:
+  // they are on Reminders > Other accounts, not here.
   const accountFilter = useAccountFilter(data ?? []);
   const allowByAccount = accountFilter.allow;
   const all = useMemo(
@@ -125,11 +125,8 @@ function ApprovalsPage() {
   const [status, setStatus] = useState<"PENDING" | "APPROVED" | "ALL">("PENDING");
   const [overdueOnly, setOverdueOnly] = useState(false);
   // Two blocks: clients with overdue invoices, and clients with only current (not yet due) invoices.
-  const [kind, setKind] = useState<"OVERDUE" | "CURRENT" | "OTHER">(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("tab") === "other"
-      ? "OTHER"
-      : "OVERDUE",
+  const [kind, setKind] = useState<"OVERDUE" | "CURRENT" | "MULTI">(
+    tab === "multibranch" ? "MULTI" : "OVERDUE",
   );
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
@@ -159,8 +156,6 @@ function ApprovalsPage() {
   );
   const overdueCount = items.filter((i) => i.overdue > 0).length;
   const currentOnlyCount = items.filter((i) => i.overdue <= 0).length;
-  // Other accounts: CRM owner not in the Sales Team group, and internal Rare accounts (never contacted).
-  const otherCount = (data ?? []).filter((i) => i.sales_team === false).length;
   const paged = visible.slice(page * pageSize, (page + 1) * pageSize);
   useEffect(() => {
     setPage(0);
@@ -367,13 +362,141 @@ function ApprovalsPage() {
   const control =
     "h-9 rounded-lg border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
 
+  const multiPanel = (
+    <div className="mt-5">
+      <Panel
+        title={`5+ branches: PDF statement only (${multibranch.length})`}
+        description="Strict: never texted or called by the AI agents, no override. Accounting can only generate the PDF statement and send it by hand."
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[800px] text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th className="px-3 py-2.5 font-semibold">Client</th>
+                <th className="px-3 py-2.5 font-semibold">Contact</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Branches</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Total</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {multibranch.map((i) => (
+                <Fragment key={i.client_id}>
+                  <tr>
+                    <td className="px-3 py-3">
+                      <a
+                        href={`/clients/${encodeURIComponent(i.client_id)}`}
+                        className="font-semibold hover:underline"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {i.client_name}
+                      </a>
+                      <p className="text-xs text-muted-foreground">
+                        {[i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      <ScheduleLine value={i.collection_schedule} />
+                      <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
+
+                      <div className="mt-1">
+                        <InvoiceToggle
+                          count={i.invoices.length}
+                          open={openMulti === i.client_id}
+                          onToggle={() =>
+                            setOpenMulti(openMulti === i.client_id ? null : i.client_id)
+                          }
+                        />
+                      </div>
+                      <SelectionLine
+                        count={i.invoices.length}
+                        unticked={untickedOf(i).size}
+                        sent={sentAmount(i)}
+                      />
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        Data from Zoho: {when(i.refreshed_at)} ·{" "}
+                        <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
+                      </p>
+                      <p className="mt-1">
+                        <StatementActions
+                          clientId={i.client_id}
+                          clientName={i.client_name}
+                          excluded={[...untickedOf(i)]}
+                          approved={i.approved}
+                          getName={askName}
+                        />
+                      </p>
+                    </td>
+                    <td className="px-3 py-3 text-xs">
+                      <p className="font-semibold">{i.contact_person || "No contact person"}</p>
+                      <p>{i.phone || "No phone"}</p>
+                      <p className="truncate">{i.email || "No email"}</p>
+                    </td>
+                    <td className="px-3 py-3 text-right tabular-nums">{i.branch_count}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums text-destructive">
+                      {i.overdue ? peso(i.overdue) : "–"}
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                      {peso(i.total)}
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
+                        PDF only
+                      </span>
+                      <p className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(["Text", "Call"] as const).map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            disabled
+                            title="Special case: 5+ branch accounts are never texted or called automatically"
+                            className="inline-flex cursor-not-allowed items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground opacity-70"
+                          >
+                            <Lock className="h-3 w-3" /> {c} locked
+                          </button>
+                        ))}
+                      </p>
+                    </td>
+                  </tr>
+                  {openMulti === i.client_id ? (
+                    <tr>
+                      <td colSpan={6} className="px-3 pb-4">
+                        <InvoiceTable
+                          invoices={i.invoices}
+                          selectable={{
+                            unticked: untickedOf(i),
+                            onToggle: (n) => {
+                              toggleInvoice(i, n);
+                            },
+                          }}
+                          channels={channelsFor(i)}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              ))}
+              {multibranch.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    None.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  );
   return (
     <AppShell
       title="Contact Approvals"
       subtitle="Accounting approves which clients may be texted and called this cycle (Wed to Tue) · applies to /call and the automation"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
-      {tab !== "multibranch" ? (
+      {
         <>
           {weeklyAt ? (
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
@@ -528,7 +651,7 @@ function ApprovalsPage() {
                 [
                   ["OVERDUE", `Overdue (${overdueCount})`],
                   ["CURRENT", `Current only (${currentOnlyCount})`],
-                  ["OTHER", `Other accounts (${otherCount})`],
+                  ["MULTI", `5+ branches (PDF only) (${multibranch.length})`],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -546,8 +669,8 @@ function ApprovalsPage() {
                 </span>
               ) : null}
             </div>
-            {kind === "OTHER" ? (
-              <OtherAccountsContent />
+            {kind === "MULTI" ? (
+              multiPanel
             ) : (
               <Panel
                 title="Clients"
@@ -787,124 +910,7 @@ function ApprovalsPage() {
             )}
           </div>
         </>
-      ) : (
-        <div className="mt-5">
-          <Panel
-            title={`5+ branches: PDF statement only (${multibranch.length})`}
-            description="Strict: never texted or called by the AI agents, no override. Accounting can only generate the PDF statement and send it by hand."
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="px-3 py-2.5 font-semibold">Client</th>
-                    <th className="px-3 py-2.5 font-semibold">Contact</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Branches</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Total</th>
-                    <th className="px-3 py-2.5 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {multibranch.map((i) => (
-                    <Fragment key={i.client_id}>
-                      <tr>
-                        <td className="px-3 py-3">
-                          <a
-                            href={`/clients/${encodeURIComponent(i.client_id)}`}
-                            className="font-semibold hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {i.client_name}
-                          </a>
-                          <p className="text-xs text-muted-foreground">
-                            {[i.ar_owner && `Account Owner: ${ownerName(i.ar_owner)}`]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                          <ScheduleLine value={i.collection_schedule} />
-                          <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
-
-                          <div className="mt-1">
-                            <InvoiceToggle
-                              count={i.invoices.length}
-                              open={openMulti === i.client_id}
-                              onToggle={() =>
-                                setOpenMulti(openMulti === i.client_id ? null : i.client_id)
-                              }
-                            />
-                          </div>
-                          <SelectionLine
-                            count={i.invoices.length}
-                            unticked={untickedOf(i).size}
-                            sent={sentAmount(i)}
-                          />
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            Data from Zoho: {when(i.refreshed_at)} ·{" "}
-                            <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
-                          </p>
-                          <p className="mt-1">
-                            <StatementActions
-                              clientId={i.client_id}
-                              clientName={i.client_name}
-                              excluded={[...untickedOf(i)]}
-                              approved={i.approved}
-                              getName={askName}
-                            />
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 text-xs">
-                          <p className="font-semibold">{i.contact_person || "No contact person"}</p>
-                          <p>{i.phone || "No phone"}</p>
-                          <p className="truncate">{i.email || "No email"}</p>
-                        </td>
-                        <td className="px-3 py-3 text-right tabular-nums">{i.branch_count}</td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums text-destructive">
-                          {i.overdue ? peso(i.overdue) : "–"}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums">
-                          {peso(i.total)}
-                        </td>
-                        <td className="px-3 py-3">
-                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
-                            PDF only: no text, no call
-                          </span>
-                        </td>
-                      </tr>
-                      {openMulti === i.client_id ? (
-                        <tr>
-                          <td colSpan={6} className="px-3 pb-4">
-                            <InvoiceTable
-                              invoices={i.invoices}
-                              selectable={{
-                                unticked: untickedOf(i),
-                                onToggle: (n) => {
-                                  toggleInvoice(i, n);
-                                },
-                              }}
-                              channels={channelsFor(i)}
-                            />
-                          </td>
-                        </tr>
-                      ) : null}
-                    </Fragment>
-                  ))}
-                  {multibranch.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-4 py-6 text-center text-sm text-muted-foreground"
-                      >
-                        None.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        </div>
-      )}
+      }
     </AppShell>
   );
 }

@@ -27,12 +27,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "clients",
     label: "Clients",
     to: "/clients",
-    tabs: [
-      { label: "Clients", to: "/clients" },
-      { label: "Owner not in Sales Team", to: "/clients/not-sales-team" },
-      { label: "Internal Rare accounts", to: "/clients/internal" },
-    ],
-    has: (p) => p === "/clients" || p.startsWith("/clients/") || p === "/other-accounts",
+    tabs: [{ label: "Clients", to: "/clients" }],
+    has: (p) => p === "/clients" || p.startsWith("/clients/"),
   },
   {
     id: "reminders",
@@ -41,10 +37,10 @@ export const NAV_GROUPS: NavGroup[] = [
     tabs: [
       { label: "Approve", to: "/approvals" },
       { label: "Queue", to: "/queue" },
+      { label: "Other accounts", to: "/other-accounts" },
       { label: "Engine", to: "/engine" },
-      { label: "5+ branches (PDF only)", to: "/approvals", search: { tab: "multibranch" } },
     ],
-    has: exact("/approvals", "/queue", "/engine"),
+    has: exact("/approvals", "/queue", "/other-accounts", "/engine"),
   },
   {
     id: "followups",

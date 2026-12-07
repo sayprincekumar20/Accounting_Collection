@@ -150,14 +150,16 @@ export function StatementActions(props: {
   excluded: string[];
   approved: boolean;
   getName: () => string;
+  /** Other accounts have no approval step: the PDF can be built (confirmed) without one. */
+  pdfWithoutApproval?: boolean;
 }) {
-  const { clientId, clientName, excluded, approved, getName } = props;
+  const { clientId, clientName, excluded, approved, getName, pdfWithoutApproval } = props;
   const { data } = useStatements();
   const [who, setWho] = useState<string | null>(null);
   const mode = data?.mode ?? "n8n";
   if (mode === "n8n") return null;
   const last = data?.latest.find((l) => l.client_id === clientId);
-  const canConfirm = mode === "core" && approved;
+  const canConfirm = mode === "core" && (approved || pdfWithoutApproval === true);
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button

@@ -1,19 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "@/components/AppShell";
-import { OtherAccountsContent } from "./other-accounts";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/clients/internal")({
-  head: () => ({ meta: [{ title: "Internal Rare accounts | Rare Global Food Collections" }] }),
-  component: Page,
+  // Moved to Reminders > Other accounts (kept as a redirect so old links keep working).
+  beforeLoad: () => {
+    throw redirect({ to: "/other-accounts", search: {} });
+  },
 });
-
-function Page() {
-  return (
-    <AppShell
-      title="Internal Rare accounts"
-      subtitle="Rare group accounts. Never texted or called."
-    >
-      <OtherAccountsContent view="internal" />
-    </AppShell>
-  );
-}

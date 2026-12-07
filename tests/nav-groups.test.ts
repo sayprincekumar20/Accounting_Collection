@@ -34,12 +34,16 @@ describe("nav groups", () => {
     expect(groupFor("/verification")).toBeUndefined();
     expect(groupFor("/verification/requests")).toBeUndefined();
   });
-  it("tells the 5+ branches tab from Approve", () => {
+  it("orders the Reminders tabs Approve, Queue, Other accounts, Engine", () => {
     const g = groupFor("/approvals")!;
-    expect(activeTab(g, "/approvals", {})?.label).toBe("Approve");
-    expect(activeTab(g, "/approvals", { tab: "multibranch" })?.label).toBe(
-      "5+ branches (PDF only)",
+    expect(g.tabs.map((x) => x.label)).toEqual(["Approve", "Queue", "Other accounts", "Engine"]);
+    expect(groupFor("/other-accounts")!.id).toBe("reminders");
+    expect(activeTab(g, "/other-accounts", { section: "not-sales-team" })?.label).toBe(
+      "Other accounts",
     );
     expect(activeTab(g, "/queue", {})?.label).toBe("Queue");
+  });
+  it("moved the two other-account lists out of Clients", () => {
+    expect(groupFor("/clients")!.tabs.map((x) => x.label)).toEqual(["Clients"]);
   });
 });
