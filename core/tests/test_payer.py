@@ -74,3 +74,22 @@ def test_bill_to_parent_on_without_a_parent_means_it_pays_for_itself():
 
 def test_a_branch_with_the_tick_but_no_parent_is_still_a_conflict():
     assert pay("a", acct("a", "Branch", None, True))[:2] == (None, "NO_PARENT")
+
+
+def test_a_parent_that_is_the_account_itself_is_no_parent():
+    """Zoho often fills Parent Account with the account itself (Prince, 7 Dec): that is no real parent."""
+    assert pay("a", acct("a", "Standalone", "a")) == ("a", None, ("a",))
+    assert pay("a", acct("a", "Standalone", "a", True)) == ("a", None, ("a",))
+    assert pay("a", acct("a", "Parent", "a", True)) == ("a", None, ("a",))
+    assert pay("a", acct("a", None, "a", True)) == ("a", None, ("a",))
+
+
+def test_a_branch_whose_parent_is_itself_still_has_no_parent():
+    assert pay("a", acct("a", "Branch", "a", True))[:2] == (None, "NO_PARENT")
+
+
+def test_a_real_two_account_loop_is_still_reported():
+    assert pay("a", acct("a", "Sub-Parent", "b", True), acct("b", "Sub-Parent", "a", True))[:2] == (
+        None,
+        "LOOP",
+    )

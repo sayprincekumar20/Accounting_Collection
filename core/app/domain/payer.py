@@ -31,11 +31,16 @@ def _level(a: Account) -> str:
     return "" if v in ("", "-none-") else v
 
 
+def _parent(a: Account) -> str | None:
+    """The real parent id. Zoho often fills Parent Account with the account itself: that means no parent."""
+    return None if not a.parent_id or a.parent_id == a.id else a.parent_id
+
+
 def _own_issue(a: Account) -> str | None:
     level = _level(a)
-    if level == "standalone" and a.parent_id:
+    if level == "standalone" and _parent(a):
         return "STANDALONE_HAS_PARENT"
-    if level in LEVELS_WITH_PARENT and not a.parent_id:
+    if level in LEVELS_WITH_PARENT and not _parent(a):
         return "NO_PARENT"
     return None
 
@@ -49,11 +54,12 @@ def resolve_payer(account_id: str, accounts: dict[str, Account]) -> Payer:
     while True:
         if issue := _own_issue(current):
             return Payer(None, tuple(chain), issue)
+        parent_id = _parent(current)
         if (
-            current.bill_to_parent is not True or not current.parent_id
-        ):  # the tick only counts when a parent exists
+            current.bill_to_parent is not True or not parent_id
+        ):  # the tick only counts when a real parent exists
             return Payer(current.id, tuple(chain), None)
-        nxt = accounts.get(current.parent_id or "")
+        nxt = accounts.get(parent_id)
         if nxt is None:
             return Payer(None, tuple(chain), "PARENT_NOT_SYNCED")
         if nxt.id in seen:
