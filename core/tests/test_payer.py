@@ -45,7 +45,6 @@ def test_each_conflict_is_reported_not_guessed():
     assert pay("a", acct("a", "Standalone", "p"), acct("p", "Parent"))[:2] == (None, "STANDALONE_HAS_PARENT")
     assert pay("a", acct("a", "Branch"))[:2] == (None, "NO_PARENT")
     assert pay("a", acct("a", "Sub-Parent"))[:2] == (None, "NO_PARENT")
-    assert pay("a", acct("a", "Standalone", None, True))[:2] == (None, "BILL_TO_PARENT_NO_PARENT")
     assert pay("a", acct("a", "Branch", "gone", True))[:2] == (None, "PARENT_NOT_SYNCED")
     assert pay("a", acct("a", "Branch", "p", True), acct("p", "Standalone"))[:2] == (
         None,
@@ -64,3 +63,14 @@ def test_a_blank_or_none_level_never_conflicts():
 def test_a_loop_ends_as_a_loop_issue():
     out = pay("a", acct("a", "Sub-Parent", "b", True), acct("b", "Sub-Parent", "a", True))
     assert out[:2] == (None, "LOOP")
+
+
+def test_bill_to_parent_on_without_a_parent_means_it_pays_for_itself():
+    """Bill to parent only applies when a parent exists (Prince, 7 Dec): a stand-alone shop with the tick is not a conflict."""
+    assert pay("a", acct("a", "Standalone", None, True)) == ("a", None, ("a",))
+    assert pay("a", acct("a", None, None, True)) == ("a", None, ("a",))
+    assert pay("a", acct("a", "Parent", None, True)) == ("a", None, ("a",))
+
+
+def test_a_branch_with_the_tick_but_no_parent_is_still_a_conflict():
+    assert pay("a", acct("a", "Branch", None, True))[:2] == (None, "NO_PARENT")

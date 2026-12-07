@@ -37,8 +37,6 @@ def _own_issue(a: Account) -> str | None:
         return "STANDALONE_HAS_PARENT"
     if level in LEVELS_WITH_PARENT and not a.parent_id:
         return "NO_PARENT"
-    if a.bill_to_parent is True and not a.parent_id:
-        return "BILL_TO_PARENT_NO_PARENT"
     return None
 
 
@@ -51,7 +49,9 @@ def resolve_payer(account_id: str, accounts: dict[str, Account]) -> Payer:
     while True:
         if issue := _own_issue(current):
             return Payer(None, tuple(chain), issue)
-        if current.bill_to_parent is not True:
+        if (
+            current.bill_to_parent is not True or not current.parent_id
+        ):  # the tick only counts when a parent exists
             return Payer(current.id, tuple(chain), None)
         nxt = accounts.get(current.parent_id or "")
         if nxt is None:
