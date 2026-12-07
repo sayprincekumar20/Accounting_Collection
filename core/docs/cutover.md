@@ -75,3 +75,9 @@ Design: `docs/superpowers/specs/2026-12-07-reminder-engine-design.md`. Slice 1 a
 guard every sender will call (`app/engine/guard.py`, fails closed), `DryRunSender` (writes what would be sent, reaches nothing) and the
 Manila-time scheduler (one process at a time). The scheduler is OFF unless `ENGINE_SCHEDULER_ENABLED=true`; its only job today is a
 heartbeat. Switch `wave4.reminders` stays `n8n`. Outbound is still locked.
+
+## Reminder engine: queue builder (slice 2)
+
+- `POST /v1/engine/cycles/build {"dry_run": true}` shows what this week's queue would be and writes nothing. A real build (`dry_run: false`) is refused (409) until `wave4.reminders` is `shadow` or `core`.
+- `GET /v1/engine/queue` (filters `status`, `kind`, `q`) and `GET /v1/engine/contacts-to-fix` are read-only. Nothing in this slice sends a message or a call.
+- Needs migration 0021 (`Bill_to_parent`). Before the first shadow cycle on staging run `python -m app.tools.check_zoho_fields` to confirm the backend's Zoho keys can read `Bill_to_parent`.

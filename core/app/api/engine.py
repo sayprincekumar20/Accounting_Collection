@@ -1,5 +1,6 @@
 """Reminder engine: status (is anything allowed to send, what ran last) and the global kill switch."""
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.engine.control import ControlUnreadable, kill_state, set_control
-from app.models import EngineRun, EngineSchedule, FeatureSwitch
+from app.engine.queue_builder import build_cycle
+from app.models import EngineCycle, EngineRun, EngineSchedule, FeatureSwitch, ReminderQueue
 from app.outbound import CHANNELS
 from app.security import acting_user, require_service
 
@@ -75,3 +77,65 @@ def kill_switch(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"ok": True, "kill": _kill_view(kill_state(session))}
+
+
+class BuildBody(BaseModel):
+    dry_run: bool = True
+
+
+def _mode(session: Session) -> str:
+    switch = session.get(FeatureSwitch, "wave4.reminders")
+    return switch.mode if switch else "missing"
+
+
+@router.post("/cycles/build")
+def build(
+    body: BuildBody, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """Builds this cycle's queue. Never sends. A real build needs the engine in shadow or core mode."""
+    mode = _mode(session)
+    if not body.dry_run and mode not in ("shadow", "core"):
+        raise HTTPException(status_code=409, detail=f"engine is in '{mode}' mode: only a dry run is allowed")
+    return build_cycle(session, settings, datetime.now(UTC), shadow=mode != "core", dry_run=body.dry_run)
+
+
+@router.get("/queue")
+def queue(
+    status: str | None = None,
+    kind: str | None = None,
+    q: str | None = None,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
+    if cycle is None:
+        return {"cycle": None, "rows": []}
+    stmt = select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+    if status:
+        stmt = stmt.where(ReminderQueue.status == status.upper())
+    if kind:
+        stmt = stmt.where(ReminderQueue.kind == kind.upper())
+    needle = (q or "").strip().lower()
+    rows = []
+    for r in session.scalars(stmt):
+        snap = r.invoice_snapshot or {}
+        payer = snap.get("payer") or r.parent_key or ""
+        if needle and needle not in f"{payer} {r.group_key} {r.contact_number or ''}".lower():
+            continue
+        rows.append(
+            {
+                "id": r.id, "group_key": r.group_key, "payer": payer, "kind": r.kind, "channel": r.channel,
+                "status": r.status, "reason_code": r.reason_code, "reason": r.reason, "shadow": r.shadow,
+                "contact_number": r.contact_number, "contact_email": r.contact_email,
+                "invoice_count": len(snap.get("invoices", [])), "overdue_total": r.overdue_total,
+                "attempts": r.attempts,
+            }
+        )  # fmt: skip
+    return {"cycle": {"id": cycle.id, "start_at": cycle.start_at.isoformat()}, "rows": rows}
+
+
+@router.get("/contacts-to-fix")
+def contacts_to_fix(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    out = build_cycle(session, settings, datetime.now(UTC), shadow=True, dry_run=True)
+    return {"items": out["fix"]}
