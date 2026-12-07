@@ -25,6 +25,11 @@ describe("nav groups", () => {
     ];
     for (const p of old) expect(groupFor(p), p).toBeDefined();
   });
+  it("shows the reminder engine as a tab of Reminders", () => {
+    const g = groupFor("/engine")!;
+    expect(g.id).toBe("reminders");
+    expect(activeTab(g, "/engine", {})?.label).toBe("Engine");
+  });
   it("leaves Document Verification alone", () => {
     expect(groupFor("/verification")).toBeUndefined();
     expect(groupFor("/verification/requests")).toBeUndefined();

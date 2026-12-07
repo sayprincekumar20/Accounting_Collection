@@ -41,9 +41,10 @@ export const NAV_GROUPS: NavGroup[] = [
     tabs: [
       { label: "Approve", to: "/approvals" },
       { label: "Queue", to: "/queue" },
+      { label: "Engine", to: "/engine" },
       { label: "5+ branches (PDF only)", to: "/approvals", search: { tab: "multibranch" } },
     ],
-    has: exact("/approvals", "/queue"),
+    has: exact("/approvals", "/queue", "/engine"),
   },
   {
     id: "followups",

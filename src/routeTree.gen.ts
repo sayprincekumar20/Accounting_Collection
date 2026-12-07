@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ContactsRouteImport } from './routes/contacts'
 import { Route as EmailRouteImport } from './routes/email'
+import { Route as EngineRouteImport } from './routes/engine'
 import { Route as EscalationsRouteImport } from './routes/escalations'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -43,6 +44,7 @@ import { Route as ApiDataIssuesRouteImport } from './routes/api/data-issues'
 import { Route as ApiDvExpiryRouteImport } from './routes/api/dv-expiry'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
+import { Route as ApiEngineRouteImport } from './routes/api/engine'
 import { Route as ApiEscalationsRouteImport } from './routes/api/escalations'
 import { Route as ApiGmailAttachmentRouteImport } from './routes/api/gmail-attachment'
 import { Route as ApiGmailSendRouteImport } from './routes/api/gmail-send'
@@ -119,6 +121,11 @@ const ContactsRoute = ContactsRouteImport.update({
 const EmailRoute = EmailRouteImport.update({
   id: '/email',
   path: '/email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EngineRoute = EngineRouteImport.update({
+  id: '/engine',
+  path: '/engine',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EscalationsRoute = EscalationsRouteImport.update({
@@ -269,6 +276,11 @@ const ApiDvRequestsRoute = ApiDvRequestsRouteImport.update({
 const ApiDvReviewsRoute = ApiDvReviewsRouteImport.update({
   id: '/api/dv-reviews',
   path: '/api/dv-reviews',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEngineRoute = ApiEngineRouteImport.update({
+  id: '/api/engine',
+  path: '/api/engine',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiEscalationsRoute = ApiEscalationsRouteImport.update({
@@ -569,6 +581,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
   '/email': typeof EmailRoute
+  '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -599,6 +612,7 @@ export interface FileRoutesByFullPath {
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
+  '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
@@ -662,6 +676,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
   '/email': typeof EmailRoute
+  '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -692,6 +707,7 @@ export interface FileRoutesByTo {
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
+  '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
@@ -756,6 +772,7 @@ export interface FileRoutesById {
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
   '/email': typeof EmailRoute
+  '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -786,6 +803,7 @@ export interface FileRoutesById {
   '/api/dv-expiry': typeof ApiDvExpiryRoute
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
+  '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
@@ -851,6 +869,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/contacts'
     | '/email'
+    | '/engine'
     | '/escalations'
     | '/login'
     | '/notifications'
@@ -881,6 +900,7 @@ export interface FileRouteTypes {
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
+    | '/api/engine'
     | '/api/escalations'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
@@ -944,6 +964,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/contacts'
     | '/email'
+    | '/engine'
     | '/escalations'
     | '/login'
     | '/notifications'
@@ -974,6 +995,7 @@ export interface FileRouteTypes {
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
+    | '/api/engine'
     | '/api/escalations'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
@@ -1037,6 +1059,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/contacts'
     | '/email'
+    | '/engine'
     | '/escalations'
     | '/login'
     | '/notifications'
@@ -1067,6 +1090,7 @@ export interface FileRouteTypes {
     | '/api/dv-expiry'
     | '/api/dv-requests'
     | '/api/dv-reviews'
+    | '/api/engine'
     | '/api/escalations'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
@@ -1131,6 +1155,7 @@ export interface RootRouteChildren {
   ApprovalsRoute: typeof ApprovalsRoute
   ContactsRoute: typeof ContactsRoute
   EmailRoute: typeof EmailRoute
+  EngineRoute: typeof EngineRoute
   EscalationsRoute: typeof EscalationsRoute
   LoginRoute: typeof LoginRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -1161,6 +1186,7 @@ export interface RootRouteChildren {
   ApiDvExpiryRoute: typeof ApiDvExpiryRoute
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
+  ApiEngineRoute: typeof ApiEngineRoute
   ApiEscalationsRoute: typeof ApiEscalationsRoute
   ApiGmailAttachmentRoute: typeof ApiGmailAttachmentRoute
   ApiGmailSendRoute: typeof ApiGmailSendRoute
@@ -1240,6 +1266,13 @@ declare module '@tanstack/react-router' {
       path: '/email'
       fullPath: '/email'
       preLoaderRoute: typeof EmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/engine': {
+      id: '/engine'
+      path: '/engine'
+      fullPath: '/engine'
+      preLoaderRoute: typeof EngineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/escalations': {
@@ -1450,6 +1483,13 @@ declare module '@tanstack/react-router' {
       path: '/api/dv-reviews'
       fullPath: '/api/dv-reviews'
       preLoaderRoute: typeof ApiDvReviewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/engine': {
+      id: '/api/engine'
+      path: '/api/engine'
+      fullPath: '/api/engine'
+      preLoaderRoute: typeof ApiEngineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/escalations': {
@@ -1914,6 +1954,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalsRoute: ApprovalsRoute,
   ContactsRoute: ContactsRoute,
   EmailRoute: EmailRoute,
+  EngineRoute: EngineRoute,
   EscalationsRoute: EscalationsRoute,
   LoginRoute: LoginRoute,
   NotificationsRoute: NotificationsRoute,
@@ -1944,6 +1985,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDvExpiryRoute: ApiDvExpiryRoute,
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
+  ApiEngineRoute: ApiEngineRoute,
   ApiEscalationsRoute: ApiEscalationsRoute,
   ApiGmailAttachmentRoute: ApiGmailAttachmentRoute,
   ApiGmailSendRoute: ApiGmailSendRoute,
