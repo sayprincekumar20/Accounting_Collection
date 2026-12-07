@@ -10,9 +10,10 @@ never-finished 09 (delivery fallback), 11 (broken promise) and 12 (proactive fol
    (Wednesday 00:00 to the next Wednesday 00:00 Manila). Those invoices are frozen at approval (`invoice_snapshot`): the
    reminders, the call and the PDF use exactly them, and no other invoice is added during that week. New invoices wait for
    the next cycle's approval. No approval this cycle = no contact at all.
-2. **Two reminders per client per week: one text, one call.** If the call is not answered, Grace calls again once (about
-   2 hours later the same working day; if that falls outside working time, the next working day between 12:00 and 18:00
-   only). If the client is still not reached, the engine stops,
+2. **Two reminders per client per week: one text, one call.** Grace calls only between **12:00 and 18:00**. If the call is
+   not answered, she calls again once about 2 hours later the same day, and that second call may run until **19:00** so the
+   client is completed the same day. If 2 hours later would be after 19:00, it moves to the next working day, 12:00-18:00.
+   If the client is still not reached (or Friday has no next day), the engine stops,
    marks the client **"Call not reached"** and shows it to the AR team on the dashboard (and in the Friday close-out). Only AR
    decides next: the existing **Call again** button, or a manual call. No automatic third call.
 3. **Statement PDF.** The Reminders page shows (a) the PDF that was sent last time and (b) a preview for the newly selected
@@ -148,11 +149,12 @@ PARENT ACCOUNT name is used in place of an individual branch name); characters n
 
 ## 8. Voice (Grace)
 
-Pump every 3 minutes, 2 clients per run, office hours (Wed-Fri 09:00-16:57 Manila, Friday ends 17:00), voice limit from
-`channel_counters`. Call placed through Vapi with the same assistant and variables; end-of-call webhook (already built)
+Pump every 3 minutes, 2 clients per run, **first calls 12:00-18:00 Manila, Wed-Fri** (texts go out in the morning, calls after
+noon). Capacity is not the limit: 2 per 3 minutes is up to 240 calls in the 6 hours, while the daily voice limit is 100. Call placed through Vapi with the same assistant and variables; end-of-call webhook (already built)
 records the result. The text goes out first; the call is the client's second reminder of the week.
-Not reached (no answer, busy, voicemail, failed to start): one more call about 2 hours later the same working day; if that
-falls outside working time, the next working day, only between 12:00 and 18:00. Still not reached: row becomes `CALL_NOT_REACHED`, listed for AR on the dashboard with **Call again**
+Not reached (no answer, busy, voicemail, failed to start): one more call 2 hours later the same day, allowed until 19:00; a
+first call that would put it after 19:00 gets its second call the next working day, 12:00-18:00. Still not reached (or it is
+Friday and 19:00 has passed): row becomes `CALL_NOT_REACHED`, listed for AR on the dashboard with **Call again**
 (places exactly one call, audited, kill switch respected) or "I will call manually" (marks it handled with who and when).
 Nothing is called automatically after that. A promise recorded on the call suppresses further contact.
 
@@ -177,8 +179,8 @@ rows stuck, error rate over threshold, provider auth failing, bounce spike; aler
 | --- | --- |
 | Queue build | after Wednesday approvals / on demand; re-run safe |
 | Text release | batches every 2 h in office hours Wed-Fri; Thu/Fri 09:00 continuation of WAITING_QUOTA |
-| Voice pump | every 3 min, Wed-Fri 09:00-16:57 |
-| Close-out + report of unreached clients | Friday 17:00 |
+| Voice pump | every 3 min, Wed-Fri 12:00-18:00 (second calls until 19:00) |
+| Close-out + report of unreached clients | Friday **19:15** (was 17:00 in n8n; moved because calls now run until 19:00) |
 | Bounce watcher | every 15 min |
 | Health monitor | every 5 min |
 | Weekly AR report | per workflows 15/25/30 |
@@ -233,10 +235,10 @@ sending. Compare daily and per cycle against n8n's `reminder_queue` and `message
 same invoices reminded, same channel, same day, same text (after template normalisation), same counts and overflow, same
 skips with the same reasons. Differences go to `shadow_comparisons` and the Engine page, each explained or fixed.
 Exit to `core` needs at least **2 clean weekly cycles** and then your explicit go. "Clean" means all of: data accuracy (amounts and
-invoices match Zoho/approval), correct customer grouping (payer and contact as per section 3), **zero duplicate reminders**,
+invoices match the approval), correct customer grouping (payer and contact as per section 3), **zero duplicate reminders**,
 AR approval enforced (nobody queued without a valid approval), correct channel routing, and errors handled as in section 9.
-"Payment-status validation" in shadow is a **report only**: after the cycle, each approved invoice is compared with its Zoho
-status to measure how often a reminder would have gone to an already-paid invoice. It is never a gate before sending (rule 6).
+Payment status is not validated by the engine at all: AR checks the invoices before approving them and the invoice data is
+fetched live at that time (rule 6), so there is no extra check or report for it.
 
 ## 15. Slices (each locked, tested, shown to you before the next)
 
@@ -258,25 +260,22 @@ number across 3 branches, same number different parents, two emails one number, 
 5+ branches. Limits: 99/100/101 sends, overflow carried to next day first, counter race. Kill switch: on before build, between
 claim and send, mid-batch, voice pump stopped; unreadable switch = nothing sent. Retry: transient then success, three
 failures then fallback, unknown outcome never resent, permanent failure, delivery-failed callback. Voice: no answer, retry
-2 h later, retry outside working time moves to next working day 12:00-18:00, Friday after 18:00 = Call not reached, promise made on the call. Time: Manila boundaries (Wed 00:00,
-Fri 17:00), DST not applicable, restart catch-up outside office hours. Logs: every outcome has an event with a reason code.
+2 h later, first calls only 12:00-18:00, second call at +2 h allowed until 19:00, later moves to next working day 12:00-18:00, Friday after 19:00 = Call not reached, promise made on the call. Time: Manila boundaries (Wed 00:00,
+Fri 19:15 close-out), DST not applicable, restart catch-up outside office hours. Logs: every outcome has an event with a reason code.
 Shadow: DryRunSender cannot reach a provider (HTTP stub raises), comparison finds a seeded difference. Safety: lock-test extended
 to the engine; environment guard unchanged. Parity on real data stays outside the repository.
 
 ## 17. Decisions
 
-Settled by Prince on 7 Dec: lock scope (rule 2), grouping by who pays (D6: the field is on the Account page), D7 (email-only
-reminder and Contacts to Fix), D8 (parent account name in the PDF name), D9 (second call ~2 h later in working time, else next
-working day 12:00-18:00), D3 (two clean cycles, criteria in section 14), D4 (100 per channel including voice), D5 (alerts on the
-dashboard only, nothing to Cliq).
+Settled by Prince on 7 Dec: lock scope (rule 2), grouping by who pays (the field is on the Account page), email-only reminder
+plus Contacts to Fix when there is no mobile, parent account name in the PDF name, voice calls 12:00-18:00 with the second call
+allowed until 19:00 the same day, two clean shadow cycles (criteria in section 14), 100 per channel including voice, alerts on
+the dashboard only (nothing to Cliq), no payment-status validation (AR already did it).
 
 Still open:
 - **D6b. API name of "Bill to parent"** (see section 3). Blocks slice 2 only.
-- **D10. Voice window.** The pump ran 09:00-16:57 and the second call may now be placed up to 18:00. Should all voice calls be
-  allowed until 18:00, or only the second call?
-- **D11. "Payment-status validation"** is read as a shadow-period report, not a send-time check (rule 6). Correct?
-- **D12. Second call after Friday:** if the 2-hour call falls after Friday 18:00 there is no next working day in the cycle, so
-  it becomes "Call not reached" for AR. Correct?
+- **My calls to check (D13):** Friday close-out moves from 17:00 to 19:15 so it runs after the last calls; a client whose second
+  call cannot be made the same day by 19:00 gets it next working day 12:00-18:00 (Friday: Call not reached for AR).
 
 ## 18. Not yet read (read-only, per slice, before building it)
 
