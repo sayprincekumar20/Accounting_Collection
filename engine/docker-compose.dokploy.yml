@@ -61,6 +61,9 @@ services:
     <<: *engine
     command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "verification",
               "--concurrency", "2", "--loglevel", "INFO"]
+    # redeploy: give running checks time to finish; anything cut off is picked up again
+    # (job lock + scheduler recovery)
+    stop_grace_period: 2m
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_started }

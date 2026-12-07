@@ -2,6 +2,10 @@
 
 - every REVIEW_APPLY_INTERVAL_SECONDS: apply reviews approved in Zoho to their Accounts
 - every POLL_INTERVAL_SECONDS (only if REQUEST_POLLING=true): pull-mode Verify Account requests
+- every minute: re-queue stuck verification jobs (no progress, no worker holding them)
+- every 2 minutes: worker ping, alert emails (batch finished / failing, worker down)
+- daily: delete execution logs older than LOG_RETENTION_DAYS
+The API process watches this scheduler's heartbeat and emails when it stops.
 
 Runs as the "scheduler" service in docker-compose. Only the engine calls Zoho; Zoho never
 needs to reach the engine for these.
@@ -52,13 +56,27 @@ def run_due(now: float, last: dict, settings, client, enqueue, notifier=None) ->
             with session_scope() as db:
                 log.info("Weekly new-file scan: %s",
                          scan_for_new_files(db, client, settings, enqueue, manila.date()))
-    if now - last.get("stale_jobs", 0) >= 300:           # every 5 minutes
+    if now - last.get("stale_jobs", 0) >= 60:            # every minute: stuck jobs
         last["stale_jobs"] = now
-        from app.services.jobs import close_stale_jobs
+        from app.services.jobs import recover_jobs
+        from app.workers.tasks import enqueue_stage
         with session_scope() as db:
-            closed = close_stale_jobs(db)
-        if closed:
-            log.warning("Closed %d unfinished job(s) as timed out", closed)
+            done = recover_jobs(db, enqueue_stage)
+        if done["requeued"] or done["failed"]:
+            log.warning("Job recovery: %s", done, extra={"event": "JOB_RECOVERY"})
+    if now - last.get("watch", 0) >= 120:                # every 2 minutes: health + alerts
+        last["watch"] = now
+        from app.services import alerts
+        alerts.ping_worker(settings)
+        alerts.watch_service("worker", "Verification worker", settings)
+        with session_scope() as db:
+            alerts.batch_alerts(db, settings)
+            alerts.failed_jobs_alert(db, settings)
+    if last.get("log_purge_day") != manila.date():       # daily: old execution logs
+        last["log_purge_day"] = manila.date()
+        from app.services.exec_logs import purge_old
+        with session_scope() as db:
+            purge_old(db, settings.log_retention_days)
     if now - last.get("batches", 0) >= 30:             # batch check: keep 2 accounts going
         last["batches"] = now
         from app.review.batches import advance
@@ -87,7 +105,7 @@ def run_due(now: float, last: dict, settings, client, enqueue, notifier=None) ->
 
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level, component="scheduler")
     client, enqueue = get_zoho_client(), get_enqueuer()
     notifier = Notifier.from_settings(settings)
     log.info("Scheduler started: approved reviews every %ss (%s), requests every %ss (%s)",
@@ -97,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
     last: dict = {}
     once = bool(argv) and "--once" in argv
     while True:
+        from app.services.liveness import service_beat
+        service_beat("scheduler")
         try:
             run_due(time.monotonic() + (10**9 if once else 0), last, settings, client, enqueue,
                     notifier)

@@ -60,6 +60,24 @@ class Settings(BaseSettings):
     workdrive_parent_folder_id: str = ""
     workdrive_sources: list[str] = ["ATTACHMENT"]   # which Zoho files are copied
     workdrive_in_batches: bool = True   # batch checks also make the folder / copy the files
+    # ---- reliability: job recovery, alerts, execution logs ----
+    job_lock_ttl_seconds: int = 900          # a job lock lives this long without a heartbeat
+    job_recover_after_minutes: int = 10      # no progress this long, no lock: re-queue the job
+    job_max_recoveries: int = 3              # then the job is closed as failed
+    job_max_minutes: int = 240               # no lock and older than this: closed as failed
+    alert_emails: str = ""                   # comma list; empty = no alert emails
+    alert_batch_completed: bool = False      # email when a batch finishes (off: see the Logs tab)
+    alert_failure_rate: float = 0.3          # batch: alert when this share of checks failed
+    alert_failure_min_checks: int = 5        # ... once at least this many have finished
+    alert_failed_jobs_per_hour: int = 5      # any source: alert when this many fail in 1 hour
+    alert_service_down_minutes: int = 10     # scheduler / worker quiet this long: alert
+    log_to_database: bool = True             # INFO+ engine logs into execution_logs
+    log_retention_days: int = 90
+    workdrive_rate_per_minute: int = 60      # all processes together (F7008 throttling)
+    workdrive_max_uploads: int = 2           # uploads at the same time, all processes together
+    workdrive_max_retries: int = 6           # throttled / server error: retries per call
+    workdrive_backoff_base_seconds: float = 2.0   # 2, 4, 8, ... seconds, with jitter
+    workdrive_backoff_max_seconds: float = 120.0
     zoho_timeout_seconds: float = 60.0
     zoho_file_fields: list[str] = DEFAULT_FILE_FIELDS
     zoho_snapshot_fields: list[str] = DEFAULT_SNAPSHOT_FIELDS

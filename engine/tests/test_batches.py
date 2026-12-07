@@ -218,7 +218,8 @@ def test_customer_status_filter_and_chosen_customers_in_priority_order(db):
     zoho = Zoho()
     batch = svc.start(db, zoho, WET, 20, "Prince", status="Inactive")
     assert zoho.criteria == f"((Customer_Status:equals:Inactive)and(Channel:equals:{WET}))"
-    assert batch.customer_status == "Inactive" and svc.list_batches(db)[0]["customer_status"] == "Inactive"
+    assert batch.customer_status == "Inactive"
+    assert svc.list_batches(db)[0]["customer_status"] == "Inactive"
     with pytest.raises(svc.BatchError):
         svc.start(db, zoho, WET, 20, "Prince", status="Closed")
     svc.complete(db, batch)

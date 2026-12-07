@@ -26,6 +26,7 @@ from app.domain import DocumentSource
 from app.pipeline.file_checks import check_file
 from app.pipeline.sources import MODULE, SourceRef, discover_sources  # noqa: F401
 from app.services.audit import record_event
+from app.services.liveness import beat
 from app.storage.base import Storage, storage_key_for
 from app.zoho.client import ZohoClient
 from app.zoho.errors import FileTooLargeError, ZohoAPIError, ZohoError, ZohoTransientError
@@ -124,6 +125,14 @@ def collect_job(
 ) -> VerificationJob:
     """Collect documents for one job. Raises ZohoTransientError when the account itself
     can't be read (the worker retries the whole job)."""
+    if job.status == JobStatus.COLLECTING and job.documents:
+        # a retry / recovery of an interrupted collection: start the file list again (stored
+        # files are kept by content, so nothing is downloaded twice into storage)
+        record_event(db, "COLLECT_RESTARTED", f"{len(job.documents)} earlier file row(s) "
+                     "replaced", job.id)
+        for d in list(job.documents):
+            db.delete(d)
+        db.flush()
     job.status = JobStatus.COLLECTING
     db.commit()
 
@@ -175,6 +184,7 @@ def collect_job(
             status=DocumentStatus.STORED,
         )
         db.add(doc)
+        beat(db, job)
         try:
             data = ref.download()
         except FileTooLargeError as exc:

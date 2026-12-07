@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 
-/** Reviews | Document expiry | Document requests, at the top of the Document Verification pages. */
+/** Reviews | Document expiry | Document requests | Batch check | Logs, at the top of the Document Verification pages. */
 export function VerificationTabs({
   active,
 }: {
-  active: "reviews" | "expiry" | "requests" | "batches";
+  active: "reviews" | "expiry" | "requests" | "batches" | "logs";
 }) {
   const base = "rounded-lg px-4 py-2 text-sm font-semibold";
   const tab = (on: boolean) =>
@@ -22,6 +22,9 @@ export function VerificationTabs({
       </Link>
       <Link to="/verification/batches" className={tab(active === "batches")}>
         Batch check
+      </Link>
+      <Link to="/verification/logs" className={tab(active === "logs")}>
+        Logs
       </Link>
     </div>
   );

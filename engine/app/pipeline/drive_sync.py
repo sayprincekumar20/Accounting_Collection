@@ -55,16 +55,29 @@ def sync_to_workdrive(db: Session, job: VerificationJob, settings: Settings,
         if not settings.workdrive_parent_folder_id:
             _warn(job, "WORKDRIVE_NOT_CONFIGURED", "WORKDRIVE_PARENT_FOLDER_ID is empty.")
             return
+        wd = get_workdrive_client()
+        if hasattr(wd, "reset_stats"):
+            wd.reset_stats()
         result = sync_client_folder(
-            get_workdrive_client(), settings.workdrive_parent_folder_id,
+            wd, settings.workdrive_parent_folder_id,
             account.get("Account_Name"),
             account.get("Inventory_Customer_Number") or job.customer_number,
             files, copied_before(db, job.account_id))
+        result["api"] = dict(getattr(wd, "stats", {}) or {})
         if result.get("skipped"):
             _warn(job, "WORKDRIVE_SKIPPED", f"WorkDrive folder not made: {result['skipped']}")
         record_event(db, "WORKDRIVE_SYNCED", result.get("folder") or "", job.id, result)
+        log.info("WorkDrive synced: %s, %d copied, %d already there, api %s",
+                 result.get("folder") or result.get("skipped"), len(result.get("copied") or []),
+                 len(result.get("already_there") or []), result["api"],
+                 extra={"job_id": str(job.id), "account_id": job.account_id,
+                        "event": "WORKDRIVE_SYNCED"})
     except Exception as exc:  # noqa: BLE001 - WorkDrive problems never stop a verification
-        log.exception("WorkDrive sync failed", extra={"job_id": str(job.id)})
+        stats = dict(getattr(locals().get("wd"), "stats", {}) or {})
+        record_event(db, "WORKDRIVE_FAILED", str(exc)[:300], job.id, {"api": stats})
+        log.exception("WorkDrive sync failed (api %s)", stats,
+                      extra={"job_id": str(job.id), "account_id": job.account_id,
+                             "event": "WORKDRIVE_FAILED"})
         _warn(job, "WORKDRIVE_FAILED", f"WorkDrive folder/copy failed: {exc}"[:300])
 
 

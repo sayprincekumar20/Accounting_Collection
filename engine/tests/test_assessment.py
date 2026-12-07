@@ -570,5 +570,6 @@ def test_wet_market_government_id_of_someone_else_does_not_count():
 
 
 def test_government_id_does_not_count_outside_wet_market():
-    a = assess({**SNAPSHOT, "Channel": "Key Accounts - Food Service"}, [_id("JUAN DELA CRUZ")], TODAY)
+    snap = {**SNAPSHOT, "Channel": "Key Accounts - Food Service"}
+    a = assess(snap, [_id("JUAN DELA CRUZ")], TODAY)
     assert a["recommendation"] != "ACTIVE"

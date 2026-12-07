@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -92,6 +93,9 @@ class VerificationJob(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # last progress (after each file); a job with no progress is re-queued by the scheduler
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recoveries: Mapped[int] = mapped_column(default=0, server_default="0")
 
     documents: Mapped[list["Document"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", order_by="Document.created_at"
@@ -403,3 +407,23 @@ class BatchItem(Base):
     spot_by: Mapped[str | None] = mapped_column(String(255))
     spot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExecutionLog(Base):
+    """Engine log lines (INFO and above from app.*), kept LOG_RETENTION_DAYS for the dashboard."""
+
+    __tablename__ = "execution_logs"
+    __table_args__ = (Index("ix_execution_logs_created", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                    primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    level: Mapped[str] = mapped_column(String(10), index=True)
+    component: Mapped[str] = mapped_column(String(20), index=True)   # api | worker | scheduler
+    logger: Mapped[str] = mapped_column(String(120))
+    event: Mapped[str | None] = mapped_column(String(60), index=True)
+    message: Mapped[str] = mapped_column(Text)
+    job_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    account_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    batch_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    details: Mapped[dict | None] = mapped_column(JSON)
