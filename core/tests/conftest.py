@@ -88,3 +88,13 @@ def hooks(client, monkeypatch):
     client.seen = seen
     yield client
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_zoho_token_cache():
+    """The access token is cached across clients in production; tests must not inherit each other's."""
+    from app.zoho_client import ZohoClient
+
+    ZohoClient._shared_token.clear()
+    yield
+    ZohoClient._shared_token.clear()

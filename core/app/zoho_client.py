@@ -4,8 +4,10 @@ Replaces the n8n read-only feeds (workflows 36 and 37) once ZOHO_CLIENT_ID, ZOHO
 are set. Only GET requests (and the token refresh) are ever made: nothing here can change a record in Zoho.
 """
 
+import threading
 import time
-from collections.abc import Iterator
+from collections import deque
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx
@@ -29,16 +31,60 @@ def direct_enabled(settings: Settings) -> bool:
     return bool(settings.zoho_client_id and settings.zoho_client_secret and settings.zoho_refresh_token)
 
 
+class RateGate:
+    """Keeps every Zoho call in this process under `limit` per rolling `window` seconds (Zoho allows 100 a minute).
+    One gate is shared by all clients, so the sync, the reply agent and the engine count against the same budget."""
+
+    def __init__(
+        self,
+        limit: int = 90,
+        window: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.limit, self.window, self.clock, self.sleep = max(1, limit), window, clock, sleep
+        self._stamps: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def wait(self) -> None:
+        while True:
+            with self._lock:
+                now = self.clock()
+                while self._stamps and now - self._stamps[0] >= self.window:
+                    self._stamps.popleft()
+                if len(self._stamps) < self.limit:
+                    self._stamps.append(now)
+                    return
+                delay = self.window - (now - self._stamps[0])
+            self.sleep(max(delay, 0.05))
+
+
+_GATE: RateGate | None = None
+RETRY_WAITS = (10.0, 30.0, 60.0)  # when Zoho still answers 429: wait, then try again, at most three times
+
+
+def shared_gate(settings: Settings) -> RateGate:
+    global _GATE
+    if _GATE is None:
+        _GATE = RateGate(limit=settings.zoho_calls_per_minute)
+    return _GATE
+
+
 class ZohoClient:
-    def __init__(self, settings: Settings, http: httpx.Client | None = None):
+    _shared_token: dict[
+        str, tuple[str, float]
+    ] = {}  # refresh token -> (access token, expiry); Zoho limits refreshes
+
+    def __init__(self, settings: Settings, http: httpx.Client | None = None, gate: RateGate | None = None):
         self.s = settings
         self.http = http or httpx.Client(timeout=60)
-        self._token = ""
-        self._expires = 0.0
+        self.gate = gate or shared_gate(settings)
 
     def _access_token(self) -> str:
-        if self._token and time.time() < self._expires - 60:
-            return self._token
+        cached = self._shared_token.get(self.s.zoho_refresh_token)
+        if cached and time.time() < cached[1] - 60:
+            return cached[0]
+        self.gate.wait()
         res = self.http.post(
             f"{self.s.zoho_accounts_url.rstrip('/')}/oauth/v2/token",
             data={
@@ -51,14 +97,27 @@ class ZohoClient:
         body = res.json() if res.content else {}
         if res.status_code != 200 or "access_token" not in body:
             raise ZohoError(f"Zoho refused the token request: {str(body.get('error', res.status_code))[:80]}")
-        self._token = body["access_token"]
-        self._expires = time.time() + float(body.get("expires_in", 3600))
-        return self._token
+        self._shared_token[self.s.zoho_refresh_token] = (
+            body["access_token"],
+            time.time() + float(body.get("expires_in", 3600)),
+        )
+        return body["access_token"]
 
     def _get(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
-        res = self.http.get(
-            url, params=params, headers={"Authorization": f"Zoho-oauthtoken {self._access_token()}"}
-        )
+        for attempt in range(len(RETRY_WAITS) + 1):
+            self.gate.wait()
+            res = self.http.get(
+                url, params=params, headers={"Authorization": f"Zoho-oauthtoken {self._access_token()}"}
+            )
+            if res.status_code != 429:
+                break
+            if attempt == len(RETRY_WAITS):
+                raise ZohoError("Zoho rate limit: still refusing after three waits")
+            try:
+                wait = float(res.headers.get("Retry-After", ""))
+            except ValueError:
+                wait = RETRY_WAITS[attempt]
+            self.gate.sleep(min(max(wait, 1.0), 120.0))
         if res.status_code == 204:
             return {}
         if res.status_code != 200:

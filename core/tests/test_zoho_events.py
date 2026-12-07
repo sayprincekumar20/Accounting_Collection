@@ -251,8 +251,8 @@ def test_direct_zoho_connection_reads_invoices_and_accounts_without_n8n(client, 
     finally:
         get_settings.cache_clear()
     assert (
-        db.query(Invoice).count() == 6 and calls["token"] == 2
-    )  # one token per sync, reused for all its pages
+        db.query(Invoice).count() == 6 and calls["token"] == 1
+    )  # one token for both syncs and all pages: Zoho limits token refreshes
     assert db.query(CrmAccount).filter_by(zoho_id="a1").one().parent_account == "P"
 
 
