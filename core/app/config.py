@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
     # It is switched on only by an explicit decision of the owner, per environment.
     outbound_enabled: bool = False
+    # Zoho account owners who are Rare employees (comma separated). Their accounts are internal even though the owner
+    # is in the Sales Team, so the Sales Team rule cannot catch them. Never texted or called; the statement PDF still works.
+    employee_owners: str = "mark yap"
     # The reply agent (LangGraph). Same variable names as the dashboard. Drafts only while outbound_enabled is False.
     openai_api_key: str = ""
     openai_model: str = "gpt-5-mini"

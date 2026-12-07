@@ -213,7 +213,11 @@ def build_clients(session: Session, settings: Settings, today: str) -> list[dict
         if b:
             branches.append(b)
     clients = group_clients(branches)
-    apply_sales_team(clients, {m.name_key for m in session.scalars(select(SalesTeamMember))})
+    apply_sales_team(
+        clients,
+        {m.name_key for m in session.scalars(select(SalesTeamMember))},
+        settings.employee_owners,
+    )
     return clients
 
 

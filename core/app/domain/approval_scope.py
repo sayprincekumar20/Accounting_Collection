@@ -3,7 +3,7 @@
 Rule (Prince, 4 Dec): an invoice is in scope only when Accounting approved it on the Approve page for the current
 weekly cycle. Every invoice starts ticked; unticked ones are out. Nothing is automated for a client without an
 approval of this cycle. Within an approved invoice, Accounting's PDF / text / call choices apply (default: all three).
-5+ branch accounts are PDF only. Internal accounts and owners outside the Sales Team are never contacted.
+5+ branch accounts are PDF only. Internal accounts, employee-owned accounts and owners outside the Sales Team are never contacted.
 """
 
 from datetime import datetime
@@ -29,6 +29,8 @@ def multibranch_client_ids(clients: list[dict[str, Any]]) -> set[str]:
 def _blocked(client: dict[str, Any]) -> str:
     if client.get("internal_account") is True:
         return "internal Rare account: never contacted"
+    if client.get("employee_account") is True:
+        return "account owned by a Rare employee: never contacted"
     if client.get("sales_team") is False:
         return "owner not in the Sales Team: never contacted"
     if s(client.get("client_id")).endswith("___NOCONTACT"):

@@ -7,6 +7,12 @@ def name_key(name: Any) -> str:
     return " ".join(str(name or "").lower().split())
 
 
+def is_employee_owner(owner: Any, employee_owners: str) -> bool:
+    """True when the Zoho account owner is on the comma separated employee list (case and spacing ignored)."""
+    key = name_key(owner)
+    return bool(key) and key in {name_key(x) for x in str(employee_owners or "").split(",") if x.strip()}
+
+
 def members_of(
     group: str, users: list[dict[str, Any]], groups_of: dict[str, list[str]]
 ) -> list[dict[str, str]]:
@@ -20,9 +26,10 @@ def members_of(
     return [m for m in out if m["full_name"]]
 
 
-def apply_sales_team(clients: list[dict[str, Any]], members: set[str]) -> None:
+def apply_sales_team(clients: list[dict[str, Any]], members: set[str], employee_owners: str = "") -> None:
     """Sets client['sales_team']: True when the Account Owner is a member, False when not, None when the team is not
     known yet (no members loaded) or the client has no owner. Unknown never excludes anybody."""
     for c in clients:
         owner = name_key(c.get("ar_owner"))
         c["sales_team"] = None if not members or not owner else owner in members
+        c["employee_account"] = is_employee_owner(c.get("ar_owner"), employee_owners)

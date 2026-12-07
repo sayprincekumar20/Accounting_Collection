@@ -133,3 +133,10 @@ def test_no_history_and_blocked_clients_have_no_reply_context():
         client(internal_account=True), None, cycle_start=CYCLE, multibranch=False, history=[past()]
     )
     assert blocked["reply_context"]["source"] == "none"
+
+
+def test_an_employee_account_is_blocked_like_an_internal_one():
+    from app.domain.approval_scope import _blocked
+
+    assert "employee" in _blocked({"client_id": "A___x", "employee_account": True})
+    assert _blocked({"client_id": "A___x", "employee_account": False}) == ""

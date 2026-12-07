@@ -17,3 +17,10 @@ def test_unknown_team_never_excludes_anybody():
     clients = [{"ar_owner": "Bob Ray"}]
     apply_sales_team(clients, set())
     assert clients[0]["sales_team"] is None
+
+
+def test_employee_owned_clients_are_flagged_whatever_the_team_says():
+    clients = [{"ar_owner": "Mark Yap"}, {"ar_owner": "Ann Lee"}]
+    apply_sales_team(clients, {"ann lee", "mark yap"}, "mark yap")
+    assert [c["employee_account"] for c in clients] == [True, False]
+    assert [c["sales_team"] for c in clients] == [True, True]

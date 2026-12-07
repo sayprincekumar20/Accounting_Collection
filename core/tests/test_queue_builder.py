@@ -159,6 +159,16 @@ def test_rules_skip_with_a_reason_code(db, branches, owner, extra, want):
     assert statuses == {("SKIPPED", want)}
 
 
+def test_an_employee_owned_account_is_skipped_even_when_the_owner_is_in_the_sales_team(db):
+    seed(db, owner="MARK  YAP")
+    db.add(SalesTeamMember(name_key="mark yap", full_name="Mark Yap", user_id="u9"))
+    db.commit()
+    assert Settings().employee_owners == "mark yap"  # the default
+    build(db)
+    statuses = {(k[1], r.reason_code) for k, r in rows(db).items()}
+    assert statuses == {("SKIPPED", "EMPLOYEE")}
+
+
 def test_an_open_promise_suppresses_and_a_wrong_weekday_waits(db):
     seed(db)
     db.add(

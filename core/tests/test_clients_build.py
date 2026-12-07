@@ -95,3 +95,12 @@ def test_explain_separates_changed_contacts_from_new_and_no_contact():
     assert ob["parent is retired in n8n"]["count"] == 1 and ob["parent not in n8n at all"]["count"] == 1
     assert sum(v["count"] for k, v in ob.items() if k.startswith("no contact")) == 1
     assert e["only_in_n8n"]["parent has nothing open in Zoho now (paid, or a test account)"]["count"] == 1
+
+
+def test_employee_owner_matching_ignores_case_and_spacing_and_empty_list():
+    from app.domain.sales_team import is_employee_owner
+
+    assert is_employee_owner("MARK  Yap", "mark yap") is True
+    assert is_employee_owner("Carla", "mark yap, jan") is False
+    assert is_employee_owner("", "mark yap") is False
+    assert is_employee_owner("Mark Yap", "") is False

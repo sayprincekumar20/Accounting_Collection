@@ -42,7 +42,7 @@ def to_dashboard_row(
         "overdue_total": client["overdue_total"], "current_total": client["current_total"],
         "due_date": client["due_date"] or "", "invoice_numbers": ", ".join(invoice_numbers),
         "branch_customer_ids": ",".join(client["branch_customer_ids"]), "branches_data": json.dumps(branches),
-        "internal_account": client["internal_account"], "sales_team": client.get("sales_team"),
+        "internal_account": client["internal_account"], "sales_team": client.get("sales_team"), "employee_account": client.get("employee_account", False),
         "viber_available": client["viber_available"], "gmail_available": client["gmail_available"],
         "whatsapp_available": client["viber_available"], "messenger_available": False,
         "updatedAt": now_iso,

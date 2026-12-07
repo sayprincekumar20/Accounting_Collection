@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.domain.cycle import cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
-from app.domain.sales_team import name_key
+from app.domain.sales_team import is_employee_owner, name_key
 from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
 from app.engine.source import load_inputs
@@ -51,11 +51,14 @@ def _decide(
     members: set[str],
     promises: set[str],
     weekday: str,
+    employee_owners: str = "",
 ) -> tuple[str, str, str]:
     """(status, reason_code, reason)"""
     owner = name_key(g.owner)
     if g.internal:
         return "SKIPPED", "INTERNAL", "internal Rare account: never contacted"
+    if is_employee_owner(g.owner, employee_owners):
+        return "SKIPPED", "EMPLOYEE", "account owned by a Rare employee: never contacted"
     if members and owner and owner not in members:
         return "SKIPPED", "NOT_SALES_TEAM", "account owner is not in the Sales Team"
     if g.jackson:
@@ -155,7 +158,9 @@ def build_cycle(
     seen: set[tuple[str, str]] = set()
     for rank, g in enumerate(result.groups):
         approved = _approved(g, approvals, start)
-        for want in _desired(g, approved, _decide(g, approved, members, promises, weekday), today):
+        for want in _desired(
+            g, approved, _decide(g, approved, members, promises, weekday, settings.employee_owners), today
+        ):
             key = (want["group_key"], want["kind"])
             seen.add(key)
             row = existing.get(key)
