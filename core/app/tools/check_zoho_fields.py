@@ -25,11 +25,19 @@ def main() -> int:
     if not direct_enabled(settings):
         print("The Zoho keys (ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN) are not set here.")
         return 1
+    client = ZohoClient(settings)
     try:
-        names = ZohoClient(settings).account_field_names()
+        names = client.account_field_names()
     except ZohoError as exc:
-        print(f"Zoho could not be read: {exc}")
-        return 1
+        if "401" not in str(exc):
+            print(f"Zoho could not be read: {exc}")
+            return 1
+        # The key may lack the field-metadata scope: ask for each field on a single record instead.
+        try:
+            names = {n for n in NEEDED if client.account_field_readable(n)}
+        except ZohoError as exc2:
+            print(f"Zoho could not be read: {exc2}")
+            return 1
     result = report(names)
     print(json.dumps(result, indent=2))
     return 0 if not result["missing"] else 2

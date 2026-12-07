@@ -105,6 +105,18 @@ class ZohoClient:
             params = {**params, "page_token": info.get("next_page_token")}
         raise ZohoError(f"Accounts: more than {MAX_PAGES} pages, stopped")
 
+    def account_field_readable(self, api_name: str) -> bool:
+        """True when Zoho returns this field on Accounts. Needs only the modules scope the sync already has:
+        Zoho answers 400 for a field that does not exist."""
+        url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/Accounts"
+        try:
+            self._get(url, {"fields": f"id,{api_name}", "per_page": 1})
+        except ZohoError as exc:
+            if "400" in str(exc):
+                return False
+            raise
+        return True
+
     def account_field_names(self) -> set[str]:
         """API names of every field of the CRM Accounts module (read-only metadata)."""
         url = f"{self.s.zoho_crm_url.rstrip('/')}/crm/v6/settings/fields"
