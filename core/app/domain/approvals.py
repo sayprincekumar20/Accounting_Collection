@@ -76,6 +76,10 @@ def approval_rows(
     for item in items:
         approved = bool(item.get("approved"))
         excluded = item.get("excluded_invoices")
+        # Accounting can unlock text and call for a 5+ branch client for this approval only (Prince, 7 Dec).
+        unlocked = (
+            approved and item.get("allow_multibranch") is True and s(item["client_id"]) in pdf_only_clients
+        )
         rows.append(
             {
                 "company_key": company_key(item["client_id"]),
@@ -85,13 +89,13 @@ def approval_rows(
                 "approved_by": s(approved_by)[:80],
                 "approved_at": at,
                 "note": s(item.get("note"))[:500],
-                "allow_multibranch": False,  # 5+ branch accounts are never texted or called: no override (Prince, 3 Dec)
+                "allow_multibranch": unlocked,  # locked unless Accounting unlocked it with this approval (cycle only)
                 "excluded_invoices": dumps([s(x) for x in excluded])
                 if approved and isinstance(excluded, list)
                 else "",
                 "invoice_plan": clean_invoice_plan(
                     item.get("invoice_plan"),
-                    pdf_only=s(item["client_id"]) in pdf_only_clients,
+                    pdf_only=s(item["client_id"]) in pdf_only_clients and not unlocked,
                     excluded=[s(x) for x in excluded] if isinstance(excluded, list) else None,
                 )
                 if approved

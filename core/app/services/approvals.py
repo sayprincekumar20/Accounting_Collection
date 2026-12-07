@@ -111,7 +111,8 @@ def _mirror(n8n: N8nTables, plan: Plan) -> None:
     """Write the same rows n8n's workflow 28 would have written."""
     # the last row of a company wins; n8n's table has no invoice_plan column, so it is not mirrored
     latest = {
-        r["company_key"]: {k: v for k, v in r.items() if k != "invoice_plan"} for r in plan.approval_rows
+        r["company_key"]: {k: v for k, v in r.items() if k != "invoice_plan"} | {"allow_multibranch": False}
+        for r in plan.approval_rows  # the live n8n workflows never see an unlock
     }
 
     def upsert(row: dict[str, Any]) -> None:

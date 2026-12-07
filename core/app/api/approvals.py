@@ -61,7 +61,7 @@ def post_approvals(
     require_core_or_dry_run(session, SWITCH, body.dry_run)
     items: list[dict[str, Any]] = [i.model_dump() for i in body.items]
     pdf_only: set[str] = set()
-    if any(i.get("invoice_plan") for i in items):
+    if any(i.get("invoice_plan") or i.get("allow_multibranch") for i in items):
         day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
         pdf_only = multibranch_client_ids(build_clients(session, settings, day))
     try:
@@ -125,6 +125,7 @@ def approval_scope(
             "approved_by": row.approved_by,
             "excluded_invoices": row.excluded_invoices or [],
             "invoice_plan": row.invoice_plan or {},
+            "allow_multibranch": row.allow_multibranch,
         }
         if row
         else None

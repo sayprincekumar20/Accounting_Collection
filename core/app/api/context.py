@@ -177,6 +177,7 @@ def pack_for(session: Session, client: dict[str, Any], client_id: str) -> dict[s
         {
             "approved": row.approved, "approved_at": row.approved_at, "approved_by": row.approved_by,
             "excluded_invoices": row.excluded_invoices or [], "invoice_plan": row.invoice_plan or {},
+            "allow_multibranch": row.allow_multibranch,
         }
         if row
         else None

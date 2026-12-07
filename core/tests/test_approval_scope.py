@@ -140,3 +140,17 @@ def test_an_employee_account_is_blocked_like_an_internal_one():
 
     assert "employee" in _blocked({"client_id": "A___x", "employee_account": True})
     assert _blocked({"client_id": "A___x", "employee_account": False}) == ""
+
+
+def test_an_unlocked_5_plus_account_keeps_the_channels_accounting_chose():
+    plan = {"1": {"pdf": True, "text": True, "call": False}}
+    s = approved_scope(
+        client(), approval(invoice_plan=plan, allow_multibranch=True), cycle_start=CYCLE, multibranch=True
+    )
+    assert not s["pdf_only"] and s["invoices"][0]["channels"] == {"pdf": True, "text": True, "call": False}
+
+
+def test_the_unlock_does_nothing_without_this_cycles_approval():
+    old = approval(approved_at=CYCLE - timedelta(days=2), allow_multibranch=True)
+    s = approved_scope(client(), old, cycle_start=CYCLE, multibranch=True)
+    assert s["pdf_only"] and s["invoices"] == []

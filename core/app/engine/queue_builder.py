@@ -45,6 +45,18 @@ def _schedule_ok(g: Group, weekday: str) -> bool:
     return not days or "any day" in days or weekday.lower() in days
 
 
+def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool:
+    """Accounting unlocked text and call for this 5+ branch group with an approval of the current cycle."""
+    return any(
+        (a := approvals.get(i.old_company_key))
+        and a.approved
+        and a.allow_multibranch
+        and a.approved_at
+        and a.approved_at >= start
+        for i in g.invoices
+    )
+
+
 def _decide(
     g: Group,
     approved: list[tuple[InvoiceIn, dict[str, bool]]],
@@ -52,6 +64,7 @@ def _decide(
     promises: set[str],
     weekday: str,
     employee_owners: str = "",
+    unlocked: bool = False,
 ) -> tuple[str, str, str]:
     """(status, reason_code, reason)"""
     owner = name_key(g.owner)
@@ -63,7 +76,7 @@ def _decide(
         return "SKIPPED", "NOT_SALES_TEAM", "account owner is not in the Sales Team"
     if g.jackson:
         return "SKIPPED", "JACKSON_LIM", "sales person JACKSON LIM: never contacted"
-    if g.branch_count >= MIN_BRANCHES:
+    if g.branch_count >= MIN_BRANCHES and not unlocked:
         return "SKIPPED", "PDF_ONLY", f"{g.branch_count} branches: statement PDF only, never contacted"
     if not approved:
         return "WAITING_APPROVAL", "NO_APPROVAL", "no approval for this cycle"
@@ -159,7 +172,18 @@ def build_cycle(
     for rank, g in enumerate(result.groups):
         approved = _approved(g, approvals, start)
         for want in _desired(
-            g, approved, _decide(g, approved, members, promises, weekday, settings.employee_owners), today
+            g,
+            approved,
+            _decide(
+                g,
+                approved,
+                members,
+                promises,
+                weekday,
+                settings.employee_owners,
+                _unlocked(g, approvals, start),
+            ),
+            today,
         ):
             key = (want["group_key"], want["kind"])
             seen.add(key)

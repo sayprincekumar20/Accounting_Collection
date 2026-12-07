@@ -3,7 +3,7 @@
 Rule (Prince, 4 Dec): an invoice is in scope only when Accounting approved it on the Approve page for the current
 weekly cycle. Every invoice starts ticked; unticked ones are out. Nothing is automated for a client without an
 approval of this cycle. Within an approved invoice, Accounting's PDF / text / call choices apply (default: all three).
-5+ branch accounts are PDF only. Internal accounts, employee-owned accounts and owners outside the Sales Team are never contacted.
+5+ branch accounts are PDF only unless Accounting unlocked them for the cycle. Internal accounts, employee-owned accounts and owners outside the Sales Team are never contacted.
 """
 
 from datetime import datetime
@@ -51,6 +51,8 @@ def approved_scope(
     approved_at = approval.get("approved_at") if approval else None
     approved = bool(approval and approval.get("approved") and approved_at and approved_at >= cycle_start)
     expired = bool(approval and approval.get("approved") and not approved)
+    # 5+ branch accounts are PDF only unless Accounting unlocked them with this cycle's approval.
+    multibranch = multibranch and not (approved and bool((approval or {}).get("allow_multibranch")))
     excluded = {s(x) for x in (approval or {}).get("excluded_invoices") or []}
     plan = (approval or {}).get("invoice_plan") or {}
     invoices: list[dict[str, Any]] = []

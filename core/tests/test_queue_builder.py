@@ -278,3 +278,28 @@ def test_a_client_with_only_current_invoices_gets_the_text_by_sms_not_viber(db):
     db.commit()
     build(db)
     assert rows(db)[("TEXT", "PENDING")].channel == "sms"
+
+
+def test_a_5_plus_group_is_contacted_only_when_accounting_unlocked_it_this_cycle(db):
+    seed(db, branches=5)
+    db.add(SalesTeamMember(name_key="carla", full_name="Carla", user_id="u1"))
+    db.commit()
+    build(db)
+    assert {(k[1], r.reason_code) for k, r in rows(db).items()} == {("SKIPPED", "PDF_ONLY")}
+    a = db.get(Approval, "famous group")
+    a.allow_multibranch = True
+    db.commit()
+    build(db)
+    assert {k for k in rows(db)} >= {("TEXT", "PENDING"), ("CALL", "PENDING")}
+    assert ("TEXT", "SKIPPED") not in rows(db)
+
+
+def test_an_unlock_from_last_week_does_not_count(db):
+    seed(db, branches=5)
+    db.add(SalesTeamMember(name_key="carla", full_name="Carla", user_id="u1"))
+    a = db.get(Approval, "famous group")
+    a.allow_multibranch = True
+    a.approved_at = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)
+    db.commit()
+    build(db)
+    assert {r.reason_code for r in rows(db).values()} == {"PDF_ONLY"}

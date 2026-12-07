@@ -237,3 +237,21 @@ def test_every_approval_is_kept_in_the_history_with_the_invoices_of_that_moment(
     assert rows[0].excluded_invoices == ["ONGOING TEST"] and rows[1].note == "payment plan"
     out = client.get("/v1/approvals/history", params={"client_id": CLIENT}).json()
     assert out["count"] == 2 and out["history"][0]["approved"] is False
+
+
+def test_an_unlocked_5_plus_client_is_saved_here_but_never_mirrored_as_unlocked_to_n8n(world, monkeypatch):
+    import app.api.approvals as api
+
+    client, tables, hooks, db = world
+    go_core(client)
+    monkeypatch.setattr(api, "multibranch_client_ids", lambda clients: {CLIENT})
+    monkeypatch.setattr(api, "build_clients", lambda *a, **k: [])
+    item = body()["items"][0] | {
+        "allow_multibranch": True,
+        "invoice_plan": {"TEst": {"pdf": True, "text": True, "call": True}},
+    }
+    assert client.post("/v1/approvals", json={"items": [item]}, headers=ACTOR).status_code == 200
+    stored = db.scalars(select(Approval)).one()
+    assert stored.allow_multibranch is True and stored.invoice_plan["TEst"]["call"] is True
+    assert tables.tables["approvals"][0]["allow_multibranch"] in (False, "false")
+    assert client.get("/v1/approvals").json()["approvals"][0]["allow_multibranch"] is True

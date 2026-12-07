@@ -186,3 +186,26 @@ def test_unticked_and_malformed_choices_are_dropped():
         "A": {"pdf": True, "text": False, "call": False}
     }
     assert clean_invoice_plan("nope", pdf_only=False) == {}
+
+
+def test_an_unlock_is_kept_only_for_an_approved_5_plus_branch_client():
+    asked = {"A": {"pdf": True, "text": True, "call": True}}
+    base = {
+        "client_id": CLIENT,
+        "client_name": "x",
+        "approved": True,
+        "allow_multibranch": True,
+        "invoice_plan": asked,
+    }
+    big = approval_rows([base], "P", AT, {CLIENT})[0]
+    assert big["allow_multibranch"] is True and big["invoice_plan"]["A"] == {
+        "pdf": True,
+        "text": True,
+        "call": True,
+    }
+    small = approval_rows([base], "P", AT, set())[0]
+    assert small["allow_multibranch"] is False
+    removed = approval_rows([base | {"approved": False}], "P", AT, {CLIENT})[0]
+    assert removed["allow_multibranch"] is False
+    locked = approval_rows([base | {"allow_multibranch": False}], "P", AT, {CLIENT})[0]
+    assert locked["allow_multibranch"] is False and locked["invoice_plan"]["A"]["text"] is False
