@@ -10,15 +10,17 @@ never-finished 09 (delivery fallback), 11 (broken promise) and 12 (proactive fol
    (Wednesday 00:00 to the next Wednesday 00:00 Manila). Those invoices are frozen at approval (`invoice_snapshot`): the
    reminders, the call and the PDF use exactly them, and no other invoice is added during that week. New invoices wait for
    the next cycle's approval. No approval this cycle = no contact at all.
-2. **Two reminders per client per week: one text, one call.** If the call is not answered, Grace calls again once (same
-   day about 2 hours later, or 09:30 next working day if after hours). If the client is still not reached, the engine stops,
+2. **Two reminders per client per week: one text, one call.** If the call is not answered, Grace calls again once (about
+   2 hours later the same working day; if that falls outside working time, the next working day between 12:00 and 18:00
+   only). If the client is still not reached, the engine stops,
    marks the client **"Call not reached"** and shows it to the AR team on the dashboard (and in the Friday close-out). Only AR
    decides next: the existing **Call again** button, or a manual call. No automatic third call.
 3. **Statement PDF.** The Reminders page shows (a) the PDF that was sent last time and (b) a preview for the newly selected
    invoices of this week. Downloaded file name: `(BRANCH) PARENT - Statement - YYYY-MM-DD`, for example
    `(MANILA WET MARKET) FOUR C'S MEAT TRADING - Statement - 2026-11-25`. Sent to clients as a file, never a link.
 4. **Grouping by who pays** ("Bill to parent", "Account Level", contact rules): section 3.
-5. **50 messages per channel per day**; the rest wait in a queue and go out on the next working day.
+5. **100 messages per channel per day** (SMS, Viber, WhatsApp, Email and Voice); the rest wait in a queue and go out on the
+   next working day.
 6. **No Zoho recheck before sending.** The approval is the check.
 7. **Everything is logged**: sent, failed, skipped, retried, delivery status, and the reason each time.
 8. **Global kill switch** for every production message and every Grace call.
@@ -56,15 +58,19 @@ Accounting, branch Primary, parent Primary; branches of one parent sharing a con
    1. a contact with **Contact of = Accounting**: use its **Mobile number and Email**;
    2. else a contact marked **Account Primary Contact**: use its Mobile and Email;
    3. else **Contacts to Fix** (existing dashboard module). Not contacted. (No fallback to Inventory phone/email any more.)
+   4. A contact with an **email but no mobile** gets an **email-only reminder** (no text, no call) **and** is also listed in
+      Contacts to Fix as "no mobile number", so AR can complete it. Neither mobile nor email: Contacts to Fix only.
 4. **Group key = payer account x contact mobile number.** All invoices of every branch that bills up to that payer, and
    the payer's own, combine into one client, one text, one call, one PDF. Email is an attribute of the contact (Email channel
    and statement), not part of the key.
 5. Unchanged: approvals per company, 5+ branches PDF only, internal accounts and owners outside the Sales Team never
    contacted, Landline numbers cannot take SMS/Viber/WhatsApp/voice (Philippine mobile `639xxxxxxxxx` only).
 
-**Not found yet:** a field named "Bill to parent" is **not** among the 184 fields of the Zoho CRM Accounts module (checked
-read-only; found only Parent Account, Account Level, Last Parent Id). It may be a Zoho Inventory customer field or have
-another label. Decision D6: tell me where you see it and its exact name. Until then it cannot be built.
+**Where "Bill to parent" is:** a checkbox on the Zoho CRM Account page (Overview, next to Customer Status; ticked = enabled),
+confirmed from Prince's screenshot of FAMOUS GROUP OF COMPANIES INC. Its API name is **not yet known**: it is not in the field
+list the read-only Zoho connection returns (184 Accounts fields) and guessed names are rejected. Needed from Prince: its API
+name (Zoho CRM > Setup > Developer Hub > APIs > API Names > Accounts), or the backend's own Zoho keys will be tried first in
+slice 2. The sync will add it to `crm_accounts.bill_to_parent` (additive column, read-only copy; Zoho is never written).
 
 Effect on shadow comparison: this deliberately differs from n8n (branch contacts ignored, no Inventory fallback, key by
 number). The comparison therefore reports two lists: *unexpected differences* and *differences caused by the new rule*
@@ -121,7 +127,7 @@ is answered (or the retry is used) the CALL row is `LOCKED`; still not reached -
 snapshot is frozen at approval and cannot change once anything was sent. A reply from the client does not unlock; only a new
 cycle does (a human can still reply from Messages).
 
-Limits: `channel_counters(day, channel)` counts every send; limit 50 per channel per day (config, seeded from n8n's value).
+Limits: `channel_counters(day, channel)` counts every send; limit 100 per channel per day, including voice (config).
 When the limit is reached, remaining rows go `WAITING_QUOTA`; the next working morning's release (Thu/Fri 09:00 like n8n 19)
 takes them first, ahead of new rows. Counter increments in the same transaction that claims the row (no overshoot with two
 workers).
@@ -136,7 +142,8 @@ Templates are copied verbatim from n8n (SMS up to 155 chars with fallbacks, Vibe
 branch and invoice lines, Grace's call script variables), read per slice. The text is built only from `invoice_snapshot`.
 Statement PDF: sent as a **file, never a link**. `reminder_queue.statement_id` points to the `statements` row that was sent; the
 Reminders page shows "Statement PDF (date time)" for the last one sent plus a preview for the newly selected invoices.
-Download name `(BRANCH) PARENT - Statement - YYYY-MM-DD` (date = the statement's date); characters not allowed in file names
+Download name `(BRANCH) PARENT - Statement - YYYY-MM-DD` (date = the statement's date; for a client consolidated under a payer the
+PARENT ACCOUNT name is used in place of an individual branch name); characters not allowed in file names
 (`/ \ : * ? " < > |`) are replaced, apostrophes kept.
 
 ## 8. Voice (Grace)
@@ -144,8 +151,8 @@ Download name `(BRANCH) PARENT - Statement - YYYY-MM-DD` (date = the statement's
 Pump every 3 minutes, 2 clients per run, office hours (Wed-Fri 09:00-16:57 Manila, Friday ends 17:00), voice limit from
 `channel_counters`. Call placed through Vapi with the same assistant and variables; end-of-call webhook (already built)
 records the result. The text goes out first; the call is the client's second reminder of the week.
-Not reached (no answer, busy, voicemail, failed to start): one more call about 2 hours later, or 09:30 next working day if it
-falls after hours. Still not reached: row becomes `CALL_NOT_REACHED`, listed for AR on the dashboard with **Call again**
+Not reached (no answer, busy, voicemail, failed to start): one more call about 2 hours later the same working day; if that
+falls outside working time, the next working day, only between 12:00 and 18:00. Still not reached: row becomes `CALL_NOT_REACHED`, listed for AR on the dashboard with **Call again**
 (places exactly one call, audited, kill switch respected) or "I will call manually" (marks it handled with who and when).
 Nothing is called automatically after that. A promise recorded on the call suppresses further contact.
 
@@ -225,7 +232,11 @@ channel it *would* send, and calls no provider (the lock-test also pins that no 
 sending. Compare daily and per cycle against n8n's `reminder_queue` and `message_logs` (read-only imports):
 same invoices reminded, same channel, same day, same text (after template normalisation), same counts and overflow, same
 skips with the same reasons. Differences go to `shadow_comparisons` and the Engine page, each explained or fixed.
-Exit to `core` needs: 2 full weekly cycles with zero unexplained differences, then your explicit go.
+Exit to `core` needs at least **2 clean weekly cycles** and then your explicit go. "Clean" means all of: data accuracy (amounts and
+invoices match Zoho/approval), correct customer grouping (payer and contact as per section 3), **zero duplicate reminders**,
+AR approval enforced (nobody queued without a valid approval), correct channel routing, and errors handled as in section 9.
+"Payment-status validation" in shadow is a **report only**: after the cycle, each approved invoice is compared with its Zoho
+status to measure how often a reminder would have gone to an already-paid invoice. It is never a gate before sending (rule 6).
 
 ## 15. Slices (each locked, tested, shown to you before the next)
 
@@ -244,28 +255,28 @@ Exit to `core` needs: 2 full weekly cycles with zero unexplained differences, th
 Approval: not approved / approved last week (expired) / approved this cycle / invoice unticked / channel unticked / re-approved
 mid-week. Lock: second build, two workers racing, restart mid-send, client replies after reminder. Grouping: same parent+same
 number across 3 branches, same number different parents, two emails one number, no number with email, no contact, landline,
-5+ branches. Limits: 49/50/51 sends, overflow carried to next day first, counter race. Kill switch: on before build, between
+5+ branches. Limits: 99/100/101 sends, overflow carried to next day first, counter race. Kill switch: on before build, between
 claim and send, mid-batch, voice pump stopped; unreadable switch = nothing sent. Retry: transient then success, three
 failures then fallback, unknown outcome never resent, permanent failure, delivery-failed callback. Voice: no answer, retry
-2 h later, after-hours retry to 09:30, Friday after 17:00, promise made on the call. Time: Manila boundaries (Wed 00:00,
+2 h later, retry outside working time moves to next working day 12:00-18:00, Friday after 18:00 = Call not reached, promise made on the call. Time: Manila boundaries (Wed 00:00,
 Fri 17:00), DST not applicable, restart catch-up outside office hours. Logs: every outcome has an event with a reason code.
 Shadow: DryRunSender cannot reach a provider (HTTP stub raises), comparison finds a seeded difference. Safety: lock-test extended
 to the engine; environment guard unchanged. Parity on real data stays outside the repository.
 
-## 17. Decisions I still need from you
+## 17. Decisions
 
-Settled by your 7 Dec message: lock scope (rule 2: one text + one call + one retry, then AR decides), grouping by who pays.
-- **D6. Where is "Bill to parent"?** Not a field on the CRM Accounts module. Which system and exact label (Inventory customer
-  custom field? another CRM module?). Blocks slice 2.
-- **D7. Contact has no mobile but has an email (Accounting or Primary):** email-only reminder, or send to Contacts to Fix?
-  My proposal: email-only, no text, no call; Contacts to Fix when neither.
-- **D8. PDF file name for a combined client** (several branches under one payer): `(BRANCH)` = the payer account name,
-  or the branch names joined? My proposal: the payer account name in brackets only when the payer has branches, else the
-  account name alone. Date = statement date.
-- **D3. Shadow exit:** two clean weekly cycles (differences from the new rule explained) before you consider switching?
-- **D4. Daily limit:** 50 per channel for SMS, Viber, WhatsApp, Email, Voice, or different numbers?
-- **D5. Alerts** to the dashboard only, or also Cliq?
-- **D9. Second call timing** as n8n (about 2 h later, else 09:30 next working day)?
+Settled by Prince on 7 Dec: lock scope (rule 2), grouping by who pays (D6: the field is on the Account page), D7 (email-only
+reminder and Contacts to Fix), D8 (parent account name in the PDF name), D9 (second call ~2 h later in working time, else next
+working day 12:00-18:00), D3 (two clean cycles, criteria in section 14), D4 (100 per channel including voice), D5 (alerts on the
+dashboard only, nothing to Cliq).
+
+Still open:
+- **D6b. API name of "Bill to parent"** (see section 3). Blocks slice 2 only.
+- **D10. Voice window.** The pump ran 09:00-16:57 and the second call may now be placed up to 18:00. Should all voice calls be
+  allowed until 18:00, or only the second call?
+- **D11. "Payment-status validation"** is read as a shadow-period report, not a send-time check (rule 6). Correct?
+- **D12. Second call after Friday:** if the 2-hour call falls after Friday 18:00 there is no next working day in the cycle, so
+  it becomes "Call not reached" for AR. Correct?
 
 ## 18. Not yet read (read-only, per slice, before building it)
 
