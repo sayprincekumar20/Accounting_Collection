@@ -2,7 +2,7 @@
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
-import { isEmployeeOwner, parseEmployeeOwners } from "@/lib/account-class";
+import { isEmployeeOwner, isJacksonLim, parseEmployeeOwners } from "@/lib/account-class";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
 
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
@@ -123,7 +123,8 @@ export async function loadApprovalItems() {
       const employee =
         c["employee_account"] === true ||
         s(c["employee_account"]) === "true" ||
-        isEmployeeOwner(c["ar_owner"], employeeOwners);
+        isEmployeeOwner(c["ar_owner"], employeeOwners) ||
+        isJacksonLim(c["sales_person"]);
       return {
         client_id: s(c["client_id"]),
         client_name: s(c["client_name"]),

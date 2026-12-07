@@ -222,6 +222,38 @@ describe("Phase 2 write actions (confirmation required, real backend calls mocke
     );
     vi.unstubAllGlobals();
   });
+  it("approve_clients: unlocks text and call for 5+ branch clients only when asked (backend gets it, n8n never)", async () => {
+    tables["rJpqXxmxhqJnlLrJ"] = [client("Team Co___a@x.co", 1000, 0, { sales_team: true })];
+    process.env["CORE_URL"] = "https://core.example";
+    process.env["CORE_API_KEY"] = "core-key";
+    const { clearSwitchCache } = await import("../src/lib/core-client");
+    clearSwitchCache();
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).endsWith("/v1/switches")
+        ? Response.json({ items: [{ key: "wave1.approvals", mode: "core" }] })
+        : Response.json({ ok: true, saved: 1, warnings: [] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const sent = async (extra: Record<string, unknown>) => {
+      fetchMock.mockClear();
+      await runAction(
+        "approve_clients",
+        { clients: ["Team Co"], approve: true, ...extra },
+        ctx(),
+        true,
+      );
+      const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/v1/approvals"))!;
+      return JSON.parse(String((call[1] as RequestInit).body)).items[0] as {
+        allow_multibranch: boolean;
+      };
+    };
+    expect((await sent({})).allow_multibranch).toBe(false);
+    expect((await sent({ allow_multibranch: true })).allow_multibranch).toBe(true);
+    vi.unstubAllGlobals();
+    delete process.env["CORE_URL"];
+    delete process.env["CORE_API_KEY"];
+    clearSwitchCache();
+  });
   it("contact_clients: needs confirmation; then starts the contact process for the working set", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [
       client("Team Co___a@x.co", 1000, 0),

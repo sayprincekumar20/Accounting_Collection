@@ -24,3 +24,12 @@ def test_employee_owned_clients_are_flagged_whatever_the_team_says():
     apply_sales_team(clients, {"ann lee", "mark yap"}, "mark yap")
     assert [c["employee_account"] for c in clients] == [True, False]
     assert [c["sales_team"] for c in clients] == [True, True]
+
+
+def test_jackson_lims_accounts_are_flagged_like_employee_accounts():
+    clients = [
+        {"ar_owner": "Ann Lee", "sales_person": "JACKSON LIM"},
+        {"ar_owner": "Ann Lee", "sales_person": "Carla"},
+    ]
+    apply_sales_team(clients, {"ann lee"}, "mark yap")
+    assert [c["employee_account"] for c in clients] == [True, False]

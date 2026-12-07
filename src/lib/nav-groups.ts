@@ -38,7 +38,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Approve", to: "/approvals" },
       { label: "Queue", to: "/queue" },
       { label: "Other accounts", to: "/other-accounts" },
-      { label: "Engine", to: "/engine" },
     ],
     has: exact("/approvals", "/queue", "/other-accounts", "/engine"),
   },

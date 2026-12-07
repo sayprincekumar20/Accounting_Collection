@@ -32,4 +32,7 @@ def apply_sales_team(clients: list[dict[str, Any]], members: set[str], employee_
     for c in clients:
         owner = name_key(c.get("ar_owner"))
         c["sales_team"] = None if not members or not owner else owner in members
-        c["employee_account"] = is_employee_owner(c.get("ar_owner"), employee_owners)
+        # Jackson Lim's accounts are internal too (Prince, 7 Dec): same section and same rules as employee-owned ones.
+        c["employee_account"] = is_employee_owner(c.get("ar_owner"), employee_owners) or (
+            "jackson lim" in name_key(c.get("sales_person"))
+        )

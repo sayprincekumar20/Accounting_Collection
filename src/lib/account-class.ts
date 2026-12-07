@@ -20,6 +20,11 @@ export function isEmployeeOwner(owner: unknown, list: string[]): boolean {
   return k !== "" && list.includes(k);
 }
 
+/** Jackson Lim's accounts count as internal / employee accounts (never contacted). */
+export function isJacksonLim(salesPerson: unknown): boolean {
+  return key(salesPerson).includes("jackson lim");
+}
+
 export function accountClass(i: {
   internal_account: boolean;
   employee_account: boolean;

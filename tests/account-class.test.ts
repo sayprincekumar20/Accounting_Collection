@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   accountClass,
   isEmployeeOwner,
+  isJacksonLim,
   parseEmployeeOwners,
   otherSection,
 } from "../src/lib/account-class";
@@ -39,5 +40,14 @@ describe("account class", () => {
     expect(otherSection("internal")).toBe("internal");
     expect(otherSection("employee")).toBe("internal");
     expect(otherSection("not-sales-team")).toBe("not-sales-team");
+  });
+});
+
+describe("Jackson Lim", () => {
+  it("his accounts count as internal / employee accounts", () => {
+    expect(isJacksonLim("JACKSON LIM")).toBe(true);
+    expect(isJacksonLim("Ann Lee, jackson  lim")).toBe(true);
+    expect(isJacksonLim("Carla")).toBe(false);
+    expect(isJacksonLim("")).toBe(false);
   });
 });

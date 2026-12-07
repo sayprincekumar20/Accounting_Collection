@@ -25,10 +25,10 @@ describe("nav groups", () => {
     ];
     for (const p of old) expect(groupFor(p), p).toBeDefined();
   });
-  it("shows the reminder engine as a tab of Reminders", () => {
+  it("has no Engine tab, but the page still opens under Reminders", () => {
     const g = groupFor("/engine")!;
     expect(g.id).toBe("reminders");
-    expect(activeTab(g, "/engine", {})?.label).toBe("Engine");
+    expect(g.tabs.some((x) => x.to === "/engine")).toBe(false);
   });
   it("leaves Document Verification alone", () => {
     expect(groupFor("/verification")).toBeUndefined();
@@ -36,7 +36,7 @@ describe("nav groups", () => {
   });
   it("orders the Reminders tabs Approve, Queue, Other accounts, Engine", () => {
     const g = groupFor("/approvals")!;
-    expect(g.tabs.map((x) => x.label)).toEqual(["Approve", "Queue", "Other accounts", "Engine"]);
+    expect(g.tabs.map((x) => x.label)).toEqual(["Approve", "Queue", "Other accounts"]);
     expect(groupFor("/other-accounts")!.id).toBe("reminders");
     expect(activeTab(g, "/other-accounts", { section: "not-sales-team" })?.label).toBe(
       "Other accounts",
