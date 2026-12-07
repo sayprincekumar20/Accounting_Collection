@@ -15,6 +15,7 @@ from app.engine.composer import compose, statement_filename
 from app.engine.control import ControlUnreadable, kill_state, set_control
 from app.engine.delivery import apply_receipt
 from app.engine.queue_builder import build_cycle
+from app.engine.voice import ProviderCaller, apply_call_report, call_again
 from app.models import (
     EngineCycle,
     EngineRun,
@@ -210,5 +211,67 @@ def receipt(
     return {
         "result": apply_receipt(
             session, settings, body.provider_message_id, body.status, datetime.now(UTC), body.reason
+        )
+    }
+
+
+@router.get("/call-not-reached")
+def call_not_reached(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Clients Grace could not reach this cycle: AR decides to press Call again or to call by hand."""
+    cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
+    if cycle is None:
+        return {"items": []}
+    rows = session.scalars(
+        select(ReminderQueue)
+        .where(
+            ReminderQueue.cycle_id == cycle.id,
+            ReminderQueue.kind == "CALL",
+            ReminderQueue.status == "CALL_NOT_REACHED",
+        )
+        .order_by(ReminderQueue.priority)
+    )
+    return {
+        "items": [
+            {"id": r.id, "payer": (r.invoice_snapshot or {}).get("payer"), "contact_number": r.contact_number,
+             "reason_code": r.reason_code, "reason": r.reason, "attempts": r.attempts}
+            for r in rows
+        ]
+    }  # fmt: skip
+
+
+@router.post("/queue/{queue_id}/call-again")
+def call_again_endpoint(
+    queue_id: int,
+    actor: str = Depends(acting_user),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """One call now for a client Grace could not reach. Needs a named person; dry-run for shadow rows."""
+    caller = ProviderCaller() if _mode(session) == "core" else None
+    result = call_again(session, settings, queue_id, actor=actor, now=datetime.now(UTC), real_caller=caller)
+    if result == "NOT_FOUND":
+        raise HTTPException(status_code=404, detail="no such call row")
+    return {"result": result}
+
+
+class CallReport(BaseModel):
+    call_id: str
+    ended_reason: str
+    transcript: str = ""
+
+
+@router.post("/call-reports")
+def call_report(
+    body: CallReport, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """The end of a call, already translated from the provider's format (the Vapi webhook calls the same function)."""
+    return {
+        "result": apply_call_report(
+            session,
+            settings,
+            call_id=body.call_id,
+            ended_reason=body.ended_reason,
+            transcript=body.transcript,
+            now=datetime.now(UTC),
         )
     }

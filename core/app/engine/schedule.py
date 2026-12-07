@@ -21,6 +21,7 @@ DEFAULT_WINDOWS: tuple[Window, ...] = (
     Window("heartbeat", (0, 1, 2, 3, 4, 5, 6), "00:00", "23:59", 5),
     Window("text_release", (2, 3, 4), "09:00", "17:00", 120, enabled=False),
     Window("quota_release", (3, 4), "09:00", "09:10", 600, enabled=False),
+    Window("voice_pump", (2, 3, 4), "12:00", "19:00", 3, enabled=False),
 )
 
 

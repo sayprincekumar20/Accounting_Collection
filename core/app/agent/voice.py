@@ -159,7 +159,27 @@ def end_of_call(session: Session, *, model: Any, body: dict[str, Any]) -> dict[s
         "promise_recorded": promised,
         "notified_ar": escalated or safety,
         "safety_escalation": safety,
+        "engine": _engine_report(session, str(call.get("id") or ""), ended, transcript),
     }
+
+
+def _engine_report(session: Session, call_id: str, ended: str, transcript: str) -> str | None:
+    """Tells the reminder engine how the call it placed ended (second call, not reached). Only in shadow or core mode."""
+    from app.config import get_settings
+    from app.engine.voice import apply_call_report
+    from app.models import FeatureSwitch
+
+    switch = session.get(FeatureSwitch, "wave4.reminders")
+    if not call_id or (switch.mode if switch else "n8n") not in ("shadow", "core"):
+        return None
+    return apply_call_report(
+        session,
+        get_settings(),
+        call_id=call_id,
+        ended_reason=ended,
+        transcript=transcript,
+        now=datetime.now(UTC),
+    )
 
 
 def _when(value: Any) -> datetime:

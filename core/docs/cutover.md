@@ -97,3 +97,13 @@ heartbeat. Switch `wave4.reminders` stays `n8n`. Outbound is still locked.
 - `GET /v1/engine/queue/{id}/log` shows every event and attempt of a row.
 - Shadow rows always use the dry-run transport. The real sender only does SMS text today; Viber, WhatsApp and email need file sending built (cutover) and are blocked (`NO_FILE_SUPPORT`) until then.
 - Scheduler jobs `text_release` (Wed-Fri 09:00-17:00 every 2 h) and `quota_release` (Thu/Fri 09:00) are seeded OFF. The times are placeholders to confirm with Prince before they are switched on. In n8n mode they do nothing even if on.
+
+## Reminder engine: Grace's calls (slice 5, dry-run only)
+
+- Windows (Prince, 7 Dec): first calls 12:00-18:00 Wed-Fri Manila. A missed call is retried 2 hours after the end-of-call report, same day, up to 19:00; otherwise at 12:00 the next working day (Wed->Thu, Thu->Fri); on Friday there is no next day. A second miss, or no time left, sets the row to `CALL_NOT_REACHED` (AR sees it: `GET /v1/engine/call-not-reached`). There is never an automatic third call.
+- "Not reached" outcomes (busy, no answer, voicemail, provider errors, silence with nobody speaking) are copied from n8n's Voice Call End Webhook.
+- The text goes first: a client is called only once its TEXT row is no longer waiting (PENDING / PROCESSING / WAITING_*), like n8n's pump. An open payment promise stops the call. Up to 2 calls per 3-minute run; the daily voice limit (100) applies.
+- AR's **Call again**: `POST /v1/engine/queue/{id}/call-again` (named person required) places one call now for a CALL_NOT_REACHED client, outside the window too, still stopped by the outbound lock, the kill switch and the limit.
+- `POST /v1/engine/call-reports` and the existing `/v1/webhooks/voice/end-of-call` both feed the same function (the webhook only acts in shadow/core mode). **The Vapi webhook is NOT pointed at the backend yet** (cutover, with Prince's OK).
+- The real Vapi caller is not built: `ProviderCaller` blocks every call (`NO_VOICE_PROVIDER`). It is a cutover task that needs workflow 13's call payload read first. Shadow rows use a dry-run caller that reaches nobody.
+- Scheduler job `voice_pump` (Wed-Fri 12:00-19:00 every 3 min) is seeded OFF and does nothing in n8n mode.

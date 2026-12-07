@@ -47,4 +47,5 @@ def test_the_heartbeat_runs_and_the_text_jobs_are_seeded_switched_off():
         ("heartbeat", True),
         ("text_release", False),
         ("quota_release", False),
+        ("voice_pump", False),
     ]

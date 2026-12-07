@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.db import get_engine
 from app.engine.delivery import quota_release_job, text_release_job
 from app.engine.schedule import DEFAULT_WINDOWS, Window, is_due
+from app.engine.voice import voice_pump_job
 from app.models import EngineRun, EngineSchedule
 
 log = logging.getLogger("engine.scheduler")
@@ -25,6 +26,7 @@ JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "heartbeat": lambda _session: {},
     "text_release": text_release_job,
     "quota_release": quota_release_job,
+    "voice_pump": voice_pump_job,
 }
 
 
