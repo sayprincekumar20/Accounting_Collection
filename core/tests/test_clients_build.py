@@ -104,3 +104,10 @@ def test_employee_owner_matching_ignores_case_and_spacing_and_empty_list():
     assert is_employee_owner("Carla", "mark yap, jan") is False
     assert is_employee_owner("", "mark yap") is False
     assert is_employee_owner("Mark Yap", "") is False
+
+
+def test_a_no_contact_client_keeps_its_account_owner():
+    e = entry("3", "Jorico", "Jorico", "", "")
+    e["ar_owner"] = "MARK YAP"
+    out = group_clients([build_branch(e, [inv("I3", 300, "2026-11-15")], TODAY)])
+    assert out[0]["client_id"].endswith("___NOCONTACT") and out[0]["ar_owner"] == "MARK YAP"

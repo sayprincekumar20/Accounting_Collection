@@ -98,6 +98,9 @@ def group_clients(branches: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }  # fmt: skip
         g["internal_account"] = g["internal_account"] or internal
         g["collection_schedule"] = g["collection_schedule"] or b.get("collection_schedule", "")
+        g["ar_owner"] = (
+            g["ar_owner"] or b["ar_owner"]
+        )  # also for no-contact clients: the owner decides Other accounts
         if channel != "NONE":
             g["email"] = g["email"] or b["email"]
             g["phone"] = g["phone"] or phone or ""
@@ -106,7 +109,6 @@ def group_clients(branches: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if g["credit_limit"] is None and b["credit_limit"] is not None:
                 g["credit_limit"] = b["credit_limit"]
             g["segment"] = g["segment"] or b["segment"]
-            g["ar_owner"] = g["ar_owner"] or b["ar_owner"]
         if b["due_date"] and (not g["due_date"] or b["due_date"] < g["due_date"]):
             g["due_date"] = b["due_date"]
         if b["sales_person"] and b["sales_person"] not in g["sales_persons"]:
