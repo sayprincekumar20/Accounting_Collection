@@ -68,7 +68,9 @@ Deliberate changes Prince approved: call windows 12:00-18:00 Wed-Fri, second cal
 
 1. **Escalation now pauses the rest of the week.** Any escalation raised this cycle (open or already handled by AR) suppresses
    that client's remaining text and call (`ESCALATION`), until the next Wednesday cycle, as n8n's `ar_handoff_until` did.
-   Anything the agent could not handle goes to the escalation list.
+   Anything the agent could not handle goes to the escalation list. The reply agent also stays silent on that client for the
+   whole cycle, even after AR marks the case resolved (AR answers by hand in the same thread, as n8n did); it speaks again from
+   the next cycle's reminder.
 2. **Business closed** is kept as a promise (up to 30 days, other promises stay at 10), AND escalated to AR, with the date and
    what the client said stored in the case. A flag note that says the business is closed also escalates. Voice and text agents.
 3. **AR sees Grace's own words:** the escalation reason is her summary (first 300 chars; full text kept in the summary).

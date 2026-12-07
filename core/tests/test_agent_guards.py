@@ -57,13 +57,15 @@ def test_empty_reply_is_suppressed():
     )["suppressed"]
 
 
-def test_handoff_only_for_unresolved_case_in_this_cycle():
+def test_handoff_lasts_the_whole_cycle_even_after_ar_marks_the_case_resolved():
     now = datetime(2026, 12, 4, tzinfo=UTC)
     recent = now - timedelta(hours=2)
     old = now - timedelta(days=20)
     assert handoff_active([{"status": "open", "created_at": recent}], now)
-    assert not handoff_active([{"status": "resolved", "created_at": recent}], now)
+    assert handoff_active([{"status": "resolved", "created_at": recent}], now)
+    assert handoff_active([{"status": "in_progress", "created_at": recent}], now)
     assert not handoff_active([{"status": "open", "created_at": old}], now)
+    assert not handoff_active([{"status": "resolved", "created_at": old}], now)
 
 
 def test_internal_approval_wording_never_reaches_the_client():

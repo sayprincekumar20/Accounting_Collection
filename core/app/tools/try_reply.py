@@ -48,7 +48,14 @@ def run(
         data={"channel": channel, "direction": "in", "body": message, "source": "try_reply"},
     )  # fmt: skip
     res = run_agent(
-        session, model=model, client=client, channel=channel, message=message, zoho=zoho, actor="try_reply"
+        session,
+        model=model,
+        client=client,
+        channel=channel,
+        message=message,
+        zoho=zoho,
+        actor="try_reply",
+        ignore_handoff=True,
     )
     session.add(ReplyDraft(
         client_id=cid, company_key=company_key(cid), channel=channel, inbound_message_id=message_id,

@@ -35,7 +35,7 @@ def _all_invoice_numbers(client: dict[str, Any]) -> list[str]:
 
 def run_agent(
     session: Session, *, model: Any, client: dict[str, Any], channel: str, message: str, zoho: Any,
-    actor: str = "agent", now: datetime | None = None, force_silent: bool = False,
+    actor: str = "agent", now: datetime | None = None, force_silent: bool = False, ignore_handoff: bool = False,
 ) -> dict[str, Any]:  # fmt: skip
     """Runs one turn for one client message and returns the guarded result. Never sends anything."""
     env = ToolEnv(session=session, client=client, zoho=zoho, channel=channel, actor=actor)
@@ -52,7 +52,7 @@ def run_agent(
         return {
             "messages": [SystemMessage(content=prompt), HumanMessage(content=message)],
             "steps": 0,
-            "handoff": handoff_active(esc, now) or force_silent,
+            "handoff": (handoff_active(esc, now) and not ignore_handoff) or force_silent,
         }
 
     def agent(state: State) -> State:
