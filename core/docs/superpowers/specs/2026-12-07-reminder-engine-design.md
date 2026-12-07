@@ -4,18 +4,22 @@ Status: **DRAFT for Prince's approval, 7 Dec 2026. No engine code is written unt
 Replaces n8n workflows 01, 02, 03/03a, 04-07, 13, 16, 17, 19, 20, 15/25/30, 31, 18 and the health monitor, plus the
 never-finished 09 (delivery fallback), 11 (broken promise) and 12 (proactive follow-up). No new dependency on n8n.
 
-## 1. Rules (Prince's, in force for everything below)
+## 1. Rules (Prince's, 7 Dec, in force for everything below)
 
-1. **Approval is mandatory.** Nobody is texted, emailed or called unless Accounting approved them on the Approve page in the
-   current weekly cycle (Wednesday 00:00 Manila to the next Wednesday 00:00). Approval carries the invoices and the
-   channels allowed per invoice.
-2. **One reminder per client per week, then locked.** Once a reminder was delivered to a client, that client is locked for the
-   rest of the cycle: no second automatic reminder.
-3. **The reminder is about the same invoices that were approved**, nothing else, and the statement PDF that went with it is
-   recorded ("Statement PDF (Dec 2, 9:21 AM)" on the Reminders page) so the AR team knows what the client received.
-4. **Grouping = Parent account x Contact number**, invoices of all branches with the same contact combined (section 3).
+1. **Approval locks the invoices.** A client is contacted only for the invoices Accounting approved for this weekly cycle
+   (Wednesday 00:00 to the next Wednesday 00:00 Manila). Those invoices are frozen at approval (`invoice_snapshot`): the
+   reminders, the call and the PDF use exactly them, and no other invoice is added during that week. New invoices wait for
+   the next cycle's approval. No approval this cycle = no contact at all.
+2. **Two reminders per client per week: one text, one call.** If the call is not answered, Grace calls again once (same
+   day about 2 hours later, or 09:30 next working day if after hours). If the client is still not reached, the engine stops,
+   marks the client **"Call not reached"** and shows it to the AR team on the dashboard (and in the Friday close-out). Only AR
+   decides next: the existing **Call again** button, or a manual call. No automatic third call.
+3. **Statement PDF.** The Reminders page shows (a) the PDF that was sent last time and (b) a preview for the newly selected
+   invoices of this week. Downloaded file name: `(BRANCH) PARENT - Statement - YYYY-MM-DD`, for example
+   `(MANILA WET MARKET) FOUR C'S MEAT TRADING - Statement - 2026-11-25`. Sent to clients as a file, never a link.
+4. **Grouping by who pays** ("Bill to parent", "Account Level", contact rules): section 3.
 5. **50 messages per channel per day**; the rest wait in a queue and go out on the next working day.
-6. **No Zoho recheck before sending.** The approval is the check. The message uses the amounts frozen at approval.
+6. **No Zoho recheck before sending.** The approval is the check.
 7. **Everything is logged**: sent, failed, skipped, retried, delivery status, and the reason each time.
 8. **Global kill switch** for every production message and every Grace call.
 9. **Shadow mode first**: n8n keeps sending; the backend runs the same cycle beside it and sends nothing.
@@ -30,41 +34,41 @@ approval screen's behaviour.
 Anti-goals (a failure even if it "works"): a customer messaged twice in a week; anyone contacted without approval this
 cycle; a message sent while the kill switch is on; a send whose outcome is unknown being sent again automatically.
 
-## 3. Grouping: how n8n does it today and the change
+## 3. Grouping: who pays, and which contact
 
-**Today (n8n "Classify & Enrich Customers", "Apply Parent Contact Rule", "Group By Parent Company"; already ported in
-`core/app/domain/contact_pick.py` and `clients_build.py`, parity-tested):**
+**Today in n8n** (ported in `core/app/domain/contact_pick.py`, `clients_build.py`): contact order is branch Accounting, parent
+Accounting, branch Primary, parent Primary; branches of one parent sharing a contact become one client keyed
+`PARENT___email` (else phone, else NOCONTACT); approvals are stored per company.
 
-1. A *branch* is one Zoho customer with collectible invoices (Inventory contacts with a receivable balance).
-2. Its contact is chosen in this order: (a) branch account's **Accounting** contact, (b) **parent** account's Accounting
-   contact, (c) branch account's **Primary** contact, (d) parent account's Primary contact, else none. Ties: both
-   Accounting and Primary first, then most recently modified.
-3. Phone = the contact's mobile, else phone, digits only; missing phone/email fall back to the Inventory customer.
-   Normalised to `63xxxxxxxxxx`.
-4. Branches of the same parent that share the same contact become ONE client:
-   `client_id = PARENT NAME + "___" + email`, or `+ "___" + phone` if there is no email, or `PARENT___NOCONTACT`
-   (shown, never contacted).
-5. Approvals are stored per company (the part before `___`), so they survive a contact change. Accounts with 5+ branches are
-   PDF only. Internal Rare accounts and owners outside the Sales Team are never contacted.
+**New rule (Prince, 7 Dec):**
 
-**The change you asked for:** the grouping key becomes **parent x contact number**.
+1. **Who pays (the payer account).** For each account with open invoices, read **Bill to parent** on its Zoho account.
+   - **Enabled**: its overdue invoices are received and paid by its **parent**. They move to the parent's reminder. The
+     branch's own contact numbers are **ignored**; only the parent's contact is used.
+   - **Disabled**: the account pays for itself, even if it has a parent. Its own contact is used (step 3).
+   - If the parent also has Bill to parent enabled (Sub-Parent), keep going up until an account with it disabled or with no
+     parent: that account is the payer. A loop (A -> B -> A) is a data error, not followed.
+2. **Confirm the hierarchy with Account Level** (Standalone, Branch, Parent, Sub-Parent) in addition to the existing
+   Parent Account link n8n already uses. If they disagree (Branch or Sub-Parent with no parent, Standalone that has a
+   parent, Bill to parent enabled but no parent), the client is **not contacted** and goes to **Contacts to Fix** with
+   the reason.
+3. **Which contact (for the payer account only):**
+   1. a contact with **Contact of = Accounting**: use its **Mobile number and Email**;
+   2. else a contact marked **Account Primary Contact**: use its Mobile and Email;
+   3. else **Contacts to Fix** (existing dashboard module). Not contacted. (No fallback to Inventory phone/email any more.)
+4. **Group key = payer account x contact mobile number.** All invoices of every branch that bills up to that payer, and
+   the payer's own, combine into one client, one text, one call, one PDF. Email is an attribute of the contact (Email channel
+   and statement), not part of the key.
+5. Unchanged: approvals per company, 5+ branches PDF only, internal accounts and owners outside the Sales Team never
+   contacted, Landline numbers cannot take SMS/Viber/WhatsApp/voice (Philippine mobile `639xxxxxxxxx` only).
 
-- `group_key = PARENT NAME + "___" + normalised mobile number`. Same parent + same number = one client, one message, all
-  invoices of those branches combined. Same number under two different parents = two clients (parent is part of the key).
-- The **number is chosen first, by the same four-step contact order above**; email stays on the client as an attribute
-  (used for the Email channel and the PDF), no longer part of the key.
-- No usable mobile but an email: key is `PARENT___email`, reachable by Email only. Neither: `PARENT___NOCONTACT`.
-- A landline or invalid number is not a mobile: it cannot take SMS/Viber/WhatsApp/voice (existing phone validation,
-  Philippine mobile `639xxxxxxxxx`).
-- Effect to know: two branches with different emails but the same number now merge (today they stay apart); one person
-  with two numbers stays two clients.
-- **Migration risk:** conversations, promises and escalations are keyed by the old `client_id`. The engine keeps an
-  `old_client_id` alias on each group so history still lines up, and the dashboard shows the new key. Approvals do not
-  change (per company).
-- Because keys differ from n8n's, **shadow comparison matches at invoice level** (same set of invoices reminded on the same
-  channel), not on client_id.
+**Not found yet:** a field named "Bill to parent" is **not** among the 184 fields of the Zoho CRM Accounts module (checked
+read-only; found only Parent Account, Account Level, Last Parent Id). It may be a Zoho Inventory customer field or have
+another label. Decision D6: tell me where you see it and its exact name. Until then it cannot be built.
 
-Decision D2 below asks you to confirm this reading before we build it.
+Effect on shadow comparison: this deliberately differs from n8n (branch contacts ignored, no Inventory fallback, key by
+number). The comparison therefore reports two lists: *unexpected differences* and *differences caused by the new rule*
+(each with the rule that explains it), and matches at invoice level, not client_id. History keeps an `old_client_id` alias.
 
 ## 4. Approaches considered
 
@@ -111,9 +115,11 @@ contact, JACKSON LIM sales person -> SKIPPED with reason. Approval not valid thi
 schedule priority then amount. Channel: preferred by contact (SMS or Viber for mobiles, Viber when the number is a Viber
 account and overdue > 0, else SMS; Email when there is only an email), restricted to what Accounting allowed per invoice.
 
-Locks: unique `(cycle_id, group_key, kind)` in the database, so a second worker or a restart can never create or send a
-second reminder. After the first delivered reminder the group's row is `LOCKED` for the cycle. A reply from the client
-does not unlock; only a new cycle does (a human can still reply from Messages).
+Locks: unique `(cycle_id, group_key, kind)` in the database (`kind` = TEXT or CALL), so a second worker or a restart can
+never create or send a second text or a second call sequence. After the delivered text the TEXT row is `LOCKED`; after the call
+is answered (or the retry is used) the CALL row is `LOCKED`; still not reached -> `CALL_NOT_REACHED` for AR. The invoice
+snapshot is frozen at approval and cannot change once anything was sent. A reply from the client does not unlock; only a new
+cycle does (a human can still reply from Messages).
 
 Limits: `channel_counters(day, channel)` counts every send; limit 50 per channel per day (config, seeded from n8n's value).
 When the limit is reached, remaining rows go `WAITING_QUOTA`; the next working morning's release (Thu/Fri 09:00 like n8n 19)
@@ -128,17 +134,20 @@ agent already handles "I paid" and escalates; the weekly Zoho refresh marks the 
 
 Templates are copied verbatim from n8n (SMS up to 155 chars with fallbacks, Viber/WhatsApp text, Email long form with
 branch and invoice lines, Grace's call script variables), read per slice. The text is built only from `invoice_snapshot`.
-Statement PDF: the version approved is attached/sent as a **file, never a link**; `reminder_queue.statement_id` points to the
-`statements` row, and the Reminders page shows "Statement PDF (date time)" next to the last reminder (the line in your
-screenshot), so AR can see exactly what the client received last week.
+Statement PDF: sent as a **file, never a link**. `reminder_queue.statement_id` points to the `statements` row that was sent; the
+Reminders page shows "Statement PDF (date time)" for the last one sent plus a preview for the newly selected invoices.
+Download name `(BRANCH) PARENT - Statement - YYYY-MM-DD` (date = the statement's date); characters not allowed in file names
+(`/ \ : * ? " < > |`) are replaced, apostrophes kept.
 
 ## 8. Voice (Grace)
 
 Pump every 3 minutes, 2 clients per run, office hours (Wed-Fri 09:00-16:57 Manila, Friday ends 17:00), voice limit from
 `channel_counters`. Call placed through Vapi with the same assistant and variables; end-of-call webhook (already built)
-records the result. One retry: no answer/busy/voicemail -> one more call about 2 hours later, or 09:30 next working day if it
-falls after hours; none after the Friday 17:00 close-out. Texts go out before calls (customers get the message first).
-A promise recorded during the call suppresses further contact.
+records the result. The text goes out first; the call is the client's second reminder of the week.
+Not reached (no answer, busy, voicemail, failed to start): one more call about 2 hours later, or 09:30 next working day if it
+falls after hours. Still not reached: row becomes `CALL_NOT_REACHED`, listed for AR on the dashboard with **Call again**
+(places exactly one call, audited, kill switch respected) or "I will call manually" (marks it handled with who and when).
+Nothing is called automatically after that. A promise recorded on the call suppresses further contact.
 
 ## 9. Retry, fallback and error handling
 
@@ -243,16 +252,20 @@ Fri 17:00), DST not applicable, restart catch-up outside office hours. Logs: eve
 Shadow: DryRunSender cannot reach a provider (HTTP stub raises), comparison finds a seeded difference. Safety: lock-test extended
 to the engine; environment guard unchanged. Parity on real data stays outside the repository.
 
-## 17. Decisions I need from you
+## 17. Decisions I still need from you
 
-- **D1. What does "locked for the week" cover?** My proposal: one reminder *message* (first delivered channel) and one call
-  sequence (call + the single retry) per client per cycle, text before call as today. Or lock everything after the first
-  contact of any kind?
-- **D2. Grouping:** confirm key = parent + mobile number (email only when no mobile), contact chosen by the existing 4-step
-  order, and that merging branches with different emails but the same number is what you want.
-- **D3. Shadow exit:** is two clean weekly cycles enough before you consider switching?
-- **D4. Daily limit:** 50 per channel each for SMS, Viber, WhatsApp, Email and Voice, or different numbers per channel?
-- **D5. Alerts:** health and close-out alerts to the dashboard only, or also to Cliq (as n8n does today)?
+Settled by your 7 Dec message: lock scope (rule 2: one text + one call + one retry, then AR decides), grouping by who pays.
+- **D6. Where is "Bill to parent"?** Not a field on the CRM Accounts module. Which system and exact label (Inventory customer
+  custom field? another CRM module?). Blocks slice 2.
+- **D7. Contact has no mobile but has an email (Accounting or Primary):** email-only reminder, or send to Contacts to Fix?
+  My proposal: email-only, no text, no call; Contacts to Fix when neither.
+- **D8. PDF file name for a combined client** (several branches under one payer): `(BRANCH)` = the payer account name,
+  or the branch names joined? My proposal: the payer account name in brackets only when the payer has branches, else the
+  account name alone. Date = statement date.
+- **D3. Shadow exit:** two clean weekly cycles (differences from the new rule explained) before you consider switching?
+- **D4. Daily limit:** 50 per channel for SMS, Viber, WhatsApp, Email, Voice, or different numbers?
+- **D5. Alerts** to the dashboard only, or also Cliq?
+- **D9. Second call timing** as n8n (about 2 h later, else 09:30 next working day)?
 
 ## 18. Not yet read (read-only, per slice, before building it)
 
