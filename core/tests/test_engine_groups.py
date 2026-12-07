@@ -95,3 +95,18 @@ def test_internal_accounts_and_jackson_lim_are_flagged_not_dropped():
     )
     by = {g.payer_name: g for g in out.groups}
     assert by["MSSI Trading"].internal is True and by["Beta"].jackson is True and by["Beta"].internal is False
+
+
+def test_a_loop_names_the_accounts_in_it_so_whoever_fixes_zoho_can_find_them():
+    accounts = {
+        "a": Account("a", "Alpha Co", "Sub-Parent", "b", True, "CARLA", ()),
+        "b": Account("b", "Beta Co", "Sub-Parent", "a", True, "CARLA", ()),
+    }
+    out = build_groups([inv("I1", "c1", "a")], accounts, {}, TODAY)
+    (f,) = out.fix
+    assert f.code == "LOOP" and f.chain == "Alpha Co > Beta Co" and "I1" in f.detail
+
+
+def test_a_conflict_without_a_chain_has_an_empty_chain():
+    out = build_groups([inv("I1", "c1", "zz")], {}, {}, TODAY)
+    assert out.fix[0].chain == ""

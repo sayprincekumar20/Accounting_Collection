@@ -324,7 +324,16 @@ def test_api_lists_not_reached_clients_and_call_again_works_for_a_named_person(c
     assert client.post("/v1/engine/queue/999999/call-again", headers=H).status_code == 404
 
 
-def test_api_call_report_updates_the_row(client, db):
+def test_api_call_report_updates_the_row(client, db, monkeypatch):
+    """The route reads the clock: pin it to a Wednesday 13:00 Manila so the test never depends on the time it runs."""
+    import app.api.engine as api
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return WED_1PM
+
+    monkeypatch.setattr(api, "datetime", Frozen)
     r = call_row(db)
     started(db, r, "ac1")
     out = client.post(

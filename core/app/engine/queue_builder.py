@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.domain.cycle import cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
+from app.domain.fix_help import help_for
 from app.domain.sales_team import is_employee_owner, name_key
 from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
@@ -262,5 +263,9 @@ def build_cycle(
         "dry_run": dry_run, "cycle_id": cycle.id if cycle else None, "groups": len(result.groups),
         "rows_created": created, "rows_updated": updated, "frozen": frozen,
         "by_status": {k: v for k, v in by_status.items() if v},
-        "fix": [{"payer_id": f.payer_id, "payer_name": f.payer_name, "code": f.code, "detail": f.detail} for f in result.fix],
+        "fix": [
+            {"payer_id": f.payer_id, "payer_name": f.payer_name, "code": f.code, "detail": f.detail,
+             "chain": f.chain, "label": help_for(f.code)[0], "how_to_fix": help_for(f.code)[1]}
+            for f in result.fix
+        ],
     }  # fmt: skip

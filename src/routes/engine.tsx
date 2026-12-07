@@ -72,6 +72,10 @@ interface FixItem {
   payer_name: string;
   code: string;
   detail: string;
+  /** The accounts in a parent problem, e.g. "A > B". */
+  chain?: string;
+  label?: string;
+  how_to_fix?: string;
 }
 
 const CHANNELS = ["sms", "viber", "whatsapp", "email"];
@@ -414,9 +418,16 @@ function EnginePage() {
               {fix.data!.items.map((f, i) => (
                 <li key={i} className="px-4 py-2">
                   <span className="font-semibold">{f.payer_name}</span>{" "}
-                  <span className="text-xs text-muted-foreground">
-                    {f.code}: {f.detail}
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                    {f.label || f.code}
                   </span>
+                  {f.chain ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Accounts involved: {f.chain}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-xs text-muted-foreground">Invoices: {f.detail}</p>
+                  {f.how_to_fix ? <p className="mt-1 text-xs">How to fix: {f.how_to_fix}</p> : null}
                 </li>
               ))}
             </ul>

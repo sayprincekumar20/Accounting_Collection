@@ -59,6 +59,7 @@ class FixItem:
     payer_name: str
     code: str
     detail: str
+    chain: str = ""  # the accounts involved, for a parent problem: 'A > B'
 
 
 @dataclass
@@ -77,15 +78,19 @@ def build_groups(
     fix: dict[tuple[str | None, str], FixItem] = {}
     totals: dict[str, float] = {}
 
-    def add_fix(payer_id: str | None, name: str, code: str, number: str) -> None:
-        item = fix.setdefault((payer_id or name, code), FixItem(payer_id, name, code, ""))
+    def add_fix(payer_id: str | None, name: str, code: str, number: str, chain: str = "") -> None:
+        item = fix.setdefault((payer_id or name, code), FixItem(payer_id, name, code, "", chain))
         item.detail = (item.detail + ", " if item.detail else "") + number
 
     for i in invoices:
         payer = resolve_payer(i.account_id or "", accounts)
         if payer.issue or not payer.payer_id:
             own = accounts.get(i.account_id or "")
-            add_fix(i.account_id, own.name if own else i.customer_name, payer.issue or "NOT_LINKED", i.number)
+            names = [accounts[c].name for c in payer.chain if c in accounts]
+            add_fix(
+                i.account_id, own.name if own else i.customer_name, payer.issue or "NOT_LINKED", i.number,
+                " > ".join(names) if len(names) > 1 else "",
+            )  # fmt: skip
             continue
         acct = accounts[payer.payer_id]
         picked = pick_payer_contact(contacts_by_account.get(acct.id, []))
