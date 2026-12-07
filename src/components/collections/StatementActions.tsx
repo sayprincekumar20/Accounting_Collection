@@ -144,7 +144,7 @@ function StatementDialog(props: {
               download={fileName || statementFileName(clientName)}
               className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold hover:bg-muted"
             >
-              Download preview (marked PREVIEW)
+              Download PDF
             </a>
           ) : null}
           {phase === "confirmed" && confirmedId !== null ? (

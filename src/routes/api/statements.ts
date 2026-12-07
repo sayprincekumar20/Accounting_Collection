@@ -20,7 +20,7 @@ export const Route = createFileRoute("/api/statements")({
         const mode = await switchMode(SWITCH);
         const file = new URL(request.url).searchParams.get("file");
         if (file !== null) {
-          // The confirmed PDF itself (no PREVIEW mark), named "<customer> - Statement - <date>.pdf".
+          // The confirmed PDF itself, named "<customer> - Statement - <date>.pdf".
           if (!/^\d{1,9}$/.test(file)) return json({ error: "Bad statement number." }, 400);
           if (mode === "n8n") return json({ error: "Statements are not switched on." }, 409);
           try {

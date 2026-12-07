@@ -47,9 +47,9 @@ def test_the_pdf_has_every_part_of_todays_statement():
     assert text.index("ONGOING TEST") < text.index("TEst")  # oldest first
 
 
-def test_a_preview_is_watermarked_and_the_final_pdf_is_not():
+def test_a_preview_and_the_final_pdf_look_the_same_with_no_preview_mark():
     data = data_for([inv("A", 5)])
-    assert "PREVIEW" in text_of(render_statement(data, preview=True))
+    assert "PREVIEW" not in text_of(render_statement(data, preview=True))
     assert "PREVIEW" not in text_of(render_statement(data, preview=False))
 
 
@@ -112,7 +112,7 @@ def test_the_logo_is_listed_as_package_data_so_the_docker_image_ships_it():
     assert "[tool.setuptools.package-data]" in text and "assets/*.png" in text
 
 
-def test_every_statement_carries_the_rare_logo_as_a_background_and_only_a_preview_says_preview(monkeypatch):
+def test_every_statement_carries_the_rare_logo_as_a_background_and_no_preview_mark(monkeypatch):
     import app.services.statement_pdf as mod
 
     def images(pdf: bytes) -> int:
@@ -123,7 +123,7 @@ def test_every_statement_carries_the_rare_logo_as_a_background_and_only_a_previe
     monkeypatch.setattr(mod, "_rare_mark", lambda canvas: None)
     bare = images(render_statement(data, preview=False))
     assert images(final) == bare + 1 and images(preview) == bare + 1
-    assert "PREVIEW" in text_of(preview) and "PREVIEW" not in text_of(final)
+    assert "PREVIEW" not in text_of(preview) and "PREVIEW" not in text_of(final)
 
 
 def test_the_file_name_has_the_customer_and_the_date():

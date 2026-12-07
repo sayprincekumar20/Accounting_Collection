@@ -57,7 +57,7 @@ def go_core(client):
     )
 
 
-def test_a_preview_is_a_watermarked_pdf_of_the_ticked_invoices_and_saves_nothing(world):
+def test_a_preview_is_a_pdf_of_the_ticked_invoices_and_saves_nothing(world):
     client, tables, db, store, tmp = world
     r = client.post(
         "/v1/statements/preview",
@@ -70,7 +70,7 @@ def test_a_preview_is_a_watermarked_pdf_of_the_ticked_invoices_and_saves_nothing
         and len(r.headers["x-content-hash"]) == 64
     )
     text = text_of(r.content)
-    assert "PREVIEW" in text and "TEst" in text and "ONGOING TEST" not in text and "11.12" in text
+    assert "PREVIEW" not in text and "TEst" in text and "ONGOING TEST" not in text and "11.12" in text
     assert db.scalars(select(Statement)).all() == [] and list(tmp.iterdir()) == []
 
 

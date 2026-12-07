@@ -60,27 +60,15 @@ def _rare_mark(canvas: Any) -> None:
     canvas.restoreState()
 
 
-def _preview_mark(canvas: Any) -> None:
-    canvas.saveState()
-    canvas.setFont("Helvetica-Bold", 90)
-    canvas.setFillColor(colors.Color(0.85, 0.85, 0.85, alpha=0.45))
-    canvas.translate(letter[0] / 2, letter[1] / 2)
-    canvas.rotate(45)
-    canvas.drawCentredString(0, -100, "PREVIEW")
-    canvas.restoreState()
-
-
 def _background(preview: bool) -> Any:
     def draw(canvas: Any, doc: Any) -> None:
         _rare_mark(canvas)
-        if preview:
-            _preview_mark(canvas)
 
     return draw
 
 
 def render_statement(data: dict[str, Any], *, preview: bool = False) -> bytes:
-    """`data` comes from app.domain.statement.statement_data. Every statement has a RARE background; a preview also says PREVIEW."""
+    """`data` comes from app.domain.statement.statement_data. Every statement, preview or final, has the Rare logo as a faint background."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=letter, leftMargin=86, rightMargin=49, topMargin=50, bottomMargin=46,
