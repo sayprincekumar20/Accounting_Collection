@@ -276,12 +276,16 @@ function ApprovalsPage() {
       [i.client_id]: { ...(prev[i.client_id] ?? {}), [num]: { ...now, [ch]: !now[ch] } },
     }));
   };
+  // 5+ BRANCHES: text and call stay locked unless Accounting unlocks the client. The unlock is saved together with
+  // the approval and ends with the cycle (the next cycle starts locked again).
+  const [unlockLocal, setUnlockLocal] = useState<Record<string, boolean>>({});
+  const unlockedOf = (i: Item) => unlockLocal[i.client_id] ?? i.allow_multibranch === true;
   const channelsFor = (i: Item) => ({
     choiceOf: (n: string) => choiceOf(i, n),
     onToggle: (n: string, ch: keyof Choice) => {
       toggleChannel(i, n, ch);
     },
-    pdfOnly: i.multibranch,
+    pdfOnly: i.multibranch && !unlockedOf(i),
   });
   // Sent only when Accounting changed a choice for this client: otherwise the save stays as before.
   const planToSend = (i: Item) =>
@@ -321,6 +325,7 @@ function ApprovalsPage() {
             client_name: i.client_name,
             approved: approve,
             note,
+            ...(approve && i.multibranch ? { allow_multibranch: unlockedOf(i) } : {}),
             ...(approve ? { excluded_invoices: [...untickedOf(i)] } : {}),
             ...(approve && planToSend(i) ? { invoice_plan: planToSend(i) } : {}),
           })),
@@ -337,6 +342,11 @@ function ApprovalsPage() {
         return n;
       });
       setPlan((prev) => {
+        const n = { ...prev };
+        for (const i of list) delete n[i.client_id];
+        return n;
+      });
+      setUnlockLocal((prev) => {
         const n = { ...prev };
         for (const i of list) delete n[i.client_id];
         return n;
@@ -366,7 +376,7 @@ function ApprovalsPage() {
     <div className="mt-5">
       <Panel
         title={`5+ branches: PDF statement only (${multibranch.length})`}
-        description="Strict: never texted or called by the AI agents, no override. Accounting can only generate the PDF statement and send it by hand."
+        description="PDF statement only by default. Text and call are locked: Accounting can unlock one client at a time as a special case (valid for this cycle only)."
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px] text-sm">
@@ -441,22 +451,72 @@ function ApprovalsPage() {
                       {peso(i.total)}
                     </td>
                     <td className="px-3 py-3">
-                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
-                        PDF only
-                      </span>
-                      <p className="mt-1.5 flex flex-wrap gap-1.5">
-                        {(["Text", "Call"] as const).map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            disabled
-                            title="Special case: 5+ branch accounts are never texted or called automatically"
-                            className="inline-flex cursor-not-allowed items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground opacity-70"
-                          >
-                            <Lock className="h-3 w-3" /> {c} locked
-                          </button>
-                        ))}
-                      </p>
+                      {unlockedOf(i) ? (
+                        <>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                            Text and call unlocked (special case)
+                          </span>
+                          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {!(i.approved && i.allow_multibranch) ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void save([i], true)}
+                                className="rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground"
+                              >
+                                Approve with text and call
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                Approved this cycle by {i.approved_by || "Accounting"}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setUnlockLocal((p) => ({ ...p, [i.client_id]: false }));
+                                if (i.approved && i.allow_multibranch) void save([i], true);
+                              }}
+                              className="rounded-md border border-border px-2 py-0.5 text-[11px] font-semibold hover:bg-muted"
+                            >
+                              Lock again
+                            </button>
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold">
+                            PDF only
+                          </span>
+                          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {(["Text", "Call"] as const).map((c) => (
+                              <span
+                                key={c}
+                                title="Special case: locked until Accounting unlocks this client"
+                                className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground opacity-70"
+                              >
+                                <Lock className="h-3 w-3" /> {c} locked
+                              </span>
+                            ))}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Unlock text and call for ${i.client_name}?\n\nSpecial case: the account has ${i.branch_count} branches. After you approve it, the reminder engine may text and call this client this cycle. The unlock ends with the cycle.`,
+                                  )
+                                )
+                                  setUnlockLocal((p) => ({ ...p, [i.client_id]: true }));
+                              }}
+                              className="rounded-md border border-primary px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/10"
+                            >
+                              Unlock text and call
+                            </button>
+                          </p>
+                        </>
+                      )}
                     </td>
                   </tr>
                   {openMulti === i.client_id ? (

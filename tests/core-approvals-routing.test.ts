@@ -105,6 +105,35 @@ describe("Contact Approvals: which engine handles the action", () => {
     });
   });
 
+  it("an unlock of a 5+ branch client reaches the backend but never n8n", async () => {
+    configured();
+    switchMode = "shadow";
+    const unlock = {
+      approved_by: "María Santos",
+      items: [{ client_id: "BIG___x", approved: true, allow_multibranch: true }],
+    };
+    await post(unlock);
+    const sentToN8n = JSON.parse(String(n8nCalls()[0]!.init!.body)) as {
+      items: { allow_multibranch: boolean }[];
+    };
+    expect(sentToN8n.items[0]!.allow_multibranch).toBe(false);
+    await vi.waitFor(() => expect(coreCalls()).toHaveLength(1));
+    const toCore = JSON.parse(String(coreCalls()[0]!.init!.body)) as {
+      items: { allow_multibranch: boolean }[];
+    };
+    expect(toCore.items[0]!.allow_multibranch).toBe(true);
+  });
+
+  it("without an unlock the backend gets a locked client", async () => {
+    configured();
+    switchMode = "core";
+    await post(REQUEST);
+    const toCore = JSON.parse(String(coreCalls()[0]!.init!.body)) as {
+      items: { allow_multibranch: boolean }[];
+    };
+    expect(toCore.items[0]!.allow_multibranch).toBe(false);
+  });
+
   it("a failing shadow run never changes the answer", async () => {
     configured();
     switchMode = "shadow";

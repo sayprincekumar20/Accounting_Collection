@@ -73,7 +73,11 @@ export async function saveApprovals(
     const done = await viaCore(items, who);
     if (done) return { saved: done.saved, handledBy: "core", warnings: done.warnings };
   }
-  const { saved } = await viaN8n(items, who);
+  // The live n8n workflows never see an unlock of a 5+ branch client: they stay PDF only.
+  const { saved } = await viaN8n(
+    items.map((i) => ({ ...i, allow_multibranch: false })),
+    who,
+  );
   if (mode === "shadow") void shadowCore(items, who);
   return { saved, handledBy: "n8n", warnings: [] };
 }

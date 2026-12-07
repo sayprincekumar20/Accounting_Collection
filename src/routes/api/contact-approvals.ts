@@ -63,7 +63,8 @@ export const Route = createFileRoute("/api/contact-approvals")({
             .slice(0, 500)
             .map((i) => ({
               ...i,
-              allow_multibranch: false, // 5+ branches: PDF only, never texted or called
+              // 5+ branches: PDF only unless Accounting unlocked the client (kept for this cycle only, by the backend)
+              allow_multibranch: i.allow_multibranch === true,
               ...(cleanPlan(i.invoice_plan) ? { invoice_plan: cleanPlan(i.invoice_plan) } : {}),
               ...(Array.isArray(i.excluded_invoices)
                 ? {
