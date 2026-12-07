@@ -11,6 +11,7 @@ from app.models import (
     Approval,
     CrmAccount,
     CrmContact,
+    Escalation,
     InventoryCustomer,
     Invoice,
     Promise,
@@ -303,3 +304,53 @@ def test_an_unlock_from_last_week_does_not_count(db):
     db.commit()
     build(db)
     assert {r.reason_code for r in rows(db).values()} == {"PDF_ONLY"}
+
+
+def test_the_snapshot_carries_the_counter_date_and_credit_terms_for_grace(db):
+    seed(db)
+    db.get(Invoice, "i0").raw = {"cf_date_counter": "2026-10-05"}
+    db.get(InventoryCustomer, "c0").payment_terms_label = "Net 7"
+    db.commit()
+    build(db)
+    inv = rows(db)[("TEXT", "PENDING")].invoice_snapshot["invoices"][0]
+    assert inv["counter_date"] == "2026-10-05" and inv["credit_terms"] == "Net 7"
+
+
+def test_an_invoice_without_a_counter_date_or_terms_has_empty_values(db):
+    seed(db)
+    build(db)
+    inv = rows(db)[("TEXT", "PENDING")].invoice_snapshot["invoices"][0]
+    assert inv["counter_date"] == "" and inv["credit_terms"] == ""
+
+
+def escalate(db, when=datetime(2026, 12, 9, 2, 0, tzinfo=UTC), status="open"):
+    db.add(
+        Escalation(
+            ref=f"famous-{when:%d%H}", client_id="FAMOUS GROUP___x", company_key="famous group", reason="dispute",
+            status=status, created_at=when,
+        )
+    )  # fmt: skip
+    db.commit()
+
+
+def test_an_escalation_this_cycle_pauses_the_text_and_the_call(db):
+    seed(db)
+    escalate(db)
+    build(db)
+    got = rows(db)
+    assert set(got) == {("TEXT", "SUPPRESSED"), ("CALL", "SUPPRESSED")}
+    assert {r.reason_code for r in got.values()} == {"ESCALATION"}
+
+
+def test_an_escalation_the_ar_already_resolved_still_pauses_this_cycle(db):
+    seed(db)
+    escalate(db, status="resolved")
+    build(db)
+    assert {k[1] for k in rows(db)} == {"SUPPRESSED"}
+
+
+def test_an_escalation_from_an_earlier_cycle_does_not_pause(db):
+    seed(db)
+    escalate(db, when=datetime(2026, 12, 1, 2, 0, tzinfo=UTC))
+    build(db)
+    assert {k[1] for k in rows(db)} == {"PENDING"}

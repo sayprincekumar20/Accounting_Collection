@@ -139,3 +139,24 @@ def test_agent_receives_the_playbook_and_override_rules(db):
     system = model.seen[0][0].content
     assert "BACKEND OVERRIDES" in system and "scope.invoices" in system and "Cliq" not in system
     assert "ALWAYS recorded" in system and "NEVER tell the client anything about approvals" in system
+
+
+def test_a_closed_business_is_promised_and_escalated_with_what_the_client_said(db):
+    res, _ = go(
+        db,
+        [
+            (
+                "",
+                [
+                    (
+                        "record_payment_promise",
+                        {"promise_date": future(), "reason": "business_closed_pending_review"},
+                    )
+                ],
+            ),
+            submit(),
+        ],
+    )
+    e = db.scalar(select(Escalation))
+    assert res["promise_recorded"] is True and e is not None and "closed" in e.reason.lower()
+    assert db.scalar(select(func.count()).select_from(Promise)) == 1

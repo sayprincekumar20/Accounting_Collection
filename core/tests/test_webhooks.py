@@ -371,3 +371,53 @@ def test_process_inbound_skips_a_conversation_the_gate_refuses(db):
     )
     assert out["result"] == "ignored"
     assert db.scalar(select(func.count()).select_from(ClientMessage)) == 0
+
+
+def test_voice_notify_shows_grace_s_summary_as_the_reason_when_no_reason_is_sent(hooks, db):
+    s = "Customer says the PO is wrong and wants a corrected invoice for 10001."
+    hooks.post("/v1/webhooks/voice/tool/notify-ar", json=vapi({"summary": s}), headers=H)
+    e = db.scalar(select(Escalation).where(Escalation.client_id == CID))
+    assert e.reason == s and e.summary == s
+
+
+def test_business_closed_is_kept_for_30_days_stored_and_escalated(hooks, db):
+    day = (date.fromisoformat(manila_today()) + timedelta(days=25)).isoformat()
+    args = {"promise_date": day, "reason": "business_closed_pending_review"}
+    r = hooks.post("/v1/webhooks/voice/tool/record-promise", json=vapi(args), headers=H)
+    assert r.json()["results"][0]["result"].startswith("SAVED")
+    assert (
+        db.scalar(select(Promise.reason).where(Promise.client_id == CID)) == "business_closed_pending_review"
+    )
+    e = db.scalar(select(Escalation).where(Escalation.client_id == CID))
+    assert "closed" in e.reason.lower() and day in e.summary and e.channel == "voice"
+
+
+def test_business_closed_further_than_30_days_is_not_saved(hooks, db):
+    day = (date.fromisoformat(manila_today()) + timedelta(days=31)).isoformat()
+    args = {"promise_date": day, "reason": "business_closed_pending_review"}
+    r = hooks.post("/v1/webhooks/voice/tool/record-promise", json=vapi(args), headers=H)
+    assert not r.json()["results"][0]["result"].startswith("SAVED")
+
+
+def test_closed_promise_and_notify_in_one_call_make_one_escalation_with_both_details(hooks, db):
+    day = (date.fromisoformat(manila_today()) + timedelta(days=20)).isoformat()
+    args = {"promise_date": day, "reason": "business_closed_pending_review"}
+    hooks.post("/v1/webhooks/voice/tool/record-promise", json=vapi(args), headers=H)
+    hooks.post(
+        "/v1/webhooks/voice/tool/notify-ar",
+        json=vapi({"summary": "Owner abroad; reopens in January."}),
+        headers=H,
+    )
+    (e,) = db.scalars(select(Escalation).where(Escalation.client_id == CID)).all()
+    assert day in e.summary and "reopens in January" in e.summary
+
+
+def test_a_flag_saying_the_business_is_closed_also_escalates(hooks, db):
+    hooks.post(
+        "/v1/webhooks/voice/tool/flag-account",
+        json=vapi({"flag_note": "Store closed permanently"}),
+        headers=H,
+    )
+    assert db.scalar(select(ClientFlag.note).where(ClientFlag.client_id == CID)) == "Store closed permanently"
+    e = db.scalar(select(Escalation).where(Escalation.client_id == CID))
+    assert "closed" in e.reason.lower() and "Store closed permanently" in e.summary

@@ -26,6 +26,8 @@ class InvoiceIn:
     salesperson: str
     old_company_key: str
     old_client_id: str
+    counter_date: str = ""
+    credit_terms: str = ""
 
 
 @dataclass

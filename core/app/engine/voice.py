@@ -11,14 +11,20 @@ from datetime import UTC, date, datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.engine.escalation_pause import REASON as ESCALATION_REASON
+from app.engine.escalation_pause import is_escalated
 from app.engine.guard import SendBlocked, check_send
 from app.engine.limits import claim_for_send
+from app.engine.voice_payload import build_variable_values, vapi_number
 from app.engine.voice_rules import can_place, is_retryable, second_call_slot
 from app.models import FeatureSwitch, Promise, ReminderAttempt, ReminderEvent, ReminderQueue
+from app.outbound import OutboundDisabled, ensure_allowed
+from app.senders.vapi import start_call
 
 log = logging.getLogger("engine.voice")
 WAITING_TEXT = (
@@ -51,6 +57,7 @@ class Caller(Protocol):
         amount: float,
         invoices: list[str],
         ref: str,
+        variables: dict[str, Any],
     ) -> CallResult: ...
 
 
@@ -60,13 +67,51 @@ class DryRunCaller:
 
 
 class ProviderCaller:
-    """The real Vapi caller is built at cutover (it needs workflow 13's payload read first). Until then nothing can call."""
+    """Places the call through Vapi. It acts only when the outbound lock is open and the key, assistant and number are set."""
+
+    def __init__(self, settings: Settings | None = None, http: Any = None) -> None:
+        from app.config import get_settings
+
+        self.settings = settings or get_settings()
+        self.http = http
 
     def can_call(self) -> bool:
-        return False
+        s = self.settings
+        return bool(s.vapi_api_key and s.vapi_assistant_id and s.vapi_phone_number_id)
 
-    def place(self, **_: Any) -> CallResult:  # pragma: no cover - guarded by can_call
-        return CallResult("BLOCKED", "none", error_code="NO_VOICE_PROVIDER")
+    def place(
+        self, *, to: str, client_name: str = "", variables: dict[str, Any] | None = None, **_: Any
+    ) -> CallResult:
+        try:
+            ensure_allowed("voice", self.settings)
+        except OutboundDisabled:
+            return CallResult("BLOCKED", "vapi", error_code="OUTBOUND_LOCKED")
+        if not self.can_call():
+            return CallResult("BLOCKED", "vapi", error_code="NO_VOICE_PROVIDER")
+        try:
+            number = vapi_number(to)
+        except ValueError:
+            return CallResult(
+                "FAILED", "vapi", error_code="BAD_NUMBER", error_text="not a Philippine mobile number"
+            )
+        try:
+            call_id = start_call(
+                self.settings, number=number, name=client_name, variables=variables or {}, http=self.http
+            )["call_id"]
+        except httpx.HTTPStatusError as exc:
+            return CallResult(
+                "FAILED",
+                "vapi",
+                error_code=f"VAPI_{exc.response.status_code}",
+                error_text="Vapi refused the call",
+            )
+        except httpx.HTTPError as exc:
+            return CallResult("FAILED", "vapi", error_code="VAPI_UNREACHABLE", error_text=type(exc).__name__)
+        if not call_id:
+            return CallResult(
+                "FAILED", "vapi", error_code="NO_CALL_ID", error_text="Vapi returned no call id"
+            )
+        return CallResult("STARTED", "vapi", call_id=call_id)
 
 
 def _event(
@@ -120,10 +165,18 @@ def _promise_active(session: Session, row: ReminderQueue, today: date) -> bool:
 def _start(session: Session, row: ReminderQueue, now: datetime, caller: Caller, actor: str = "engine") -> str:
     """Places the call for a row that holds a slot. STARTED, MISSED (could not start) or BLOCKED."""
     snap = row.invoice_snapshot or {}
+    tries = len(_voice_attempts(session, row))
+    client_id = row.old_client_id or row.group_key
+    source = "MANUAL" if actor != "engine" else "RETRY" if tries else "WEEKLY_AUTO"
+    variables = build_variable_values(
+        snap, client_id=client_id, today=now.astimezone(ZoneInfo("Asia/Manila")).date(),
+        trigger_source=source, requested_by=actor if actor != "engine" else "",
+    )  # fmt: skip
     res = caller.place(
-        to=row.contact_number or "", client_id=row.old_client_id or row.group_key, client_name=str(snap.get("payer") or ""),
+        to=row.contact_number or "", client_id=client_id, client_name=str(snap.get("payer") or ""),
         person=str(snap.get("person") or ""), amount=float(snap.get("total") or 0),
-        invoices=[str(i.get("number")) for i in snap.get("invoices", [])], ref=f"{row.id}-{len(_voice_attempts(session, row)) + 1}",
+        invoices=[str(i.get("number")) for i in snap.get("invoices", [])], ref=f"{row.id}-{tries + 1}",
+        variables=variables,
     )  # fmt: skip
     if res.outcome == "BLOCKED":
         row.status, row.claimed_at = "PENDING", None
@@ -188,6 +241,11 @@ def place_calls(
                 "an open payment promise pauses calls",
             )
             _event(session, row, "STATUS_CHANGED", "PROMISE")
+            session.commit()
+            continue
+        if is_escalated(session, now, parent_key=row.parent_key, client_id=row.old_client_id):
+            row.status, row.reason_code, row.reason = "SUPPRESSED", "ESCALATION", ESCALATION_REASON
+            _event(session, row, "STATUS_CHANGED", "ESCALATION")
             session.commit()
             continue
         caller: Caller | None = DryRunCaller() if row.shadow else real_caller
@@ -288,5 +346,8 @@ def voice_pump_job(session: Session) -> dict[str, Any]:
     if mode not in ("shadow", "core"):
         return {"skipped": f"mode {mode}"}
     return place_calls(
-        session, get_settings(), datetime.now(UTC), real_caller=ProviderCaller() if mode == "core" else None
+        session,
+        get_settings(),
+        datetime.now(UTC),
+        real_caller=ProviderCaller(get_settings()) if mode == "core" else None,
     )

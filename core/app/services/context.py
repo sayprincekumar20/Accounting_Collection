@@ -1,6 +1,7 @@
 """Storing what clients said, what they promised and what needed a person. Never writes to Zoho or sends anything."""
 
-from datetime import UTC, date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -78,6 +79,40 @@ def add_promise(
     )
     session.commit()
     return row.id
+
+
+CLOSED = re.compile(r"\b(closed|closing down|close down|out of business|sarado|nagsara|shut down)\b", re.I)
+MERGE_WINDOW = timedelta(minutes=30)
+
+
+def mentions_closed(text: str) -> bool:
+    return bool(CLOSED.search(text or ""))
+
+
+def escalate(
+    session: Session, *, actor: str, client_id: str, client_name: str, channel: str, reason: str, summary: str
+) -> str:
+    """Adds to the client's escalation from the last 30 minutes when there is one, so one conversation is one case for AR
+    (a promise, a flag and a notify in the same call must not become three cases); otherwise opens a new one."""
+    key = company_key(client_id)
+    since = datetime.now(UTC) - MERGE_WINDOW
+    cur = session.scalar(
+        select(Escalation)
+        .where(Escalation.company_key == key, Escalation.channel == channel, Escalation.status == "open",
+               Escalation.created_at >= since)
+        .order_by(Escalation.id.desc())
+    )  # fmt: skip
+    if cur is None:
+        return add_escalation(
+            session, actor=actor, client_id=client_id, client_name=client_name, channel=channel, reason=reason,
+            summary=summary,
+        )  # fmt: skip
+    if summary and summary not in cur.summary:
+        cur.summary = f"{cur.summary}\n{summary}".strip()[:8000]
+    audit.record(session, actor=actor, action="context.escalation", subject_type="client", subject_id=client_id,
+                 detail={"ref": cur.ref, "merged": True})  # fmt: skip
+    session.commit()
+    return cur.ref
 
 
 def add_escalation(

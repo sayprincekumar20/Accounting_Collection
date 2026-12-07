@@ -84,6 +84,8 @@ def load_inputs(
                 salesperson=inv.salesperson_name or "",
                 old_company_key=company.strip().lower(),
                 old_client_id=old_ids.get(inv.invoice_number or "", ""),
+                counter_date=counter_date(inv.raw),
+                credit_terms=(cust.payment_terms_label or "") if cust else "",
             )
         )
     return out, accounts, contacts_by_account

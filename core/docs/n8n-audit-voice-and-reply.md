@@ -64,22 +64,23 @@ checks and de-duplication; the three voice tools with the same 10-day window and
 customer speech); text-before-call; promise pause; AR alert when a client cannot be reached (dashboard only).
 Deliberate changes Prince approved: call windows 12:00-18:00 Wed-Fri, second call about 2 h later, 100 per channel per day.
 
-## 4. Gaps found (most important first)
+## 4. Gaps found, and what was done (7 Dec decisions)
 
-1. **Escalation does not pause the rest of the week's reminders.** n8n `notify_ar_team` (call) and the end-of-call safety net set
-   `ar_handoff_until` / `promise_suppressed_until` to the day before the next Wednesday, which stops further texts and calls to
-   that client. Core only silences the agent; the engine still sends/calls the second reminder. NEEDS PRINCE'S DECISION.
-2. **"Business closed" cannot be recorded.** Grace's prompt says to record a promise 30 days out with reason
-   `business_closed_pending_review`, but the n8n tool rejects anything over 10 days (old bug), and core copied that.
-3. **`notify_ar_team` loses its detail in the list.** n8n stored Grace's summary as the escalation reason; core stores a
-   generic "Call: needs the AR team" reason and keeps the summary separately.
-4. **Voice tool secret.** The live tools carry no secret (n8n webhooks are open); core requires `x-vapi-secret`, so at cutover
-   each tool needs the secret configured or every tool call is refused.
-5. **Real Vapi caller not built.** It needs the payload in section 1. Core's reminder snapshot has number, balance, due date,
-   overdue and branch per invoice, but NOT counter date, credit terms or credit limit yet.
-6. **Callbacks to the outbound number** (router: "outgoing-only" notice, one thank-you SMS per 6 h, AR notified) have no core
-   equivalent. The shared Vapi number points at n8n for this.
-7. **`flag_account` from a call** also wrote the client's AR note and an escalation row in n8n; core stores only a flag row.
+1. **Escalation now pauses the rest of the week.** Any escalation raised this cycle (open or already handled by AR) suppresses
+   that client's remaining text and call (`ESCALATION`), until the next Wednesday cycle, as n8n's `ar_handoff_until` did.
+   Anything the agent could not handle goes to the escalation list.
+2. **Business closed** is kept as a promise (up to 30 days, other promises stay at 10), AND escalated to AR, with the date and
+   what the client said stored in the case. A flag note that says the business is closed also escalates. Voice and text agents.
+3. **AR sees Grace's own words:** the escalation reason is her summary (first 300 chars; full text kept in the summary).
+   Several tool calls in one conversation (promise + notify + flag) merge into one case (30-minute window).
+4. **Voice tool secret:** still a cutover step (set `VOICE_WEBHOOK_SECRET`, add the `x-vapi-secret` header on each Vapi tool).
+5. **Vapi call placer built, locked.** `senders/vapi.py` + `ProviderCaller`; sends the 16 variables above; blocked by
+   `OUTBOUND_LOCKED` and `NO_VOICE_PROVIDER` unless `OUTBOUND_ENABLED` and `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`,
+   `VAPI_PHONE_NUMBER_ID` are all set. The snapshot now carries counter date and credit terms; the credit limit is not synced
+   from Zoho, so Grace is told "not on file" (as in the n8n data today).
+6. **Callbacks to the outbound number:** not built (explained to Prince; needs his go-ahead, Vapi number setting stays at n8n
+   until cutover).
+7. **`flag_account` from a call** keeps the flag row; a "closed" note also opens an escalation.
 8. **Agent-error holding text** differs: n8n "I'm connecting you with our accounts team, who will follow up shortly." (email) vs
    "Thank you for your message. Our Accounts Receivable team will follow up shortly." (SMS/core). Pending Prince's wording.
 

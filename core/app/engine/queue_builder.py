@@ -16,6 +16,7 @@ from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.sales_team import is_employee_owner, name_key
 from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
+from app.engine.escalation_pause import REASON, escalated_keys
 from app.engine.source import load_inputs
 from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQueue, SalesTeamMember
 
@@ -65,6 +66,7 @@ def _decide(
     weekday: str,
     employee_owners: str = "",
     unlocked: bool = False,
+    escalated: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[str, str, str]:
     """(status, reason_code, reason)"""
     owner = name_key(g.owner)
@@ -82,6 +84,8 @@ def _decide(
         return "WAITING_APPROVAL", "NO_APPROVAL", "no approval for this cycle"
     if promises & {i.old_company_key for i, _ in approved}:
         return "SUPPRESSED", "PROMISE", "an open payment promise pauses reminders"
+    if escalated & ({i.old_company_key for i, _ in approved} | {g.payer_name.strip().lower()}):
+        return "SUPPRESSED", "ESCALATION", REASON
     if not _schedule_ok(g, weekday):
         return "WAITING_SCHEDULE", "NOT_COLLECTION_DAY", f"collection day is not {weekday}"
     return "PENDING", "", ""
@@ -94,6 +98,7 @@ def _snapshot(g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], today
         {
             "number": i.number, "balance": i.balance, "due_date": i.due_date, "rule_due_date": i.rule_due_date,
             "customer_id": i.customer_id, "customer_name": i.customer_name,
+            "counter_date": i.counter_date, "credit_terms": i.credit_terms,
             "overdue": bool(i.rule_due_date and i.rule_due_date < today), **flags,
         }
         for i, flags in approved
@@ -153,6 +158,7 @@ def build_cycle(
         for p in session.scalars(select(Promise).where(Promise.status == "open"))
         if str(p.promise_date) >= today
     }
+    escalated = escalated_keys(session, now)
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
     if cycle is None and not dry_run:
         cycle = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=now)
@@ -182,6 +188,7 @@ def build_cycle(
                 weekday,
                 settings.employee_owners,
                 _unlocked(g, approvals, start),
+                escalated,
             ),
             today,
         ):

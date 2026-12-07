@@ -14,6 +14,8 @@ from app.services import context as svc
 
 REASONS = {"payment_promise", "investigation_hold", "client_unavailable", "business_closed_pending_review"}
 WINDOW_DAYS = 10
+CLOSED_WINDOW_DAYS = 30  # a closed business may reopen later: AR reviews it, so the date may be further out
+CLOSED = "business_closed_pending_review"
 
 
 def tool_call(body: dict[str, Any]) -> dict[str, Any]:
@@ -37,7 +39,9 @@ def spoken(d: date) -> str:
     return d.strftime("%A, %B ") + str(d.day)
 
 
-def record_promise_tool(session: Session, *, client_id: str, tc: dict[str, Any]) -> dict[str, Any]:
+def record_promise_tool(
+    session: Session, *, client_id: str, tc: dict[str, Any], client_name: str = ""
+) -> dict[str, Any]:
     """Same rules as the n8n tool: a real date from today to 10 days ahead; otherwise tell Grace what to do instead."""
     args, tid = tc["args"], tc["toolCallId"]
     try:
@@ -51,13 +55,19 @@ def record_promise_tool(session: Session, *, client_id: str, tc: dict[str, Any])
     if day < today:
         return result(tid, "That date is in the past, likely misheard. Ask the client to confirm the date once more, or call "
                            "notify_ar_team if still unclear. Do not say the date was recorded.")  # fmt: skip
-    if day > today + timedelta(days=WINDOW_DAYS):
+    closed = args.get("reason") == CLOSED
+    if day > today + timedelta(days=CLOSED_WINDOW_DAYS if closed else WINDOW_DAYS):
         return result(tid, "That date is more than 10 days out and cannot be logged. Tell the client the accounts team will "
                            "review this request, then call notify_ar_team. Do not say the date was recorded.")  # fmt: skip
     reason = args.get("reason") if args.get("reason") in REASONS else "payment_promise"
     svc.add_promise(
         session, actor="voice", client_id=client_id, promise_date=day, reason=reason, channel="voice"
     )
+    if closed:  # AR must know, and everything the client said is kept with the case
+        svc.escalate(session, actor="voice", client_id=client_id, client_name=client_name, channel="voice",
+                     reason="Business closed: needs AR review",
+                     summary=f"The client said the business is closed. Date given: {day.isoformat()} "
+                             f"(kept as a business-closed promise for AR review).")  # fmt: skip
     return result(tid, f"SAVED: payment date {spoken(day)} is recorded. Do NOT ask the client to confirm it again. In ONE short "
                        f"sentence, in the SAME language the client is using (English, Taglish or Tagalog), say it is noted (for "
                        f'example "Noted po, {spoken(day)}."). Then continue with ENDING: ask if there is anything else, unless '
@@ -66,21 +76,27 @@ def record_promise_tool(session: Session, *, client_id: str, tc: dict[str, Any])
 
 def notify_tool(session: Session, *, client_id: str, client_name: str, tc: dict[str, Any]) -> dict[str, Any]:
     a = tc["args"]
-    reason = str(a.get("reason") or "Call: needs the AR team")[:300]
-    ref = svc.add_escalation(session, actor="voice", client_id=client_id, client_name=client_name, channel="voice",
-                             reason=reason, summary=str(a.get("cliq_message") or a.get("summary") or reason))  # fmt: skip
+    summary = str(a.get("cliq_message") or a.get("summary") or "").strip()
+    reason = str(a.get("reason") or summary or "Call: needs the AR team")[:300]  # AR sees Grace's own words
+    ref = svc.escalate(session, actor="voice", client_id=client_id, client_name=client_name, channel="voice",
+                       reason=reason, summary=summary or reason)  # fmt: skip
     return result(
         tc["toolCallId"],
         f"The accounts team has been notified (reference {ref}). Tell the client they will follow up.",
     )
 
 
-def flag_tool(session: Session, *, client_id: str, tc: dict[str, Any]) -> dict[str, Any]:
+def flag_tool(
+    session: Session, *, client_id: str, tc: dict[str, Any], client_name: str = ""
+) -> dict[str, Any]:
     note = str(tc["args"].get("flag_note") or "").strip()
     if not note:
         return result(tc["toolCallId"], "No note was given, nothing was saved.")
     session.add(ClientFlag(client_id=client_id, note=note[:1000]))
     session.commit()
+    if svc.mentions_closed(note):  # a closed business always goes to AR, with the note kept in the case
+        svc.escalate(session, actor="voice", client_id=client_id, client_name=client_name, channel="voice",
+                     reason="Business closed: needs AR review", summary=note[:1000])  # fmt: skip
     return result(tc["toolCallId"], "Noted.")
 
 

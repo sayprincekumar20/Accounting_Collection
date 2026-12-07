@@ -340,3 +340,43 @@ def test_the_voice_pump_job_is_registered_seeded_off_and_idle_on_n8n(db):
     from app.engine.scheduler import JOBS
 
     assert JOBS["voice_pump"](db) == {"skipped": "mode n8n"}
+
+
+def test_the_caller_is_given_grace_s_facts_and_why_the_call_is_happening(db):
+    r = call_row(db, shadow=False)
+    r.invoice_snapshot = {
+        "payer": "Group 1", "person": "MARIA SANTOS", "total": 1500.0, "branch_count": 1,
+        "invoices": [{"number": "INV-1", "balance": 1500.0, "due_date": "2026-11-01", "overdue": True}],
+    }  # fmt: skip
+    db.commit()
+    fake = Caller()
+    place_calls(db, Settings(outbound_enabled=True), WED_1PM, real_caller=fake)
+    v = fake.calls[0]["variables"]
+    assert v["greeting"] == "Hi Maria, this is Grace from Rare Global Food."
+    assert v["collection_amount"] == "1,500.00" and v["trigger_source"] == "WEEKLY_AUTO"
+
+
+def test_a_second_attempt_says_retry_and_call_again_says_manual(db):
+    r = call_row(db, status="CALL_NOT_REACHED", shadow=False)
+    db.add(ReminderAttempt(queue_id=r.id, channel="voice", provider="fake", outcome="ENDED"))
+    db.commit()
+    fake = Caller()
+    call_again(db, Settings(outbound_enabled=True), r.id, actor="Tanya", now=WED_1PM, real_caller=fake)
+    v = fake.calls[0]["variables"]
+    assert v["trigger_source"] == "MANUAL" and v["requested_by"] == "Tanya"
+
+
+def test_a_call_is_not_placed_for_a_client_the_ar_team_already_has_this_cycle(db):
+    from app.models import Escalation
+
+    r = call_row(db)
+    db.add(
+        Escalation(
+            ref="e1", client_id="Group 1___x", company_key="group 1", reason="dispute", created_at=WED_1PM
+        )
+    )
+    db.commit()
+    out = place_calls(db, S, WED_1PM, real_caller=None)
+    db.refresh(r)
+    assert out["placed"] == 0 and r.status == "SUPPRESSED" and r.reason_code == "ESCALATION"
+    assert ("STATUS_CHANGED", "ESCALATION") in events(db, r)

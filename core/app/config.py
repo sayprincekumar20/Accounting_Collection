@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     # Voice: the secret the voice provider sends with its webhooks.
     voice_webhook_secret: str = ""
+    # Voice calls (Vapi). All three must be set before a call can ever be placed; the outbound lock still applies.
+    vapi_api_key: str = ""
+    vapi_assistant_id: str = ""
+    vapi_phone_number_id: str = ""
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
     # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).

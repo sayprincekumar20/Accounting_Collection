@@ -160,8 +160,10 @@ async def _tool_request(request: Request, settings: Settings) -> tuple[dict[str,
 async def voice_record_promise(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
 ) -> dict[str, Any]:
-    tc, client_id, _ = await _tool_request(request, settings)
-    return voice.record_promise_tool(session, client_id=client_id, tc=tc)
+    tc, client_id, vars_ = await _tool_request(request, settings)
+    return voice.record_promise_tool(
+        session, client_id=client_id, tc=tc, client_name=str(vars_.get("client_name") or "")
+    )
 
 
 @router.post("/voice/tool/notify-ar")
@@ -178,8 +180,10 @@ async def voice_notify_ar(
 async def voice_flag_account(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
 ) -> dict[str, Any]:
-    tc, client_id, _ = await _tool_request(request, settings)
-    return voice.flag_tool(session, client_id=client_id, tc=tc)
+    tc, client_id, vars_ = await _tool_request(request, settings)
+    return voice.flag_tool(
+        session, client_id=client_id, tc=tc, client_name=str(vars_.get("client_name") or "")
+    )
 
 
 @router.post("/voice/end-of-call")

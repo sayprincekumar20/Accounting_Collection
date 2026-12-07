@@ -247,6 +247,11 @@ def build_tools(env: ToolEnv) -> list[StructuredTool]:
                 reason=reason,
                 channel=env.channel,
             )
+            if reason == "business_closed_pending_review":  # AR must know; the date stays with the case
+                svc.escalate(env.session, actor=env.actor, client_id=env.client_id,
+                             client_name=str(env.client.get("client_name", "")), channel=env.channel,
+                             reason="Business closed: needs AR review",
+                             summary=f"The client said the business is closed. Date given: {day.isoformat()}.")  # fmt: skip
             return {"success": True, "saved_promise_date": day.isoformat()}
 
         out = _run(env, "record_payment_promise", {"promise_date": promise_date, "reason": reason}, go)
@@ -256,7 +261,7 @@ def build_tools(env: ToolEnv) -> list[StructuredTool]:
 
     def notify_ar_team(reason: str, summary: str) -> Any:
         def go() -> Any:
-            ref = svc.add_escalation(env.session, actor=env.actor, client_id=env.client_id,
+            ref = svc.escalate(env.session, actor=env.actor, client_id=env.client_id,
                                      client_name=str(env.client.get("client_name", "")), channel=env.channel,
                                      reason=reason, summary=summary)  # fmt: skip
             return {"success": True, "ref": ref}
@@ -267,6 +272,10 @@ def build_tools(env: ToolEnv) -> list[StructuredTool]:
         def go() -> Any:
             env.session.add(ClientFlag(client_id=env.client_id, note=flag_note[:1000]))
             env.session.commit()
+            if svc.mentions_closed(flag_note):
+                svc.escalate(env.session, actor=env.actor, client_id=env.client_id,
+                             client_name=str(env.client.get("client_name", "")), channel=env.channel,
+                             reason="Business closed: needs AR review", summary=flag_note[:1000])  # fmt: skip
             return {"success": True}
 
         return _run(env, "flag_account", {"flag_note": flag_note}, go)
