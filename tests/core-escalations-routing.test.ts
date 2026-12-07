@@ -17,6 +17,7 @@ const CORE = "https://core.example";
 type Call = { url: string; init?: RequestInit };
 let calls: Call[] = [];
 let mode: string | "down" = "n8n";
+let messagesMode = "n8n";
 let coreStatus: () => Response | Promise<Response>;
 let coreEvent: () => Response | Promise<Response>;
 let n8nUpdated = 1;
@@ -28,6 +29,7 @@ const headers = (c: Call) => c.init?.headers as Record<string, string>;
 beforeEach(() => {
   calls = [];
   mode = "n8n";
+  messagesMode = "n8n";
   n8nUpdated = 1;
   coreStatus = () => Response.json({ ok: true, updated: 1, dry_run: false });
   coreEvent = () => Response.json({ ok: true, dry_run: false });
@@ -41,7 +43,12 @@ beforeEach(() => {
       calls.push({ url: u, ...(init ? { init } : {}) });
       if (u === `${CORE}/v1/switches`) {
         if (mode === "down") throw new Error("connect ECONNREFUSED");
-        return Response.json({ items: [{ key: "wave1.escalations", mode }] });
+        return Response.json({
+          items: [
+            { key: "wave1.escalations", mode },
+            { key: "wave3.messages", mode: messagesMode },
+          ],
+        });
       }
       if (u === `${CORE}/v1/escalations/status`) return coreStatus();
       if (u === `${CORE}/v1/issues/events`) return coreEvent();
@@ -256,6 +263,16 @@ describe("The Escalations screen and the AI assistant follow the same switch", (
     await logIssueEvent({ ...EVENT, event: "STATUS", actor: "Ana" });
     expect(by("/v1/escalations/status")).toHaveLength(1);
     expect(by("/v1/issues/events")).toHaveLength(1);
+    expect(by("/webhook/")).toHaveLength(0);
+  });
+});
+
+describe("Escalations live in the backend once Messages runs on core", () => {
+  it("saves status and history in the backend, not n8n, when only wave3.messages is core", async () => {
+    configured();
+    messagesMode = "core";
+    expect(await saveIssueStatus(STATUS)).toEqual({ updated: 1, handledBy: "core" });
+    expect((await saveIssueEvent(EVENT)).handledBy).toBe("core");
     expect(by("/webhook/")).toHaveLength(0);
   });
 });

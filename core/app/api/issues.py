@@ -14,7 +14,7 @@ from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError
 from app.services.issues import record_event, update_status
-from app.switch_gate import require_core_or_dry_run
+from app.switch_gate import require_any_core
 
 router = APIRouter(prefix="/v1", tags=["escalations"], dependencies=[Depends(require_service)])
 SWITCH = "wave1.escalations"
@@ -60,7 +60,7 @@ def change_status(
     session: Session = Depends(get_session),
     n8n: N8nTables = Depends(get_n8n_tables),
 ) -> dict[str, Any]:
-    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    require_any_core(session, (SWITCH, "wave3.messages"), body.dry_run)
     try:
         return update_status(
             session,
@@ -85,7 +85,7 @@ def add_event(
     session: Session = Depends(get_session),
     n8n: N8nTables = Depends(get_n8n_tables),
 ) -> dict[str, Any]:
-    require_core_or_dry_run(session, SWITCH, body.dry_run)
+    require_any_core(session, (SWITCH, "wave3.messages"), body.dry_run)
     try:
         return record_event(
             session, n8n, issue_id=body.issue_id, issue_kind=body.issue_kind, ref=body.ref, event=body.event,

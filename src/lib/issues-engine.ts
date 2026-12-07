@@ -7,6 +7,14 @@ import { coreFetch, switchMode } from "@/lib/core-client";
 
 const N8N = "https://rareglobalfood.app.n8n.cloud/webhook";
 const SWITCH = "wave1.escalations";
+const MESSAGES_SWITCH = "wave3.messages";
+
+/** core when either switch is core: once Messages runs on core, escalations are rows in the backend, so their
+ * status and history must be saved there too (the backend also accepts either switch). */
+async function engineMode() {
+  const [own, messages] = await Promise.all([switchMode(SWITCH), switchMode(MESSAGES_SWITCH)]);
+  return messages === "core" ? "core" : own;
+}
 
 export type IssueStatus = "OPEN" | "IN_PROGRESS" | "DONE";
 export interface IssueEventIn {
@@ -67,7 +75,7 @@ async function shadow(path: string, actor: string, body: Record<string, unknown>
 export async function saveIssueStatus(
   a: StatusIn,
 ): Promise<{ updated: number; handledBy: Engine }> {
-  const mode = await switchMode(SWITCH);
+  const mode = await engineMode();
   const coreBody = { entry_id: a.entryId, status: a.status, note: a.note.slice(0, 2000) };
   if (mode === "core") {
     const updated = await viaCore(
@@ -98,7 +106,7 @@ export async function saveIssueStatus(
 }
 
 export async function saveIssueEvent(e: IssueEventIn): Promise<{ handledBy: Engine }> {
-  const mode = await switchMode(SWITCH);
+  const mode = await engineMode();
   const coreBody = { ...e, detail: e.detail ?? {} };
   if (mode === "core") {
     const done = await viaCore("/v1/issues/events", e.actor, coreBody, () => true);

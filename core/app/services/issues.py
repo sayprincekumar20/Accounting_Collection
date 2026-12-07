@@ -9,12 +9,13 @@ Nothing in this module sends a message or places a call.
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.domain.approvals import iso_z
 from app.domain.issues import history_row, status_update_data
-from app.models import IssueEvent
+from app.models import Escalation, IssueEvent
 from app.n8n_mirror import N8nTables
 from app.services.approvals import MirrorError
 
@@ -31,6 +32,9 @@ def update_status(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
+    mine = session.scalar(select(Escalation).where(Escalation.ref == entry_id))
+    if mine is not None:  # an escalation that lives in this backend: no n8n involved
+        return _update_own(session, mine, status=status, note=note, actor=actor, dry_run=dry_run, now=now)
     rows = n8n.get_rows("escalations", "entry_id", entry_id)
     data = status_update_data(status, actor, note, now)
     detail = {
@@ -121,3 +125,35 @@ def record_event(
             f"saved here, but writing to n8n's tables failed: {exc}", {"batch_id": None}
         ) from exc
     return {"ok": True, "dry_run": False}
+
+
+OWN_STATUS = {"OPEN": "open", "IN_PROGRESS": "in_progress", "DONE": "resolved"}
+
+
+def _update_own(
+    session: Session, row: Escalation, *, status: str, note: str, actor: str, dry_run: bool, now: datetime
+) -> dict[str, Any]:
+    new = OWN_STATUS[status.upper()]
+    detail = {
+        "entry_id": row.ref,
+        "from": row.status,
+        "to": new,
+        "note": note[:500],
+        "updated": 1,
+        "dry_run": dry_run,
+    }
+    if not dry_run:
+        row.status = new
+        row.assigned_to = actor[:120]
+        row.ar_note = note[:500]
+        row.resolved_at = now if new == "resolved" else None
+    audit.record(
+        session,
+        actor=actor,
+        action="escalation.status_dry_run" if dry_run else "escalation.status",
+        subject_type="escalation",
+        subject_id=row.ref,
+        detail=detail,
+    )
+    session.commit()
+    return {"ok": True, "updated": 1, "dry_run": dry_run}

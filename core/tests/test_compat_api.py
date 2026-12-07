@@ -31,7 +31,7 @@ def test_escalation_and_promise_rows():
     esc = Escalation(id=1, ref="ESC-1", client_id="ACME___a@b.co", company_key="acme", client_name="ACME",
                      channel="email", reason="dispute", summary="s", status="open", created_at=WHEN)  # fmt: skip
     row = escalation_row(esc)
-    assert row["client_name"] == "ACME" and row["reason"] == "dispute" and row["status"] == "open"
+    assert row["client_name"] == "ACME" and row["reason"] == "dispute" and row["status"] == "OPEN"
     assert row["timestamp"] == "2026-12-03T01:02:03+00:00" and row["channel"] == "EMAIL"
     pr = promise_row(Promise(id=2, client_id="ACME___a@b.co", company_key="acme", promise_date=date(2026, 12, 9),
                              reason="promise", channel="sms", status="open", created_at=WHEN))  # fmt: skip

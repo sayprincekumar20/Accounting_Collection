@@ -120,7 +120,7 @@ def test_an_escalation_reaches_the_dashboard_and_stops_further_automatic_replies
     run_parsed(db, hooks.seen[0], http, script=script)
     esc = rows(hooks, "escalations")
     assert [(e["reason"], e["status"], e["client_name"]) for e in esc] == [
-        ("wants a statement", "open", "ACME")
+        ("wants a statement", "OPEN", "ACME")
     ]
     n = len(http.calls)
     hooks.post("/v1/webhooks/sms", json=sms(id="e2e4", content="hello??"))
