@@ -25,6 +25,7 @@ from app.api import (
     zoho,
 )
 from app.config import get_settings
+from app.engine import scheduler as engine_scheduler
 from app.environment import check_environment
 from app.intake import auto as auto_intake
 
@@ -37,6 +38,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks.append(asyncio.create_task(refresh.loop(settings.auto_refresh_hours)))
     if settings.auto_intake_minutes > 0:
         tasks.append(asyncio.create_task(auto_intake.loop(settings.auto_intake_minutes)))
+    if settings.engine_scheduler_enabled:
+        tasks.append(asyncio.create_task(engine_scheduler.loop()))
     try:
         yield
     finally:

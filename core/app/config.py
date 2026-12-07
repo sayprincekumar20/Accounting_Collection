@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     auto_refresh_hours: float = 0
     # Automatic Gmail intake (drafts only). 0 = off. Minutes between passes over the collections mailbox.
     auto_intake_minutes: float = 0
+    # Reminder engine clock (jobs run in Manila time, one process at a time). Off until the owner turns it on.
+    engine_scheduler_enabled: bool = False
     # Address the backend uses to call itself (the refresh calls its own sync endpoints).
     core_local_url: str = "http://127.0.0.1:8000"
     # Where confirmed statement PDFs are kept (a Docker volume on the server).
