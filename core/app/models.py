@@ -14,6 +14,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    ForeignKey,
     Integer,
     Numeric,
     String,
@@ -427,3 +428,131 @@ class ReplyDraft(Base):
     reply_to: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     send_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Reminder engine (design: docs/superpowers/specs/2026-12-07-reminder-engine-design.md). Additive tables only.
+# ---------------------------------------------------------------------------------------------------------------
+
+
+class EngineControl(Base):
+    """Runtime controls: kill_all, kill_voice and pause.<channel>, each {"on": bool}. Read by engine.guard (fail closed)."""
+
+    __tablename__ = "engine_controls"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    updated_by: Mapped[str] = mapped_column(String(80), default="system")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class EngineSchedule(Base):
+    """When a job runs: Manila days (0=Monday), a daily window and how often inside it."""
+
+    __tablename__ = "engine_schedule"
+
+    job: Mapped[str] = mapped_column(String(60), primary_key=True)
+    days: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    start_time: Mapped[str] = mapped_column(String(5), default="00:00")
+    end_time: Mapped[str] = mapped_column(String(5), default="23:59")
+    every_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    tz: Mapped[str] = mapped_column(String(40), default="Asia/Manila")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EngineRun(Base):
+    """One run of a scheduled job (also what the health monitor reads)."""
+
+    __tablename__ = "engine_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job: Mapped[str] = mapped_column(String(60), index=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    counters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(String(500))
+
+
+class EngineCycle(Base):
+    """One weekly cycle (Wednesday 00:00 to the next Wednesday 00:00 Manila)."""
+
+    __tablename__ = "engine_cycles"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReminderQueue(Base):
+    """One reminder to one client for one cycle. kind TEXT or CALL: at most one of each per client per cycle."""
+
+    __tablename__ = "reminder_queue"
+    __table_args__ = (UniqueConstraint("cycle_id", "group_key", "kind", name="uq_reminder_cycle_group_kind"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    cycle_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("engine_cycles.id"), index=True)
+    group_key: Mapped[str] = mapped_column(String(300))
+    old_client_id: Mapped[str | None] = mapped_column(String(300))
+    parent_key: Mapped[str | None] = mapped_column(String(300))
+    contact_number: Mapped[str | None] = mapped_column(String(30))
+    contact_email: Mapped[str | None] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10))
+    channel: Mapped[str | None] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    reason_code: Mapped[str | None] = mapped_column(String(40))
+    reason: Mapped[str | None] = mapped_column(String(300))
+    approval_id: Mapped[int | None] = mapped_column(BigInteger)
+    invoice_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    statement_id: Mapped[int | None] = mapped_column(BigInteger)
+    overdue_total: Mapped[float | None] = mapped_column(Numeric(20, 2))
+    priority: Mapped[int] = mapped_column(Integer, default=0)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shadow: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ReminderAttempt(Base):
+    """Every try to deliver a reminder (real or dry run) with the exact text and the outcome."""
+
+    __tablename__ = "reminder_attempts"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    queue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("reminder_queue.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    provider: Mapped[str] = mapped_column(String(30))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str] = mapped_column(String(12))
+    provider_message_id: Mapped[str | None] = mapped_column(String(120))
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    error_text: Mapped[str | None] = mapped_column(String(500))
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    message_text: Mapped[str | None] = mapped_column(Text)
+    message_hash: Mapped[str | None] = mapped_column(String(64))
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ReminderEvent(Base):
+    """Append-only timeline of a reminder: what happened and why (the log the dashboard shows)."""
+
+    __tablename__ = "reminder_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    queue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("reminder_queue.id"), index=True)
+    event: Mapped[str] = mapped_column(String(40), index=True)
+    reason_code: Mapped[str | None] = mapped_column(String(40))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    actor: Mapped[str] = mapped_column(String(80), default="engine")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
