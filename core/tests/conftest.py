@@ -43,7 +43,7 @@ def db(migrated_db):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "truncate audit_log, import_runs, n8n_rows, approvals, approval_batches, approval_history, client_messages, promises, escalations, client_notes, client_flags, reply_drafts, issue_events, dashboard_log, statements, crm_accounts, zoho_events, invoices, crm_contacts, inventory_customers, sales_team_members, engine_runs, reminder_events, reminder_attempts, reminder_queue, engine_cycles, engine_counters, engine_alerts, email_bounces restart identity"
+                "truncate audit_log, import_runs, n8n_rows, approvals, approval_batches, approval_history, client_messages, promises, escalations, client_notes, client_flags, reply_drafts, issue_events, dashboard_log, statements, crm_accounts, zoho_events, invoices, crm_contacts, inventory_customers, sales_team_members, engine_runs, reminder_events, reminder_attempts, reminder_queue, engine_cycles, engine_counters, engine_alerts, email_bounces, engine_schedule restart identity"
             )
         )
         conn.execute(text("update feature_switches set mode='n8n', updated_by='migration'"))

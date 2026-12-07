@@ -13,10 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.engine.compare import shadow_compare
 from app.engine.composer import compose, statement_filename
 from app.engine.control import ControlUnreadable, kill_state, set_control
 from app.engine.delivery import apply_receipt
 from app.engine.queue_builder import build_cycle
+from app.engine.readiness import check_readiness
 from app.engine.voice import ProviderCaller, apply_call_report, call_again
 from app.engine.weekly import COLUMNS, weekly_rows
 from app.models import (
@@ -348,3 +350,17 @@ def weekly_report_csv(cycle_id: int | None = None, session: Session = Depends(ge
         buf.getvalue(), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="AR Report - cycle {cycle.id}.csv"'},
     )  # fmt: skip
+
+
+@router.get("/shadow-compare")
+def shadow_comparison(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """This cycle's engine queue against what n8n queued. Read-only; the n8n side is the landed copy (see the import tool)."""
+    return shadow_compare(session)
+
+
+@router.get("/readiness")
+def readiness(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """Automatic go-live checks plus the manual list. It switches nothing: the go is the owner's."""
+    return check_readiness(session, settings, datetime.now(UTC))

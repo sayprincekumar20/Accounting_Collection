@@ -12,6 +12,8 @@ const VIEWS: Record<string, string> = {
   queue: "/v1/engine/queue",
   "call-not-reached": "/v1/engine/call-not-reached",
   "contacts-to-fix": "/v1/engine/contacts-to-fix",
+  readiness: "/v1/engine/readiness",
+  "shadow-compare": "/v1/engine/shadow-compare",
   weekly: "/v1/engine/reports/weekly",
   "weekly.csv": "/v1/engine/reports/weekly.csv",
 };

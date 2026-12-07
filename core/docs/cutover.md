@@ -118,3 +118,10 @@ All alerts are **dashboard only** (`GET /v1/engine/alerts`, dismiss with `POST /
 - **Broken-promise recheck** (`promise_recheck`, daily 09:00). A promise whose date has passed is checked against the backend's synced invoices: still overdue -> `broken` + an alert for AR (reminders resume by themselves); nothing overdue -> `kept`. A promise dated today still pauses reminders. It does not call Zoho live.
 - **Silence watch** (`silence_watch`, daily 11:00), **detection only**. A real text with no reply after 3 days becomes a to-do for AR, after 6 days an urgent one. n8n's version (workflow 12) was never switched on and wrote an AI email itself; the engine sends nothing here. A dismissed to-do stays dismissed.
 - **Weekly report** (`weekly_report`, Fri 19:30, after the close-out; n8n made it at 16:30). One line per invoice: aging, text and call outcome, promise, escalation, explanation. `GET /v1/engine/reports/weekly` (JSON) and `/reports/weekly.csv`. It is built from the frozen queue; it is not written to Google Sheets or emailed.
+
+## Reminder engine: shadow comparison, readiness and the checklist (slice 8)
+
+- `GET /v1/engine/shadow-compare` (read-only, any mode): this cycle's engine TEXT rows against n8n's `reminder_queue` as landed in `n8n_rows` (newest row per client in this cycle). Differences: only in n8n, only in the engine (with the engine's own reason), channel, amount (over PHP 0.50). It warns when the n8n copy is older than 24 hours; refresh it with the import tool first.
+- `GET /v1/engine/readiness` (read-only): mode is shadow/core; the two latest closed cycles are clean (no row in PROCESSING / UNKNOWN / FAILED, no failed engine job inside the cycle); no urgent health alert; no kill switch on; all nine engine jobs switched on; outbound still locked. It also returns the manual items that only a person can confirm. It never switches anything: `explicit_go_required` is always true.
+- Both are on the dashboard's Engine page (Reminders > Engine).
+- The two-cycle shadow run cannot be done in advance: it takes two real weeks in shadow mode. Steps and order: `docs/cutover-checklist.md`.

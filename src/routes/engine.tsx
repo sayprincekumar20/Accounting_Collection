@@ -50,6 +50,24 @@ interface NotReached {
   reason: string | null;
   attempts: number;
 }
+interface Readiness {
+  ready_for_review: boolean;
+  checks: { id: string; ok: boolean; detail: string }[];
+  manual: string[];
+}
+interface Compare {
+  error?: string;
+  warning?: string;
+  agree: number;
+  agreement_pct: number;
+  counts: Record<string, number>;
+  differences: {
+    client: string;
+    kind: string;
+    core_reason?: string | null;
+    n8n_status?: string | null;
+  }[];
+}
 interface FixItem {
   payer_name: string;
   code: string;
@@ -121,6 +139,16 @@ function EnginePage() {
     queryFn: () => get<{ items: FixItem[] }>("contacts-to-fix"),
     ...opts,
   });
+  const ready = useQuery({
+    queryKey: ["engine", "ready"],
+    queryFn: () => get<Readiness>("readiness"),
+    ...opts,
+  });
+  const compare = useQuery({
+    queryKey: ["engine", "compare"],
+    queryFn: () => get<Compare>("shadow-compare"),
+    ...opts,
+  });
   const qs = Object.entries(filters)
     .filter(([, v]) => v)
     .map(([k, v]) => `&${k}=${encodeURIComponent(v)}`)
@@ -134,7 +162,7 @@ function EnginePage() {
   const act = useEngineAction();
   const s = status.data;
   const refresh = () =>
-    void Promise.all([status, alerts, missed, fix, queue].map((q) => q.refetch()));
+    void Promise.all([status, alerts, missed, fix, queue, ready, compare].map((q) => q.refetch()));
   const kill = (key: string, on: boolean) => {
     const reason = window.prompt(
       on ? `Why stop "${key}"? (recorded)` : `Why turn "${key}" back on? (recorded)`,
