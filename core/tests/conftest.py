@@ -47,7 +47,13 @@ def db(migrated_db):
             )
         )
         conn.execute(text("update feature_switches set mode='n8n', updated_by='migration'"))
-        conn.execute(text("update engine_controls set value='{\"on\": false}'::jsonb"))
+        conn.execute(text("delete from engine_controls"))
+        conn.execute(
+            text(
+                "insert into engine_controls (key, value) select k, '{\"on\": false}'::jsonb from unnest("
+                "array['kill_all','kill_voice','pause.sms','pause.viber','pause.whatsapp','pause.email','pause.voice']) k"
+            )
+        )
     with Session(engine) as session:
         yield session
 
