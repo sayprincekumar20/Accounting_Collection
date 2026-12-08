@@ -4,6 +4,8 @@ import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { getHandlerName } from "@/lib/handler-name";
+import { downloadCsv } from "@/lib/csv";
+import { FIX_CSV_HEADER, fixCsvRows, type EngineFixItem } from "@/lib/engine-fix";
 
 export const Route = createFileRoute("/engine")({
   head: () => ({ meta: [{ title: "Reminder Engine | Rare Global Food Collections" }] }),
@@ -68,15 +70,7 @@ interface Compare {
     n8n_status?: string | null;
   }[];
 }
-interface FixItem {
-  payer_name: string;
-  code: string;
-  detail: string;
-  /** The accounts in a parent problem, e.g. "A > B". */
-  chain?: string;
-  label?: string;
-  how_to_fix?: string;
-}
+type FixItem = EngineFixItem;
 
 const CHANNELS = ["sms", "viber", "whatsapp", "email"];
 const SEVERITY: Record<string, string> = {
@@ -413,6 +407,21 @@ function EnginePage() {
           <Panel
             title="Contacts to fix"
             description="Clients the engine cannot reach until the contact is corrected in Zoho."
+            action={
+              <button
+                type="button"
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                onClick={() =>
+                  downloadCsv(
+                    `contacts-to-fix-${new Date().toISOString().slice(0, 10)}`,
+                    FIX_CSV_HEADER,
+                    fixCsvRows(fix.data!.items),
+                  )
+                }
+              >
+                Download CSV
+              </button>
+            }
           >
             <ul className="divide-y divide-border text-sm">
               {fix.data!.items.map((f, i) => (
