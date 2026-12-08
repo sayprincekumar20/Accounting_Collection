@@ -1,0 +1,86 @@
+"""Gets (or checks) the Gmail refresh token used for bounce detection, reply intake and email sending.
+Changes nothing in Gmail or in the backend; it only prints values for you to put in Dokploy. Three steps:
+
+    python -m app.tools.gmail_token            -> prints a link; open it signed in as the collections mailbox, allow access.
+                                                  The browser then lands on a page that fails to load (localhost):
+                                                  copy the value after  code=  from the address bar.
+    python -m app.tools.gmail_token 4/0Axxxx    -> trades that one-time code for the refresh token and prints it.
+    python -m app.tools.gmail_token check       -> says whether the token saved in GMAIL_REFRESH_TOKEN still works.
+
+Put the printed token in GMAIL_REFRESH_TOKEN (Dokploy, rgf-core-staging) and redeploy. Needs GMAIL_CLIENT_ID and
+GMAIL_CLIENT_SECRET (an OAuth 'Desktop' or 'Web' client whose redirect includes http://localhost)."""
+
+import json
+import sys
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+
+from app.config import Settings, get_settings
+
+SCOPES = (
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.modify",
+)
+REDIRECT = "http://localhost"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+def consent_url(s: Settings) -> str:
+    q = {"client_id": s.gmail_client_id, "redirect_uri": REDIRECT, "response_type": "code",
+         "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent"}  # fmt: skip
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(q)
+
+
+def exchange(s: Settings, code: str, http: Any = None) -> dict[str, Any]:
+    data = {"grant_type": "authorization_code", "code": code.strip(), "redirect_uri": REDIRECT,
+            "client_id": s.gmail_client_id, "client_secret": s.gmail_client_secret}  # fmt: skip
+    r = http.post(TOKEN_URL, data=data) if http else httpx.post(TOKEN_URL, data=data, timeout=30)
+    return r.json() if r.content else {}
+
+
+def check(s: Settings, http: Any = None) -> tuple[bool, str]:
+    data = {"grant_type": "refresh_token", "client_id": s.gmail_client_id,
+            "client_secret": s.gmail_client_secret, "refresh_token": s.gmail_refresh_token}  # fmt: skip
+    r = http.post(TOKEN_URL, data=data) if http else httpx.post(TOKEN_URL, data=data, timeout=30)
+    body = r.json() if r.content else {}
+    if r.status_code == 200 and "access_token" in body:
+        return True, "ok"
+    return False, str(body.get("error", r.status_code))[:80]
+
+
+def main(argv: list[str]) -> int:
+    s = get_settings()
+    if not (s.gmail_client_id and s.gmail_client_secret):
+        print("GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET are not set.")
+        return 1
+    if not argv:
+        print("Open this link signed in as the collections mailbox and allow access:\n")
+        print(consent_url(s))
+        print(
+            "\nThe page that opens afterwards will not load. Copy the value after  code=  in the address bar, then run:"
+        )
+        print("    python -m app.tools.gmail_token <that value>")
+        return 0
+    if argv[0] == "check":
+        ok, why = check(s)
+        print(
+            "Gmail token works."
+            if ok
+            else f"Gmail token does NOT work: {why}. Make a new one (run without arguments)."
+        )
+        return 0 if ok else 1
+    out = exchange(s, argv[0])
+    if "refresh_token" in out:
+        print(json.dumps({"refresh_token": out["refresh_token"], "scope": out.get("scope")}, indent=1))
+        print("Put refresh_token in GMAIL_REFRESH_TOKEN (Dokploy, rgf-core-staging) and redeploy.")
+        return 0
+    print(json.dumps({"error": out.get("error", out),
+                      "hint": "The code works once and expires in minutes: run without arguments for a new link"}, indent=1))  # fmt: skip
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
