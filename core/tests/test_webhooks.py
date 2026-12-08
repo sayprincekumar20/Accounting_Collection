@@ -421,3 +421,87 @@ def test_a_flag_saying_the_business_is_closed_also_escalates(hooks, db):
     assert db.scalar(select(ClientFlag.note).where(ClientFlag.client_id == CID)) == "Store closed permanently"
     e = db.scalar(select(Escalation).where(Escalation.client_id == CID))
     assert "closed" in e.reason.lower() and "Store closed permanently" in e.summary
+
+
+def _sent_text(db, mid, channel="viber"):
+    from datetime import UTC, datetime
+
+    from app.models import EngineCycle, ReminderAttempt, ReminderQueue
+
+    cyc = EngineCycle(
+        start_at=datetime(2026, 12, 9, 16, tzinfo=UTC),
+        end_at=datetime(2026, 12, 16, 16, tzinfo=UTC),
+        status="open",
+    )
+    db.add(cyc)
+    db.flush()
+    row = ReminderQueue(
+        cycle_id=cyc.id, group_key="G1", parent_key="group 1", kind="TEXT", channel=channel, status="SENT",
+        contact_number="639171234567", shadow=False, priority=1, invoice_snapshot={},
+    )  # fmt: skip
+    db.add(row)
+    db.flush()
+    db.add(ReminderAttempt(queue_id=row.id, channel=channel, provider="telerivet", outcome="SENT",
+                           provider_message_id=mid))  # fmt: skip
+    db.commit()
+    return row
+
+
+def test_a_telerivet_delivery_receipt_marks_the_reminder_delivered(hooks, db):
+    row = _sent_text(db, "SM123")
+    r = hooks.post(
+        "/v1/webhooks/sms",
+        json={"event": "send_status", "id": "SM123", "status": "delivered", "secret": "s1"},
+    )
+    assert r.status_code == 200 and r.json() == {"messages": []}
+    db.refresh(row)
+    assert row.status == "DELIVERED" and hooks.seen == []
+
+
+def test_a_telerivet_receipt_can_arrive_as_a_form_post(hooks, db):
+    row = _sent_text(db, "SM124")
+    r = hooks.post(
+        "/v1/webhooks/sms",
+        data={"event": "send_status", "id": "SM124", "status": "delivered", "secret": "s1"},
+    )
+    assert r.status_code == 200
+    db.refresh(row)
+    assert row.status == "DELIVERED"
+
+
+def test_a_receipt_with_the_wrong_secret_is_refused_and_changes_nothing(hooks, db):
+    row = _sent_text(db, "SM125")
+    r = hooks.post(
+        "/v1/webhooks/sms",
+        json={"event": "send_status", "id": "SM125", "status": "delivered", "secret": "bad"},
+    )
+    assert r.status_code == 403
+    db.refresh(row)
+    assert row.status == "SENT"
+
+
+def test_a_telerivet_failure_receipt_starts_the_fallback(hooks, db):
+    row = _sent_text(db, "SM126", channel="viber")
+    hooks.post(
+        "/v1/webhooks/sms", json={"event": "send_status", "id": "SM126", "status": "failed", "secret": "s1"}
+    )
+    db.refresh(row)
+    assert row.status == "PENDING" and row.channel == "whatsapp"  # the next channel in the chain
+
+
+def test_a_receipt_for_a_message_we_did_not_send_is_acknowledged_and_ignored(hooks):
+    r = hooks.post(
+        "/v1/webhooks/sms", json={"event": "send_status", "id": "nope", "status": "delivered", "secret": "s1"}
+    )
+    assert r.status_code == 200
+
+
+def test_whatsapp_status_callback_needs_a_valid_signature(hooks, db):
+    row = _sent_text(db, "SMwa1", channel="whatsapp")
+    form = {"MessageSid": "SMwa1", "MessageStatus": "delivered"}
+    assert hooks.post("/v1/webhooks/whatsapp/status", data=form).status_code == 403
+    sig = sign("https://core.example/v1/webhooks/whatsapp/status", form)
+    ok = hooks.post("/v1/webhooks/whatsapp/status", data=form, headers={"X-Twilio-Signature": sig})
+    assert ok.status_code == 200
+    db.refresh(row)
+    assert row.status == "DELIVERED"

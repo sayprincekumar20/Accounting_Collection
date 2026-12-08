@@ -2,6 +2,7 @@
 signature (they cannot send our service key). Receiving only: replies become DRAFTS, nothing is sent or called."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -15,6 +16,7 @@ from app.db import get_engine, get_session
 from app.domain.approval_scope import multibranch_client_ids
 from app.domain.cycle import manila_today
 from app.domain.test_account import with_test_account
+from app.engine.delivery import apply_receipt
 from app.intake.channels import (
     parse_sms_event,
     parse_whatsapp_form,
@@ -22,6 +24,7 @@ from app.intake.channels import (
     whatsapp_signature_ok,
 )
 from app.intake.media import read_attachment
+from app.intake.receipts import parse_telerivet_status, parse_twilio_status
 from app.intake.telerivet import TelerivetReader
 from app.senders.dispatch import dispatch
 
@@ -94,18 +97,38 @@ def get_voice_model(settings: Settings = Depends(get_settings)) -> Any:
     return ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key, timeout=60)
 
 
+async def _gateway_body(request: Request) -> dict[str, Any]:
+    """The gateway posts JSON or URL-encoded form fields, depending on how its webhook service is set up."""
+    if "json" in request.headers.get("content-type", "").lower() or not request.headers.get("content-type"):
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="JSON body expected") from None
+        return body if isinstance(body, dict) else {}
+    return {k: str(v) for k, v in (await request.form()).items()}
+
+
 @router.post("/sms")
 async def sms_webhook(
     request: Request, background: BackgroundTasks, settings: Settings = Depends(get_settings),
-    runner: Any = Depends(get_inbound_runner),
+    runner: Any = Depends(get_inbound_runner), session: Session = Depends(get_session),
 ) -> JSONResponse:  # fmt: skip
-    """SMS gateway 'incoming_message' events: SMS and Viber replies. Answers at once; the draft is made in the background."""
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(status_code=400, detail="JSON body expected") from None
-    if not isinstance(body, dict) or not secret_ok(body.get("secret"), settings.sms_webhook_secrets):
+    """SMS gateway events: 'incoming_message' (SMS and Viber replies; answers at once, the draft is made in the background)
+    and 'send_status' (delivery receipts, applied at once)."""
+    body = await _gateway_body(request)
+    if not secret_ok(body.get("secret"), settings.sms_webhook_secrets):
         raise HTTPException(status_code=403, detail="Invalid secret")
+    receipt = parse_telerivet_status(body)
+    if receipt:
+        apply_receipt(
+            session,
+            settings,
+            receipt["provider_message_id"],
+            receipt["status"],
+            datetime.now(UTC),
+            receipt["reason"],
+        )
+        return JSONResponse({"messages": []})
     parsed = parse_sms_event(
         body, viber_route_id=settings.sms_viber_route_id, own_number=settings.sms_own_number
     )
@@ -128,6 +151,30 @@ async def whatsapp_webhook(
     parsed = parse_whatsapp_form(form)
     if parsed:
         background.add_task(runner, parsed)
+    return Response(content="<Response/>", media_type="text/xml")
+
+
+@router.post("/whatsapp/status")
+async def whatsapp_status_webhook(
+    request: Request, settings: Settings = Depends(get_settings), session: Session = Depends(get_session)
+) -> Response:
+    """WhatsApp (Twilio) status callbacks: delivered / failed receipts for messages we sent."""
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    url = settings.public_base_url.rstrip("/") + request.url.path
+    if not whatsapp_signature_ok(
+        settings.whatsapp_auth_token, url, form, request.headers.get("x-twilio-signature", "")
+    ):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+    receipt = parse_twilio_status(form)
+    if receipt:
+        apply_receipt(
+            session,
+            settings,
+            receipt["provider_message_id"],
+            receipt["status"],
+            datetime.now(UTC),
+            receipt["reason"],
+        )
     return Response(content="<Response/>", media_type="text/xml")
 
 
