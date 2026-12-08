@@ -306,7 +306,13 @@ def test_provider_answers_are_sorted_into_sent_retry_failed_and_unknown():
 
 def test_a_channel_that_needs_a_pdf_file_is_blocked_until_its_provider_can_send_files():
     r = provider(200).send(channel="viber", to="639171112222", text="hi", statement=None, ref="r")
-    assert r.outcome == "BLOCKED" and r.error_code == "NO_FILE_SUPPORT"
+    assert (
+        r.outcome == "BLOCKED" and r.error_code == "NO_STATEMENT"
+    )  # a file channel never goes out without its PDF
+    r = provider(200).send(channel="whatsapp", to="639171112222", text="hi", statement=None, ref="r")
+    assert (
+        r.outcome == "BLOCKED" and r.error_code == "NO_FILE_SUPPORT"
+    )  # no public address to link the file from
 
 
 def test_an_email_row_walks_the_email_chain_viber_then_sms_then_whatsapp(db):

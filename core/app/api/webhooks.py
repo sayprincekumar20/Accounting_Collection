@@ -273,3 +273,23 @@ async def voice_callback(
         send=lambda ch, to, text: dispatch(ch, to, text, settings=settings),
     )  # fmt: skip
     return notice_assistant()
+
+
+@router.get("/media/statement/{statement_id}")
+def statement_media(
+    statement_id: int, exp: int, sig: str, session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:  # fmt: skip
+    """The statement PDF for WhatsApp's provider to fetch while it builds the message. Signed, one statement, short-lived."""
+    from app.models import Statement
+    from app.services.statement_link import verify
+    from app.storage import LocalStatementStore
+
+    if not verify(settings.service_api_key, statement_id, exp, sig, datetime.now(UTC)):
+        raise HTTPException(status_code=403, detail="Link expired or invalid")
+    st = session.get(Statement, statement_id)
+    if st is None:
+        raise HTTPException(status_code=404, detail="Statement not found")
+    return Response(
+        LocalStatementStore(settings.statements_dir).read(st.file_key), media_type="application/pdf"
+    )

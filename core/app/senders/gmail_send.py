@@ -25,7 +25,8 @@ def _token(settings: Settings, client: Any) -> str:
 
 
 def send_email(
-    settings: Settings, *, to: str, subject: str, text: str, thread_id: str = "", in_reply_to: str = "", http: Any = None
+    settings: Settings, *, to: str, subject: str, text: str, thread_id: str = "", in_reply_to: str = "",
+    attachment: tuple[str, bytes] | None = None, reply: bool = True, http: Any = None
 ) -> dict[str, Any]:  # fmt: skip
     ensure_allowed("email", settings)
     if not (
@@ -37,10 +38,12 @@ def send_email(
         raise RuntimeError("email: the GMAIL_* settings are not all set")  # fmt: skip
     msg = EmailMessage()
     msg["From"], msg["To"] = settings.gmail_business_email, to
-    msg["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}".strip()
+    msg["Subject"] = subject if not reply or subject.lower().startswith("re:") else f"Re: {subject}".strip()
     if in_reply_to:
         msg["In-Reply-To"] = msg["References"] = in_reply_to
     msg.set_content(text)
+    if attachment:
+        msg.add_attachment(attachment[1], maintype="application", subtype="pdf", filename=attachment[0])
     body: dict[str, Any] = {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
     if thread_id:
         body["threadId"] = thread_id

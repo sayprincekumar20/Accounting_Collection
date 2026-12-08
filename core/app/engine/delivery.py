@@ -52,6 +52,7 @@ class SendResult:
 class StatementFile:
     filename: str
     content: bytes
+    statement_id: int = 0
 
 
 class Sender(Protocol):
@@ -77,39 +78,55 @@ class ProviderSender:
         self.settings, self.http = settings, http
 
     def can_send(self, channel: str) -> bool:
-        return channel not in NEEDS_FILE and channel == "sms"
+        if channel == "whatsapp":  # the provider fetches the file from a short-lived address of ours
+            return bool(self.settings.public_base_url and self.settings.service_api_key)
+        return channel in ("sms", "viber", "email")
 
     def send(
         self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str
     ) -> SendResult:
         if not self.can_send(channel):
-            return SendResult(
-                "BLOCKED",
-                "none",
-                error_code="NO_FILE_SUPPORT",
-                error_text=f"{channel} cannot send the statement file yet",
-            )
-        from app.senders.telerivet import send_text
-
+            return SendResult("BLOCKED", "none", error_code="NO_FILE_SUPPORT",
+                              error_text=f"{channel} cannot send the statement file yet")  # fmt: skip
+        if channel in NEEDS_FILE and statement is None:
+            return SendResult("BLOCKED", "none", error_code="NO_STATEMENT",
+                              error_text="no confirmed statement PDF to attach")  # fmt: skip
+        provider = {"email": "gmail", "whatsapp": "twilio"}.get(channel, "telerivet")
         try:
-            out = send_text(self.settings, channel=channel, phone=to, text=text, http=self.http)
+            out = self._dispatch(channel, to, text, statement)
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
             return SendResult(
                 "RETRY" if code == 429 or code >= 500 else "FAILED",
-                "telerivet",
+                provider,
                 http_status=code,
                 error_code=f"HTTP_{code}",
             )
         except (httpx.ConnectTimeout, httpx.ConnectError, httpx.PoolTimeout) as exc:
-            return SendResult(
-                "RETRY", "telerivet", error_code="NETWORK_BEFORE_SEND", error_text=str(exc)[:200]
-            )
+            return SendResult("RETRY", provider, error_code="NETWORK_BEFORE_SEND", error_text=str(exc)[:200])
         except httpx.TransportError as exc:  # it may have been accepted before the line broke: do not guess
-            return SendResult(
-                "UNKNOWN", "telerivet", error_code="TIMEOUT_AFTER_SEND", error_text=str(exc)[:200]
-            )
-        return SendResult("SENT", "telerivet", provider_message_id=out.get("provider_id") or None)
+            return SendResult("UNKNOWN", provider, error_code="TIMEOUT_AFTER_SEND", error_text=str(exc)[:200])
+        return SendResult("SENT", provider, provider_message_id=out.get("provider_id") or None)
+
+    def _dispatch(self, channel: str, to: str, text: str, statement: StatementFile | None) -> dict[str, Any]:
+        s, file = self.settings, (statement.filename, statement.content) if statement else None
+        if channel == "email":
+            from app.senders.gmail_send import send_email
+
+            return send_email(s, to=to, subject="Statement of account", text=text, attachment=file, reply=False,
+                              http=self.http)  # fmt: skip
+        if channel == "whatsapp":
+            from app.senders.twilio_whatsapp import send_whatsapp
+            from app.services.statement_link import sign
+
+            assert statement is not None
+            exp, sig = sign(s.service_api_key, statement.statement_id, datetime.now(UTC))
+            url = f"{s.public_base_url.rstrip('/')}/v1/webhooks/media/statement/{statement.statement_id}?exp={exp}&sig={sig}"
+            return send_whatsapp(s, phone=to, text=text, media_url=url, http=self.http)
+        from app.senders.telerivet import send_text
+
+        return send_text(s, channel=channel, phone=to, text=text, file=file if channel == "viber" else None,
+                         http=self.http)  # fmt: skip
 
 
 def _event(session: Session, row: ReminderQueue, event: str, code: str | None = None, **detail: Any) -> None:
@@ -285,6 +302,24 @@ def _manila_day(now: datetime) -> date:
     return now.astimezone(ZoneInfo("Asia/Manila")).date()
 
 
+def _statement_file(session: Session, settings: Settings, row: ReminderQueue) -> StatementFile | None:
+    """The confirmed statement PDF this row points to, for the channels that send it as a file."""
+    if row.channel not in NEEDS_FILE or not row.statement_id:
+        return None
+    from app.models import Statement
+    from app.services.statement_pdf import statement_filename
+    from app.storage import LocalStatementStore
+
+    st = session.get(Statement, row.statement_id)
+    if st is None:
+        return None
+    try:
+        data = LocalStatementStore(settings.statements_dir).read(st.file_key)
+    except (OSError, ValueError):
+        return None
+    return StatementFile(statement_filename(st.client_name, st.as_of), data, st.id)
+
+
 def release_batch(
     session: Session, settings: Settings, now: datetime, *, real_sender: Sender | None
 ) -> dict[str, Any]:
@@ -318,7 +353,9 @@ def release_batch(
             out["waiting_quota"] += row.status == "WAITING_QUOTA"
             continue
         assert sender is not None
-        res = deliver_text(session, row, settings, now, sender)
+        res = deliver_text(
+            session, row, settings, now, sender, statement=_statement_file(session, settings, row)
+        )
         out["sent" if res == "SENT" else "other"] += 1
     return out
 
