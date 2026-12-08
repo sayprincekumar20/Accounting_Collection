@@ -17,6 +17,7 @@ from app.engine.promises import recheck_promises
 from app.engine.weekly import weekly_rows
 from app.intake.gmail import GmailClient
 from app.models import EngineCycle, FeatureSwitch
+from app.senders.probes import build_probes
 
 
 def _mode(session: Session) -> str:
@@ -42,7 +43,7 @@ def close_out_job(session: Session) -> dict[str, Any]:
 
 @_guarded
 def health_check_job(session: Session) -> dict[str, Any]:
-    return run_checks(session, datetime.now(UTC))
+    return run_checks(session, datetime.now(UTC), build_probes(get_settings()))
 
 
 @_guarded
