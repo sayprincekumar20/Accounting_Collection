@@ -505,3 +505,29 @@ def test_whatsapp_status_callback_needs_a_valid_signature(hooks, db):
     assert ok.status_code == 200
     db.refresh(row)
     assert row.status == "DELIVERED"
+
+
+def test_callback_endpoint_answers_the_notice_and_rejects_a_bad_secret(client, monkeypatch, db):
+    from app.config import get_settings
+
+    monkeypatch.setenv("VOICE_WEBHOOK_SECRET", "vs")
+    monkeypatch.setenv("OUTBOUND_ENABLED", "false")
+    get_settings.cache_clear()
+    body = {
+        "message": {
+            "type": "assistant-request",
+            "call": {"id": "c1", "customer": {"number": "+639189999999"}},
+        }
+    }
+    assert (
+        client.post("/v1/webhooks/voice/callback", json=body, headers={"x-vapi-secret": "no"}).status_code
+        == 403
+    )
+    r = client.post("/v1/webhooks/voice/callback", json=body, headers={"x-vapi-secret": "vs"})
+    assert r.status_code == 200 and "outgoing calls" in r.json()["assistant"]["firstMessage"]
+    other = client.post(
+        "/v1/webhooks/voice/callback",
+        json={"message": {"type": "status-update"}},
+        headers={"x-vapi-secret": "vs"},
+    )
+    assert other.json() == {}

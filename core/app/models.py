@@ -610,3 +610,19 @@ class EmailBounce(Base):
     contact_id: Mapped[str | None] = mapped_column(String(40))
     account_id: Mapped[str | None] = mapped_column(String(40))
     bounced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CallbackLog(Base):
+    """Who called back the outbound-only number, how often, and when they last got the thank-you SMS (one per 6 hours)."""
+
+    __tablename__ = "callback_log"
+
+    phone: Mapped[str] = mapped_column(String(20), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(40), default="")
+    client_name: Mapped[str] = mapped_column(Text, default="")
+    call_count: Mapped[int] = mapped_column(Integer, default=0)
+    sms_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_call_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_call_id: Mapped[str] = mapped_column(String(80), default="")
+    last_status: Mapped[str] = mapped_column(String(30), default="")

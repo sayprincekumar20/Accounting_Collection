@@ -16,6 +16,7 @@ from app.db import get_engine, get_session
 from app.domain.approval_scope import multibranch_client_ids
 from app.domain.cycle import manila_today
 from app.domain.test_account import with_test_account
+from app.engine.callbacks import handle_callback, notice_assistant
 from app.engine.delivery import apply_receipt
 from app.intake.channels import (
     parse_sms_event,
@@ -244,3 +245,31 @@ async def voice_end_of_call(
     except ValueError:
         raise HTTPException(status_code=400, detail="JSON body expected") from None
     return voice.end_of_call(session, model=model, body=body)
+
+
+@router.post("/voice/callback")
+async def voice_callback(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """Vapi's server URL for the outbound number, when it is pointed here at cutover: a caller who rings the outgoing-only
+    number hears the notice (assistant-request); that call is recorded and AR sees a dashboard alert."""
+    _voice_secret(request, settings)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    msg = body.get("message") or {}
+    if msg.get("type") != "assistant-request":
+        return {}
+    from app.api.contacts import build_clients
+
+    call = msg.get("call") or {}
+    clients = with_test_account(
+        build_clients(session, settings, manila_today()), settings.app_env, settings.test_account_phone
+    )
+    handle_callback(
+        session, settings, phone_raw=(call.get("customer") or {}).get("number"), call_id=str(call.get("id") or ""),
+        clients=clients, now=datetime.now(UTC), dry_run=bool(body.get("dryRun")),
+        send=lambda ch, to, text: dispatch(ch, to, text, settings=settings),
+    )  # fmt: skip
+    return notice_assistant()
