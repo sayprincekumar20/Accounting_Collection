@@ -11,9 +11,11 @@ from app.config import get_settings
 from app.engine.alerts import raise_alert
 from app.engine.bounces import poll_bounces
 from app.engine.closeout import close_cycle
+from app.engine.fix_csv import send_weekly_fix_csv
 from app.engine.followup import detect_silence
 from app.engine.health import run_checks
 from app.engine.promises import recheck_promises
+from app.engine.queue_builder import build_cycle
 from app.engine.weekly import weekly_rows
 from app.intake.gmail import GmailClient
 from app.models import EngineCycle, FeatureSwitch
@@ -73,3 +75,13 @@ def weekly_report_job(session: Session) -> dict[str, Any]:
     )  # fmt: skip
     session.commit()
     return {"cycle_id": cycle.id, "rows": len(rows)}
+
+
+@_guarded
+def weekly_fix_csv_job(session: Session) -> dict[str, Any]:
+    from app.senders.gmail_send import send_email
+
+    settings = get_settings()
+    now = datetime.now(UTC)
+    items = build_cycle(session, settings, now, shadow=True, dry_run=True)["fix"]
+    return send_weekly_fix_csv(session, settings, items, now, send=lambda **kw: send_email(settings, **kw))

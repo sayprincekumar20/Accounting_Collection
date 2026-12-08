@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-5-mini"
     # Read-only Gmail intake of client replies (same variable names as the dashboard).
     gmail_business_email: str = ""
+    ar_report_email: str = (
+        ""  # where the weekly Contacts-to-Fix spreadsheet goes (held while outbound is locked)
+    )
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""

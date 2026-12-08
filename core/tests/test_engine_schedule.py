@@ -54,4 +54,5 @@ def test_the_heartbeat_runs_and_the_other_jobs_are_seeded_switched_off():
         ("promise_recheck", False),
         ("silence_watch", False),
         ("weekly_report", False),
+        ("weekly_fix_csv", False),
     ]

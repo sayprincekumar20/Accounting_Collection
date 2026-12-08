@@ -21,6 +21,7 @@ from app.engine.jobs import (
     health_check_job,
     promise_recheck_job,
     silence_watch_job,
+    weekly_fix_csv_job,
     weekly_report_job,
 )
 from app.engine.schedule import DEFAULT_WINDOWS, Window, is_due
@@ -41,6 +42,7 @@ JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "promise_recheck": promise_recheck_job,
     "silence_watch": silence_watch_job,
     "weekly_report": weekly_report_job,
+    "weekly_fix_csv": weekly_fix_csv_job,
 }
 
 

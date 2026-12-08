@@ -29,6 +29,9 @@ DEFAULT_WINDOWS: tuple[Window, ...] = (
     Window("promise_recheck", (0, 1, 2, 3, 4, 5, 6), "09:00", "09:10", 600, enabled=False),
     Window("silence_watch", (0, 1, 2, 3, 4, 5, 6), "11:00", "11:10", 600, enabled=False),
     Window("weekly_report", (4,), "19:30", "19:40", 600, enabled=False),
+    Window(
+        "weekly_fix_csv", (1,), "16:00", "16:10", 600, enabled=False
+    ),  # Tuesday: AR fixes Zoho before Wednesday approvals
 )
 
 

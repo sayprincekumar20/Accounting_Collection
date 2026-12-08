@@ -8,7 +8,14 @@ is Prince's decision alone. "OK" below means Prince said yes for that step.
 1. Redeploy staging so migrations 0019-0023 run. Run a Zoho sync so `Bill_to_parent` fills. Run `python -m app.tools.check_zoho_fields`.
 2. `POST /v1/engine/cycles/build {"dry_run": true}`; read the texts with `/v1/engine/queue/{id}/preview`. Fix what Contacts to Fix lists.
 3. Confirm with Prince: job times (`text_release`, `quota_release`, `voice_pump`), the 19:15 close-out (D13), the fallback text wording, whether `JACKSON LIM` means a salesperson flag.
-4. Build the cutover-only pieces (each is its own small task, tested on a test number only): the real Vapi caller (read workflow 13's payload first), file sending for Viber / WhatsApp / email (statement as a file, never a link), translators for provider receipts (Telerivet, Promotexter, Twilio) and the Vapi end-of-call webhook, the provider health probes, the Gmail token for bounces.
+4. Cutover-only pieces: all BUILT and locked behind `OUTBOUND_ENABLED` (still to do at go-live, each with Prince's OK):
+   - Vapi caller (`VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID`, `VOICE_WEBHOOK_SECRET`): set the tool-secret header on Grace's tools and point the end-of-call URL at `/v1/webhooks/voice/end-of-call`.
+   - Provider receipts: Telerivet `send_status` on `/v1/webhooks/sms`; Twilio status callback on `/v1/webhooks/whatsapp/status`. Repoint only at cutover.
+   - Callbacks to the outbound number: point the Vapi number's Server URL at `/v1/webhooks/voice/callback` (replaces n8n's callback router); needs the same `x-vapi-secret`. AR sees a dashboard alert and the caller gets one SMS per 6 hours. Lead callers are not handled here (the leads system keeps its own).
+   - Statement as a file: Viber inline media (5 MB limit), email attachment, WhatsApp through a signed 30-minute address (needs `PUBLIC_BASE_URL` and `SERVICE_API_KEY`). No confirmed statement = row blocked, never a link.
+   - Health probes (Telerivet phone, Twilio balance, Vapi key and assistant, Gmail token) run in `health_check`; read-only.
+   - Gmail token: `python -m app.tools.gmail_token` (link, then code, then `check`), set `GMAIL_REFRESH_TOKEN`.
+   - Weekly Contacts-to-Fix spreadsheet: job `weekly_fix_csv` (Tuesday 16:00 Manila, switched off). Set `AR_REPORT_EMAIL`; until outbound opens, AR only sees the dashboard alert.
 
 ## B. Shadow run (two clean weeks)
 5. With OK: set `wave4.reminders` to `shadow`, set `ENGINE_SCHEDULER_ENABLED=true` on staging, switch ON the jobs `health_check`, `bounce_watch`, `promise_recheck`, `silence_watch`, `close_out`, `weekly_report` (they read and record only; texts and calls stay dry-run).

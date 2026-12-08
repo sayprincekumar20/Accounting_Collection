@@ -43,7 +43,13 @@ def send_email(
         msg["In-Reply-To"] = msg["References"] = in_reply_to
     msg.set_content(text)
     if attachment:
-        msg.add_attachment(attachment[1], maintype="application", subtype="pdf", filename=attachment[0])
+        kind = "csv" if attachment[0].lower().endswith(".csv") else "pdf"
+        msg.add_attachment(
+            attachment[1],
+            maintype="text" if kind == "csv" else "application",
+            subtype=kind,
+            filename=attachment[0],
+        )
     body: dict[str, Any] = {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
     if thread_id:
         body["threadId"] = thread_id
