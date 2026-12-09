@@ -15,6 +15,7 @@ from app.domain.cycle import cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.fix_help import help_for
 from app.domain.sales_team import is_employee_owner, name_key
+from app.domain.schedule import schedule_allows
 from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
 from app.engine.escalation_pause import REASON, escalated_keys
@@ -43,8 +44,7 @@ def _approved(
 
 
 def _schedule_ok(g: Group, weekday: str) -> bool:
-    days = {d.strip().lower() for d in g.collection_schedule if d.strip()}
-    return not days or "any day" in days or weekday.lower() in days
+    return schedule_allows(g.collection_schedule, weekday)
 
 
 def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool:
