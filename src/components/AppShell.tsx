@@ -93,7 +93,7 @@ export function AppShell({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             Automation
           </p>
-          <p className="mt-1 text-xs text-ink-foreground">n8n webhook connected</p>
+          <p className="mt-1 text-xs text-ink-foreground">Reminder engine connected</p>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-success">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
             Live

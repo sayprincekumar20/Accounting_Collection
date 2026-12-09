@@ -1,4 +1,4 @@
-import { agentState, isInQueue } from "@/lib/queue-waiting";
+import { agentState, amountOnce, isInQueue } from "@/lib/queue-waiting";
 import { useEffect, useMemo, useState } from "react";
 import { Pager } from "@/components/collections/Pager";
 import { createFileRoute } from "@tanstack/react-router";
@@ -175,7 +175,7 @@ function QueuePage() {
   return (
     <AppShell
       title="Reminder Queue"
-      subtitle="Built by the n8n daily overdue run · live"
+      subtitle="Built by the reminder engine · live"
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -223,7 +223,7 @@ function QueuePage() {
         <StatCard
           label="Approved, in queue"
           value={String(approved.length)}
-          hint={peso(approved.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          hint={peso(amountOnce(approved))}
           tone="primary"
           onClick={() => setFilters({ status: "all" })}
           active={filters.status === "all"}
@@ -231,7 +231,7 @@ function QueuePage() {
         <StatCard
           label="Agent has not tried yet"
           value={String(notYet.length)}
-          hint={peso(notYet.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          hint={peso(amountOnce(notYet))}
           onClick={() => toggle("q_NOTYET")}
           active={filters.status === "q_NOTYET"}
         />
@@ -251,7 +251,7 @@ function QueuePage() {
         <StatCard
           label="Waiting on quota"
           value={String(waiting.length)}
-          hint={peso(waiting.reduce((s, q) => s + Number(q.collection_amount), 0))}
+          hint={peso(amountOnce(waiting))}
           onClick={() => toggle("q_WAITING_QUOTA")}
           active={filters.status === "q_WAITING_QUOTA"}
         />

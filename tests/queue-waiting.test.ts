@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentState, isInQueue } from "../src/lib/queue-waiting";
+import { agentState, amountOnce, isInQueue } from "../src/lib/queue-waiting";
 
 describe("isInQueue", () => {
   it("shows approved entries, tried or not", () => {
@@ -47,5 +47,20 @@ describe("agentState", () => {
       progress: "not_yet",
       note: "ready to go",
     });
+  });
+});
+
+describe("amountOnce", () => {
+  it("counts a client once even when it has a text row and a call row", () => {
+    const rows = [
+      { client_id: "A", collection_amount: 166.44 },
+      { client_id: "A", collection_amount: 166.44 },
+      { client_id: "B", collection_amount: 100 },
+    ];
+    expect(amountOnce(rows)).toBe(266.44);
+  });
+  it("is zero for no rows and ignores empty amounts", () => {
+    expect(amountOnce([])).toBe(0);
+    expect(amountOnce([{ client_id: "A", collection_amount: Number.NaN }])).toBe(0);
   });
 });

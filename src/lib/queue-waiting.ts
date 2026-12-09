@@ -57,3 +57,18 @@ export function agentState(row: {
     note: when ? `preferred day: ${when}` : "ready to go",
   };
 }
+
+/** Total owed by the clients in these queue rows: a client with a text row and a call row counts once. */
+export function amountOnce(
+  rows: { client_id?: string | null; collection_amount?: unknown }[],
+): number {
+  const seen = new Map<string, number>();
+  rows.forEach((r, i) => {
+    const key = r.client_id || `row-${i}`;
+    const amount = Number(r.collection_amount);
+    if (Number.isFinite(amount) && !seen.has(key)) seen.set(key, amount);
+  });
+  let total = 0;
+  for (const v of seen.values()) total += v;
+  return Math.round(total * 100) / 100;
+}
