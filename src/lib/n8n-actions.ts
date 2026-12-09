@@ -7,6 +7,7 @@
 import { requireSecret } from "@/lib/env";
 import { saveApprovals, type ApprovalItems } from "@/lib/approvals-engine";
 import { saveIssueEvent, saveIssueStatus, type IssueEventIn } from "@/lib/issues-engine";
+import { coreFetch, switchMode } from "@/lib/core-client";
 
 // Keys are server secrets (N8N_APPROVAL_SECRET, N8N_CONTACT_SECRET), never in the code.
 const N8N = "https://rareglobalfood.app.n8n.cloud/webhook";
@@ -47,6 +48,12 @@ export async function contactClients(
     .filter(Boolean)
     .slice(0, Math.min(Math.max(1, max), 300));
   if (!list.length) throw new Error("No client names");
+  // The n8n contact command is retired once the reminder engine runs the reminders: nothing is started here.
+  if ((await switchMode("wave4.reminders")) === "core")
+    return {
+      reply:
+        "Nothing was sent. The reminder engine now sends texts and calls by itself after approval, on its schedule (one text and one call per client per week). Use 'Call again' for a client Grace could not reach.",
+    };
   const res = await fetch(`${N8N}/cliq-call-command`, {
     method: "POST",
     headers: {
@@ -70,6 +77,38 @@ export async function contactClients(
   return { reply: String(out.reply || "") };
 }
 
+/** Reminder engine: the same button calls the client's unreached call row (the engine keeps every lock and limit). */
+async function callAgainViaCore(
+  requestedBy: string,
+  clientId: string,
+): Promise<{ ok: boolean; reply: string }> {
+  const actor = requestedBy.slice(0, 80) + " (dashboard)";
+  const list = await coreFetch("/v1/engine/queue?kind=CALL&status=CALL_NOT_REACHED", {
+    method: "GET",
+    actor,
+  });
+  if (!list.ok) throw new Error(`Reading the call queue failed (${list.status})`);
+  const rows =
+    ((await list.json()) as { rows?: { id: number; group_key: string; status?: string }[] }).rows ??
+    [];
+  const row = rows.find((r) => r.group_key === clientId && r.status === "CALL_NOT_REACHED");
+  if (!row)
+    return {
+      ok: false,
+      reply: "Grace has not reached this client yet, so there is no call to repeat.",
+    };
+  const res = await coreFetch(`/v1/engine/queue/${row.id}/call-again`, { method: "POST", actor });
+  if (!res.ok) throw new Error(`Starting the call failed (${res.status})`);
+  const result = String(((await res.json()) as { result?: string }).result ?? "");
+  const text: Record<string, string> = {
+    STARTED: "The call has started.",
+    BLOCKED: "The call was blocked (open promise, outbound lock or provider). Nothing was called.",
+    WAITING_QUOTA: "The daily call limit is reached. The call will go on the next working day.",
+    REFUSED: "This call cannot be repeated right now.",
+  };
+  return { ok: result === "STARTED", reply: text[result] ?? `Result: ${result}` };
+}
+
 /**
  * "Call again": ONE call with Grace to this client right now, no text (n8n 23_Call_Now -> 13 voice workflow).
  * n8n re-checks the client (exists, active, valid PH mobile number). Same key as the contact command.
@@ -79,6 +118,8 @@ export async function callNow(
   clientId: string,
   dryRun = false,
 ): Promise<{ ok: boolean; reply: string }> {
+  if ((await switchMode("wave4.reminders")) === "core")
+    return callAgainViaCore(requestedBy, clientId);
   const res = await fetch(`${N8N}/call-now`, {
     method: "POST",
     headers: {
@@ -110,6 +151,12 @@ export async function sendReminderViaN8n(input: {
   body: string;
   dryRun?: boolean;
 }): Promise<{ ok: boolean; message: string }> {
+  if ((await switchMode("wave4.reminders")) === "core")
+    return {
+      ok: false,
+      message:
+        "Not sent. One-off messages from the assistant went through the retired n8n flow; the reminder engine now sends reminders on its schedule.",
+    };
   const secret = await requireSecret("N8N_CONTACT_SECRET");
   const res = await fetch(`${N8N}/dashboard-reminder`, {
     method: "POST",
