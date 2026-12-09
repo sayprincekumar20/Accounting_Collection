@@ -48,7 +48,7 @@ def test_endpoint_returns_rows_newest_first_and_rejects_unknown_tables(db, clien
     assert [x["message_text"] for x in r.json()["rows"]] == ["Later", "Hello"]
     assert client.get("/v1/compat/tables/escalations").json() == {"rows": []}
     assert client.get("/v1/compat/tables/promise_history").json() == {"rows": []}
-    assert client.get("/v1/compat/tables/message_logs").status_code == 404
+    assert client.get("/v1/compat/tables/nonsense").status_code == 404
 
 
 def test_endpoint_needs_the_service_key(db, client):
@@ -139,3 +139,72 @@ def test_the_counters_endpoint_gives_real_sends_per_channel_and_day_with_the_dai
         ("sms", "2026-12-09", 12, 100),
         ("voice", "2026-12-08", 3, 100),
     ]
+
+
+def _cycle_with_rows(db):
+    from datetime import timedelta
+
+    from app.models import EngineCycle, ReminderAttempt, ReminderQueue
+
+    start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)  # Wednesday 00:00 Manila
+    cur = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=start)
+    db.add(cur)
+    db.flush()
+    snap = {"payer": "ACME", "total": 500.0, "overdue_total": 400.0}
+    text = ReminderQueue(cycle_id=cur.id, group_key="ACME___a@b.co", old_client_id="ACME___old", kind="TEXT",
+                         channel="sms", status="SENT", invoice_snapshot=snap, overdue_total=400)  # fmt: skip
+    call = ReminderQueue(cycle_id=cur.id, group_key="ACME___a@b.co", old_client_id="ACME___old", kind="CALL",
+                         channel="voice", status="CALLING", invoice_snapshot=snap, overdue_total=400)  # fmt: skip
+    wait = ReminderQueue(cycle_id=cur.id, group_key="NOAPP", kind="TEXT", channel="sms",
+                         status="WAITING_APPROVAL", invoice_snapshot={})  # fmt: skip
+    skip = ReminderQueue(cycle_id=cur.id, group_key="NOMOBILE", kind="TEXT", channel="sms",
+                         status="SKIPPED", reason_code="NO_CONTACT", invoice_snapshot={"total": 50.0})  # fmt: skip
+    db.add_all([text, call, wait, skip])
+    db.flush()
+    t = WHEN
+    db.add_all(
+        [
+            ReminderAttempt(queue_id=text.id, channel="sms", provider="telerivet", started_at=t, finished_at=t,
+                            outcome="SENT", provider_message_id="m1", message_text="Hi", dry_run=False),
+            ReminderAttempt(queue_id=text.id, channel="sms", provider="dryrun", started_at=t, finished_at=t,
+                            outcome="DRY_RUN", dry_run=True),
+            ReminderAttempt(queue_id=call.id, channel="voice", provider="vapi", started_at=t, finished_at=t,
+                            outcome="FAILED", error_code="NO_SLOT", error_text="busy", dry_run=False),
+            ReminderAttempt(queue_id=call.id, channel="voice", provider="vapi",
+                            started_at=t + timedelta(hours=2), finished_at=t + timedelta(hours=2),
+                            outcome="ENDED", provider_message_id="c2", dry_run=False),
+        ]
+    )  # fmt: skip
+    db.commit()
+
+
+def test_message_logs_come_from_real_attempts_in_the_old_log_shape(db, client):
+    _cycle_with_rows(db)
+    rows = client.get("/v1/compat/tables/message_logs").json()["rows"]
+    got = sorted((r["channel"], r["event_type"], r["trigger_source"]) for r in rows)
+    assert got == [
+        ("SMS", "SEND_SUCCESS", "ENGINE"),
+        ("VOICE", "CALL_FAILED", "ENGINE"),
+        ("VOICE", "CALL_INITIATED", "RETRY"),
+    ]
+    sms = next(r for r in rows if r["channel"] == "SMS")
+    assert sms["client_id"] == "ACME___old" and sms["timestamp"] == "2026-12-03T01:02:03+00:00"
+    failed = next(r for r in rows if r["event_type"] == "CALL_FAILED")
+    assert failed["error_message"] == "busy"
+
+
+def test_daily_run_logs_summarise_each_cycle_from_its_queue(db, client):
+    _cycle_with_rows(db)
+    runs = client.get("/v1/compat/tables/daily_run_logs").json()["rows"]
+    assert len(runs) == 1
+    r = runs[0]
+    assert r["run_date"] == "2026-12-03" and r["total_processed"] == 3
+    assert (
+        r["sms_queued"] == 1 and r["voice_queued"] == 1 and r["email_queued"] == 0 and r["viber_queued"] == 0
+    )
+    assert r["no_contact_count"] == 1 and r["no_contact_amount"] == 50.0
+    assert r["total_outstanding"] == 550.0
+
+
+def test_call_reports_are_empty_because_the_core_does_not_build_sheets(db, client):
+    assert client.get("/v1/compat/tables/call_reports").json() == {"rows": []}
