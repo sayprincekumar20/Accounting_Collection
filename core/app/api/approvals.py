@@ -44,8 +44,10 @@ class ApprovalRequest(BaseModel):
     dry_run: bool = False
 
 
-def get_n8n_tables(settings: Settings = Depends(get_settings)) -> N8nTables:
-    return tables_from_settings(settings)
+def get_n8n_tables(
+    settings: Settings = Depends(get_settings), session: Session = Depends(get_session)
+) -> N8nTables:
+    return tables_from_settings(settings, session)
 
 
 def get_n8n_hooks(settings: Settings = Depends(get_settings)) -> N8nHooks:
