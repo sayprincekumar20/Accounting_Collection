@@ -14,14 +14,21 @@ UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multip
 FILE_URL = "https://www.googleapis.com/drive/v3/files"
 
 
+def client_pair(s: Settings) -> tuple[str, str]:
+    """The OAuth client used for Drive: its own when set, otherwise the Gmail one."""
+    return (s.gdrive_client_id or s.gmail_client_id, s.gdrive_client_secret or s.gmail_client_secret)
+
+
 def configured(s: Settings) -> bool:
-    return bool(s.gmail_client_id and s.gmail_client_secret and s.gdrive_refresh_token and s.gdrive_folder_id)
+    cid, secret = client_pair(s)
+    return bool(cid and secret and s.gdrive_refresh_token and s.gdrive_folder_id)
 
 
 def _access_token(s: Settings, client: Any) -> str:
+    cid, secret = client_pair(s)
     r = client.post(
         TOKEN_URL,
-        data={"client_id": s.gmail_client_id, "client_secret": s.gmail_client_secret,
+        data={"client_id": cid, "client_secret": secret,
               "refresh_token": s.gdrive_refresh_token, "grant_type": "refresh_token"},
     )  # fmt: skip
     r.raise_for_status()
