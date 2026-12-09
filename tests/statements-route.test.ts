@@ -61,6 +61,36 @@ const REQ = {
   excluded_invoices: ["ONGOING TEST", 7, "", "x".repeat(200)],
 };
 
+describe("Statement history: the route", () => {
+  it("on n8n it returns nothing and does not ask the backend", async () => {
+    const res = await (
+      await handlers()
+    )["GET"]!({
+      request: new Request("https://dash.example/?history=A___x"),
+    });
+    expect(await res.json()).toEqual({ items: [] });
+    expect(by("/v1/statements?")).toHaveLength(0);
+  });
+
+  it("in core it returns every statement of that one client", async () => {
+    mode = "core";
+    backend = () =>
+      Response.json({
+        items: [
+          { id: 5, version: 2 },
+          { id: 2, version: 1 },
+        ],
+      });
+    const res = await (
+      await handlers()
+    )["GET"]!({
+      request: new Request("https://dash.example/?history=A___x%20B"),
+    });
+    expect((await res.json()).items).toHaveLength(2);
+    expect(by("/v1/statements?client_id=A___x%20B")).toHaveLength(1);
+  });
+});
+
 describe("Statement preview and confirmation: the route", () => {
   it("on n8n the screen shows nothing new and the backend is not asked for statements", async () => {
     expect(await (await get()).json()).toEqual({ mode: "n8n", latest: [] });

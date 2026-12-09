@@ -15,6 +15,7 @@ is Prince's decision alone. "OK" below means Prince said yes for that step.
    - Statement as a file: Viber inline media (5 MB limit), email attachment, WhatsApp through a signed 30-minute address (needs `PUBLIC_BASE_URL` and `SERVICE_API_KEY`). No confirmed statement = row blocked, never a link.
    - Health probes (Telerivet phone, Twilio balance, Vapi key and assistant, Gmail token) run in `health_check`; read-only.
    - Gmail token: `python -m app.tools.gmail_token` (link, then code, then `check`), set `GMAIL_REFRESH_TOKEN`.
+   - Statement PDF at approval: with `wave2.statements` on `core`, approving a client makes its PDF from the ticked invoices (no weekly PDF run, no n8n request), keeps it on the server and copies it to Google Drive. Drive setup: `python -m app.tools.gmail_token drive` (link, then code), set `GDRIVE_REFRESH_TOKEN` and `GDRIVE_FOLDER_ID`, redeploy, then `python -m app.tools.gdrive_check`. A Drive failure never blocks an approval; it shows as a warning.
    - Weekly Contacts-to-Fix spreadsheet: job `weekly_fix_csv` (Tuesday 16:00 Manila, switched off). Set `AR_REPORT_EMAIL`; until outbound opens, AR only sees the dashboard alert.
 
 ## B. Shadow run (two clean weeks)

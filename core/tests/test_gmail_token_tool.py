@@ -55,3 +55,21 @@ def test_check_says_whether_the_saved_token_still_works():
     assert gmail_token.check(st(), http=Http(R(200, {"access_token": "a"}))) == (True, "ok")
     ok, why = gmail_token.check(st(), http=Http(R(400, {"error": "invalid_grant"})))
     assert ok is False and "invalid_grant" in why
+
+
+def test_the_drive_link_asks_only_for_the_drive_file_permission_and_the_token_is_labelled_for_drive(
+    capsys, monkeypatch
+):
+    q = parse_qs(urlparse(gmail_token.consent_url(st(), gmail_token.DRIVE_SCOPES)).query)
+    assert q["scope"] == ["https://www.googleapis.com/auth/drive.file"]
+    monkeypatch.setattr(gmail_token, "get_settings", lambda: st())
+    monkeypatch.setattr(
+        gmail_token,
+        "exchange",
+        lambda s, c, http=None: {
+            "refresh_token": "NEW",
+            "scope": "https://www.googleapis.com/auth/drive.file",
+        },
+    )
+    assert gmail_token.main(["4/abc"]) == 0
+    assert "GDRIVE_REFRESH_TOKEN" in capsys.readouterr().out

@@ -1,5 +1,6 @@
 """Apply one approval action: record it here, mirror it to n8n's tables, ask n8n for the new statement PDFs."""
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
@@ -147,6 +148,7 @@ def apply_approvals(
     dry_run: bool = False,
     now: datetime | None = None,
     pdf_only_clients: set[str] | None = None,
+    make_statements: Callable[[list[dict[str, Any]]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     at = iso_z(now or datetime.now(UTC))
     rows = fetch_client_rows(n8n, [i["client_id"] for i in items])
@@ -193,6 +195,15 @@ def apply_approvals(
 
     warnings: list[str] = []
     requested = 0
+    if make_statements is not None:  # the backend makes the PDFs itself, from the approved invoices
+        made = make_statements(plan.approval_rows)
+        return {
+            "ok": True,
+            "saved": len(items),
+            "pdf_requested": made["made"],
+            "warnings": made["warnings"],
+            **summary,
+        }
     try:
         requested = hooks.regenerate_pdfs(plan.pdf_client_ids, actor)
     except Exception as exc:  # the approval itself is done; the PDF can be made again

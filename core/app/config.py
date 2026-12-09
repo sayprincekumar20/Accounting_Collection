@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
+    # Google Drive copy of every statement PDF (same OAuth client as Gmail, its own token and folder).
+    gdrive_refresh_token: str = ""
+    gdrive_folder_id: str = ""
     gmail_send_refresh_token: str = ""  # only if the token above does not have the gmail.send permission
     # Inbound channel webhooks (no sending). Secrets are read from the service environment only.
     # SMS and Viber replies both arrive from the SMS gateway; its shared secrets (comma separated), the id of the

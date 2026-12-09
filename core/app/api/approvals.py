@@ -12,14 +12,17 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.approval_scope import approved_scope, multibranch_client_ids
 from app.domain.cycle import cycle_start
-from app.models import Approval, ApprovalHistory
+from app.models import Approval, ApprovalHistory, FeatureSwitch
 from app.n8n_mirror import N8nHooks, N8nTables, hooks_from_settings, tables_from_settings
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError, apply_approvals
+from app.services.statements import statements_for_approval
+from app.storage import LocalStatementStore
 from app.switch_gate import require_core_or_dry_run
 
 router = APIRouter(prefix="/v1", tags=["approvals"], dependencies=[Depends(require_service)])
 SWITCH = "wave1.approvals"
+STATEMENT_SWITCH = "wave2.statements"
 
 
 class ApprovalItem(BaseModel):
@@ -49,6 +52,10 @@ def get_n8n_hooks(settings: Settings = Depends(get_settings)) -> N8nHooks:
     return hooks_from_settings(settings)
 
 
+def get_statement_store(settings: Settings = Depends(get_settings)) -> LocalStatementStore:
+    return LocalStatementStore(settings.statements_dir)
+
+
 @router.post("/approvals")
 def post_approvals(
     body: ApprovalRequest,
@@ -57,6 +64,7 @@ def post_approvals(
     n8n: N8nTables = Depends(get_n8n_tables),
     hooks: N8nHooks = Depends(get_n8n_hooks),
     settings: Settings = Depends(get_settings),
+    store: LocalStatementStore = Depends(get_statement_store),
 ) -> dict[str, Any]:
     require_core_or_dry_run(session, SWITCH, body.dry_run)
     items: list[dict[str, Any]] = [i.model_dump() for i in body.items]
@@ -64,6 +72,13 @@ def post_approvals(
     if any(i.get("invoice_plan") or i.get("allow_multibranch") for i in items):
         day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
         pdf_only = multibranch_client_ids(build_clients(session, settings, day))
+    make = None
+    stmt_switch = session.get(FeatureSwitch, STATEMENT_SWITCH)
+    if stmt_switch is not None and stmt_switch.mode == "core":  # the backend makes the statement PDFs itself
+
+        def make(rows: list[dict[str, Any]]) -> dict[str, Any]:
+            return statements_for_approval(session, store, n8n, settings, rows, actor=actor)
+
     try:
         return apply_approvals(
             session,
@@ -74,6 +89,7 @@ def post_approvals(
             source=body.source,
             dry_run=body.dry_run,
             pdf_only_clients=pdf_only,
+            make_statements=make,
         )
     except MirrorError as exc:
         raise HTTPException(

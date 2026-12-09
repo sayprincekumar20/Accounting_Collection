@@ -48,7 +48,8 @@ def _dump(s: Statement) -> dict[str, Any]:
     return {
         "id": s.id, "client_id": s.client_id, "client_name": s.client_name, "version": s.version, "content_hash": s.content_hash,
         "invoice_numbers": s.invoice_numbers, "overdue": s.overdue, "current": s.current, "total": s.total, "as_of": s.as_of,
-        "confirmed_by": s.confirmed_by, "confirmed_at": s.confirmed_at.isoformat(),
+        "confirmed_by": s.confirmed_by, "confirmed_at": s.confirmed_at.isoformat(), "source": s.source,
+        "drive_file_id": s.drive_file_id,
     }  # fmt: skip
 
 
