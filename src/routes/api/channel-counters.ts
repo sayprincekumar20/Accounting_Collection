@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/n8n-datatable";
+import { coreFetch, switchMode } from "@/lib/core-client";
 
 // Direct read of n8n's Channel Counters Data Table (no workflow execution).
 // Same response shape as the old "Channel Counters Webhook (Dashboard)": { counters }.
@@ -18,6 +19,25 @@ export const Route = createFileRoute("/api/channel-counters")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        // Once the reminder engine is on `core`, the counters are the backend's own (real sends per channel and day).
+        if ((await switchMode("wave4.reminders")) === "core") {
+          try {
+            const res = await coreFetch("/v1/compat/counters", {
+              method: "GET",
+              actor: "dashboard",
+              timeoutMs: 10_000,
+            });
+            if (res.ok) {
+              const out = (await res.json()) as { counters?: unknown[] };
+              return new Response(JSON.stringify({ counters: out.counters ?? [] }), {
+                headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+              });
+            }
+            console.warn("[channel-counters] backend answered", res.status, ": using n8n");
+          } catch (err) {
+            console.warn("[channel-counters] backend unreachable:", String(err).slice(0, 120));
+          }
+        }
         try {
           const fresh = new URL(request.url).searchParams.get("fresh") === "1";
           // The stored daily counters undercount when several sends run at once (read-then-write race),

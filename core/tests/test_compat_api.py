@@ -61,3 +61,81 @@ def test_endpoint_needs_the_service_key(db, client):
 def test_messages_switch_exists_and_starts_on_n8n(db, client):
     r = client.get("/v1/switches")
     assert {s["key"]: s["mode"] for s in r.json()["items"]}["wave3.messages"] == "n8n"
+
+
+def test_the_queue_endpoint_gives_this_cycles_rows_in_the_queue_page_shape(db, client):
+    from datetime import timedelta
+
+    from app.models import EngineCycle, ReminderQueue
+
+    start = WHEN.replace(hour=0)
+    old = EngineCycle(start_at=start - timedelta(days=7), end_at=start, status="closed")
+    cur = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open")
+    db.add_all([old, cur])
+    db.flush()
+    snap = {
+        "payer": "ACME", "person": "Ana", "total": 300.5,
+        "invoices": [{"number": "1002", "due_date": "2026-11-09"}, {"number": "1001", "due_date": "2026-11-02"}],
+    }  # fmt: skip
+    db.add_all(
+        [
+            ReminderQueue(cycle_id=old.id, group_key="OLD", kind="TEXT", channel="sms", status="SENT"),
+            ReminderQueue(
+                cycle_id=cur.id,
+                group_key="ACME___a@b.co",
+                kind="TEXT",
+                channel="email",
+                status="PENDING",
+                invoice_snapshot=snap,
+                overdue_total=100,
+                priority=1,
+                shadow=False,
+            ),  # fmt: skip
+            ReminderQueue(
+                cycle_id=cur.id,
+                group_key="NOAPP",
+                kind="TEXT",
+                channel="sms",
+                status="WAITING_APPROVAL",
+                parent_key="noapp",
+                reason="no approval for this cycle",
+                priority=2,
+            ),  # fmt: skip
+        ]
+    )
+    db.commit()
+    rows = client.get("/v1/compat/queue", headers={"X-API-Key": "test-key"}).json()["queue"]
+    assert [r["client_id"] for r in rows] == [
+        "ACME___a@b.co",
+        "NOAPP",
+    ]  # only the current cycle, in priority order
+    first = rows[0]
+    assert (
+        first["client_name"] == "ACME"
+        and first["contact_person"] == "Ana"
+        and first["preferred_channel"] == "EMAIL"
+    )
+    assert first["queue_status"] == "PENDING" and first["collection_amount"] == 300.5
+    assert first["due_date"] == "2026-11-02" and first["invoice_numbers"] == "1002, 1001"
+    assert first["created_date"].startswith("2026-12-03") and first["sent_date"] == ""
+    assert rows[1]["client_name"] == "noapp" and rows[1]["queue_status"] == "WAITING_APPROVAL"
+
+
+def test_the_counters_endpoint_gives_real_sends_per_channel_and_day_with_the_daily_limit(db, client):
+    from app.models import EngineCounter
+
+    db.add_all(
+        [
+            EngineCounter(day=date(2026, 12, 9), channel="sms", shadow=False, count=12),
+            EngineCounter(
+                day=date(2026, 12, 9), channel="sms", shadow=True, count=99
+            ),  # a shadow count is not a send
+            EngineCounter(day=date(2026, 12, 8), channel="voice", shadow=False, count=3),
+        ]
+    )
+    db.commit()
+    rows = client.get("/v1/compat/counters", headers={"X-API-Key": "test-key"}).json()["counters"]
+    assert [(r["channel"], r["date"], r["sent_count"], r["daily_limit"]) for r in rows] == [
+        ("sms", "2026-12-09", 12, 100),
+        ("voice", "2026-12-08", 3, 100),
+    ]
