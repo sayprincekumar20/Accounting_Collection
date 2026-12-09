@@ -354,3 +354,25 @@ def test_an_escalation_from_an_earlier_cycle_does_not_pause(db):
     escalate(db, when=datetime(2026, 12, 1, 2, 0, tzinfo=UTC))
     build(db)
     assert {k[1] for k in rows(db)} == {"PENDING"}
+
+
+def test_unsent_shadow_rows_become_real_when_the_engine_goes_to_core_and_back_again(db):
+    seed(db, branches=2)
+    build(db)  # built in shadow
+    text = db.scalars(select(ReminderQueue).where(ReminderQueue.kind == "TEXT")).one()
+    call = db.scalars(select(ReminderQueue).where(ReminderQueue.kind == "CALL")).one()
+    text.status, text.attempts = "SENT", 1  # already handled: stays as it was
+    db.commit()
+    build(db, shadow=False)
+    db.expire_all()
+    assert db.get(ReminderQueue, call.id).shadow is False and db.get(ReminderQueue, text.id).shadow is True
+    build(db, shadow=True)  # rolled back to shadow: nothing unsent can send for real
+    db.expire_all()
+    assert db.get(ReminderQueue, call.id).shadow is True
+
+
+def test_a_dry_run_never_changes_shadow(db):
+    seed(db)
+    build(db)
+    build(db, shadow=False, dry_run=True)
+    assert all(r.shadow is True for r in db.scalars(select(ReminderQueue)))

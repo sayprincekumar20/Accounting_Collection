@@ -29,7 +29,7 @@ is Prince's decision alone. "OK" below means Prince said yes for that step.
 ## C. Go live (Prince's explicit go, in this order)
 8. Production backend deployed and healthy; secrets rotated (list below); dashboard `CORE_URL` points at it; provider webhooks forwarded (docs/cutover.md stage 2).
 9. In one sitting, with Prince present: pause the n8n reminder, voice-pump and close-out workflows, set `wave4.reminders` to `core`, switch ON `text_release`, `quota_release`, `voice_pump`, then set `OUTBOUND_ENABLED=true` last. First live cycle: watch the Engine page; the kill switch (STOP EVERYTHING) is one click.
-   Commands (rgf-core Terminal): `python -m app.tools.switch set KEY core --by "NAME" --confirm-live` for `wave1.escalations`, `wave1.logs`, `wave3.messages`, then `wave4.reminders`; `python -m app.tools.jobs on JOB --by "NAME"` for `text_release`, `quota_release`, `voice_pump` (and `python -m app.tools.jobs list` to see them); `ENGINE_SCHEDULER_ENABLED=true` in Dokploy; `OUTBOUND_ENABLED=true` last.
+   Commands (rgf-core Terminal): `python -m app.tools.switch set KEY core --by "NAME" --confirm-live` for `wave1.escalations`, `wave1.logs`, `wave3.messages`, then `wave4.reminders`; `python -m app.tools.jobs on JOB --by "NAME"` for `queue_build` (every 5 min: an approval moves its rows to PENDING by itself), `text_release` (add `--every 10` to send soon after approval), `quota_release`, `voice_pump` (and `python -m app.tools.jobs list` to see them); `ENGINE_SCHEDULER_ENABLED=true` in Dokploy; `OUTBOUND_ENABLED=true` last.
 10. Roll back = kill switch, `wave4.reminders` back to `n8n`, `OUTBOUND_ENABLED=false`, resume the n8n workflows.
 
 ## D. Retire n8n

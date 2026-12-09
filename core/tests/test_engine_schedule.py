@@ -45,6 +45,7 @@ def test_naive_datetimes_are_refused():
 def test_the_heartbeat_runs_and_the_other_jobs_are_seeded_switched_off():
     assert [(w.job, w.enabled) for w in DEFAULT_WINDOWS] == [
         ("heartbeat", True),
+        ("queue_build", False),
         ("text_release", False),
         ("quota_release", False),
         ("voice_pump", False),
