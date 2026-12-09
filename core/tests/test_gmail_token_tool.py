@@ -66,10 +66,24 @@ def test_the_drive_link_asks_only_for_the_drive_file_permission_and_the_token_is
     monkeypatch.setattr(
         gmail_token,
         "exchange",
-        lambda s, c, http=None: {
+        lambda s, c, http=None, drive=False: {
             "refresh_token": "NEW",
             "scope": "https://www.googleapis.com/auth/drive.file",
         },
     )
-    assert gmail_token.main(["4/abc"]) == 0
+    assert gmail_token.main(["drive-code", "4/abc"]) == 0
     assert "GDRIVE_REFRESH_TOKEN" in capsys.readouterr().out
+
+
+def test_drive_uses_its_own_oauth_client_when_set_and_the_gmail_one_otherwise():
+    own = st(gdrive_client_id="drive-id", gdrive_client_secret="drive-sec")
+    assert parse_qs(urlparse(gmail_token.consent_url(own, gmail_token.DRIVE_SCOPES)).query)["client_id"] == [
+        "drive-id"
+    ]
+    assert parse_qs(urlparse(gmail_token.consent_url(own)).query)["client_id"] == ["cid"]  # Gmail unchanged
+    http = Http(R(200, {"refresh_token": "NEW"}))
+    gmail_token.exchange(own, "4/abc", http=http, drive=True)
+    assert http.sent[0][1]["client_id"] == "drive-id" and http.sent[0][1]["client_secret"] == "drive-sec"
+    http = Http(R(200, {"refresh_token": "NEW"}))
+    gmail_token.exchange(st(), "4/abc", http=http, drive=True)
+    assert http.sent[0][1]["client_id"] == "cid"

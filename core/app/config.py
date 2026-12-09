@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
     # Google Drive copy of every statement PDF (same OAuth client as Gmail, its own token and folder).
+    # Optional: a separate OAuth client for Drive. When empty the Gmail client (GMAIL_CLIENT_ID / _SECRET) is used.
+    gdrive_client_id: str = ""
+    gdrive_client_secret: str = ""
     gdrive_refresh_token: str = ""
     gdrive_folder_id: str = ""
     gmail_send_refresh_token: str = ""  # only if the token above does not have the gmail.send permission

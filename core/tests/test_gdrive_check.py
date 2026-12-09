@@ -15,3 +15,13 @@ def test_the_check_adds_a_test_file_and_removes_it(capsys, monkeypatch):
     monkeypatch.setattr(gdrive, "upload", lambda *a, **k: calls.append("up") or "id1")
     monkeypatch.setattr(gdrive, "delete", lambda *a, **k: calls.append("del"))
     assert gdrive_check.main() == 0 and calls == ["up", "del"] and "ok" in capsys.readouterr().out
+
+
+def test_drive_is_set_up_with_its_own_client_even_when_the_gmail_client_is_empty():
+    from app.senders import gdrive
+
+    s = Settings(
+        gdrive_client_id="c", gdrive_client_secret="s", gdrive_refresh_token="r", gdrive_folder_id="f"
+    )
+    assert gdrive.configured(s) and gdrive.client_pair(s) == ("c", "s")
+    assert not gdrive.configured(Settings(gdrive_refresh_token="r", gdrive_folder_id="f"))

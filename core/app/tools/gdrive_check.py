@@ -14,7 +14,7 @@ def main() -> int:
     s = get_settings()
     if not gdrive.configured(s):
         print(
-            "Not set up: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN and GDRIVE_FOLDER_ID are all needed."
+            "Not set up: GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET (or the GMAIL_ ones), GDRIVE_REFRESH_TOKEN and GDRIVE_FOLDER_ID are all needed."
         )
         return 1
     try:
