@@ -8,8 +8,23 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.domain.compat_rows import conversation_row, escalation_row, promise_row
-from app.models import ClientMessage, EngineCounter, EngineCycle, Escalation, Promise, ReminderQueue
+from app.domain.compat_rows import (
+    conversation_row,
+    daily_run_row,
+    escalation_row,
+    message_log_row,
+    promise_row,
+    retry_attempt_ids,
+)
+from app.models import (
+    ClientMessage,
+    EngineCounter,
+    EngineCycle,
+    Escalation,
+    Promise,
+    ReminderAttempt,
+    ReminderQueue,
+)
 from app.security import require_service
 
 router = APIRouter(prefix="/v1/compat", tags=["compat"], dependencies=[Depends(require_service)])
@@ -28,6 +43,31 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
     if name == "promise_history":
         stmt = select(Promise).order_by(Promise.created_at.desc(), Promise.id.desc())
         return {"rows": [promise_row(p) for p in session.scalars(stmt.limit(LIMIT))]}
+    if name == "message_logs":  # every real send and call of the reminder engine (dry runs are not sends)
+        attempts = list(
+            session.scalars(
+                select(ReminderAttempt).where(ReminderAttempt.dry_run.is_(False)).order_by(ReminderAttempt.id)
+            )
+        )
+        queue = {
+            q.id: q
+            for q in session.scalars(
+                select(ReminderQueue).where(ReminderQueue.id.in_({a.queue_id for a in attempts}))
+            )
+        }
+        retries = retry_attempt_ids(attempts)
+        rows = [message_log_row(a, queue[a.queue_id], retry=a.id in retries) for a in attempts]
+        return {"rows": [r for r in reversed(rows) if r][:LIMIT]}
+    if name == "daily_run_logs":  # one summary per weekly cycle
+        out = []
+        for cycle in session.scalars(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(60)):
+            queue_rows = list(
+                session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id))
+            )
+            out.append(daily_run_row(cycle, queue_rows))
+        return {"rows": out}
+    if name == "call_reports":  # the Google-Sheet reports were built by an n8n workflow; the core has none
+        return {"rows": []}
     raise HTTPException(status_code=404, detail=f"No compat table '{name}'")
 
 
