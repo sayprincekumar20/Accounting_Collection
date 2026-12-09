@@ -1,0 +1,271 @@
+"""Builds this cycle's reminder queue: one TEXT row and one CALL row per client (payer x mobile), each with a status.
+
+Approval is per invoice and frozen into the row. A row that has been claimed, sent or locked is never changed again.
+Nothing here sends: it only decides and records."""
+
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.domain.cycle import cycle_start
+from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
+from app.domain.fix_help import help_for
+from app.domain.sales_team import is_employee_owner, name_key
+from app.engine.bounces import bounced_addresses
+from app.engine.composer import choose_channel
+from app.engine.escalation_pause import REASON, escalated_keys
+from app.engine.source import load_inputs
+from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQueue, SalesTeamMember
+
+MIN_BRANCHES = 5
+ALL = {"pdf": True, "text": True, "call": True}
+REBUILDABLE = {"PENDING", "WAITING_APPROVAL", "WAITING_SCHEDULE", "SUPPRESSED", "SKIPPED", "STALE"}
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _approved(
+    g: Group, approvals: dict[str, Approval], start: datetime
+) -> list[tuple[InvoiceIn, dict[str, bool]]]:
+    out = []
+    for i in g.invoices:
+        a = approvals.get(i.old_company_key)
+        if not (a and a.approved and a.approved_at and a.approved_at >= start):
+            continue
+        if i.number in {str(x) for x in (a.excluded_invoices or [])}:
+            continue
+        plan = {k: bool(v) for k, v in ((a.invoice_plan or {}).get(i.number) or {}).items() if k in ALL}
+        out.append((i, ALL | plan))
+    return out
+
+
+def _schedule_ok(g: Group, weekday: str) -> bool:
+    days = {d.strip().lower() for d in g.collection_schedule if d.strip()}
+    return not days or "any day" in days or weekday.lower() in days
+
+
+def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool:
+    """Accounting unlocked text and call for this 5+ branch group with an approval of the current cycle."""
+    return any(
+        (a := approvals.get(i.old_company_key))
+        and a.approved
+        and a.allow_multibranch
+        and a.approved_at
+        and a.approved_at >= start
+        for i in g.invoices
+    )
+
+
+def _decide(
+    g: Group,
+    approved: list[tuple[InvoiceIn, dict[str, bool]]],
+    members: set[str],
+    promises: set[str],
+    weekday: str,
+    employee_owners: str = "",
+    unlocked: bool = False,
+    escalated: frozenset[str] | set[str] = frozenset(),
+) -> tuple[str, str, str]:
+    """(status, reason_code, reason)"""
+    owner = name_key(g.owner)
+    if g.internal:
+        return "SKIPPED", "INTERNAL", "internal Rare account: never contacted"
+    if is_employee_owner(g.owner, employee_owners):
+        return "SKIPPED", "EMPLOYEE", "account owned by a Rare employee: never contacted"
+    if members and owner and owner not in members:
+        return "SKIPPED", "NOT_SALES_TEAM", "account owner is not in the Sales Team"
+    if g.jackson:
+        return "SKIPPED", "JACKSON_LIM", "sales person JACKSON LIM: never contacted"
+    if g.branch_count >= MIN_BRANCHES and not unlocked:
+        return "SKIPPED", "PDF_ONLY", f"{g.branch_count} branches: statement PDF only, never contacted"
+    if not approved:
+        return "WAITING_APPROVAL", "NO_APPROVAL", "no approval for this cycle"
+    if promises & {i.old_company_key for i, _ in approved}:
+        return "SUPPRESSED", "PROMISE", "an open payment promise pauses reminders"
+    if escalated & ({i.old_company_key for i, _ in approved} | {g.payer_name.strip().lower()}):
+        return "SUPPRESSED", "ESCALATION", REASON
+    if not _schedule_ok(g, weekday):
+        return "WAITING_SCHEDULE", "NOT_COLLECTION_DAY", f"collection day is not {weekday}"
+    return "PENDING", "", ""
+
+
+def _snapshot(g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], today: str) -> dict[str, Any]:
+    if not approved:
+        return {}
+    invoices = [
+        {
+            "number": i.number, "balance": i.balance, "due_date": i.due_date, "rule_due_date": i.rule_due_date,
+            "customer_id": i.customer_id, "customer_name": i.customer_name,
+            "counter_date": i.counter_date, "credit_terms": i.credit_terms,
+            "overdue": bool(i.rule_due_date and i.rule_due_date < today), **flags,
+        }
+        for i, flags in approved
+    ]  # fmt: skip
+    return {
+        "payer": g.payer_name, "person": g.person, "mobile": g.mobile, "email": g.email,
+        "branch_count": g.branch_count, "invoices": invoices,
+        "total": round(sum(x["balance"] for x in invoices), 2),
+        "overdue_total": round(sum(x["balance"] for x in invoices if x["overdue"]), 2),
+    }  # fmt: skip
+
+
+def _desired(
+    g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], decision: tuple[str, str, str], today: str
+) -> list[dict[str, Any]]:
+    status, code, reason = decision
+    live = status in ("PENDING", "WAITING_SCHEDULE", "SUPPRESSED")  # approved path
+    kinds = []
+    if (
+        (not live and status != "WAITING_APPROVAL")
+        or status == "WAITING_APPROVAL"
+        or any(f["text"] for _, f in approved)
+    ):
+        kinds.append("TEXT")
+    if g.mobile and (not live or any(f["call"] for _, f in approved)):
+        kinds.append("CALL")
+    snap = _snapshot(g, approved, today) if live else {}
+    text_channel = choose_channel(g.mobile, g.email, overdue_total=g.overdue_total(today))
+    base = {
+        "group_key": g.key, "old_client_id": next((i.old_client_id for i in g.invoices if i.old_client_id), None),
+        "parent_key": g.payer_name.strip().lower(), "contact_number": g.mobile or None, "contact_email": g.email or None,
+        "status": status, "reason_code": code or None, "reason": reason or None,
+        "invoice_snapshot": snap, "overdue_total": g.overdue_total(today),
+    }  # fmt: skip
+    return [base | {"kind": k, "channel": "voice" if k == "CALL" else text_channel} for k in kinds]
+
+
+def build_cycle(
+    session: Session, settings: Settings, now: datetime, *, shadow: bool, dry_run: bool
+) -> dict[str, Any]:
+    local = now.astimezone(ZoneInfo("Asia/Manila"))
+    today, weekday = local.date().isoformat(), WEEKDAYS[local.weekday()]
+    start = cycle_start(now)
+    invoices, accounts, contacts = load_inputs(session, settings, today)
+    result = build_groups(invoices, accounts, contacts, today)
+    bounced = bounced_addresses(session)
+    for g in result.groups:  # an address that bounced is not used until it is changed in Zoho
+        if g.email and g.email.strip().lower() in bounced:
+            result.fix.append(
+                FixItem(g.payer_id, g.payer_name, "BOUNCED", f"{g.email}: {bounced[g.email.strip().lower()]}")
+            )
+            g.email = ""
+    approvals = {a.company_key: a for a in session.scalars(select(Approval))}
+    members = {m.name_key for m in session.scalars(select(SalesTeamMember))}
+    promises = {
+        p.company_key
+        for p in session.scalars(select(Promise).where(Promise.status == "open"))
+        if str(p.promise_date) >= today
+    }
+    escalated = escalated_keys(session, now)
+    cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
+    if cycle is None and not dry_run:
+        cycle = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=now)
+        session.add(cycle)
+        session.flush()
+    existing = (
+        {
+            (r.group_key, r.kind): r
+            for r in session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id))
+        }
+        if cycle
+        else {}
+    )
+    created = updated = frozen = 0
+    by_status: dict[str, int] = {}
+    seen: set[tuple[str, str]] = set()
+    for rank, g in enumerate(result.groups):
+        approved = _approved(g, approvals, start)
+        for want in _desired(
+            g,
+            approved,
+            _decide(
+                g,
+                approved,
+                members,
+                promises,
+                weekday,
+                settings.employee_owners,
+                _unlocked(g, approvals, start),
+                escalated,
+            ),
+            today,
+        ):
+            key = (want["group_key"], want["kind"])
+            seen.add(key)
+            row = existing.get(key)
+            if row is None:
+                created += 1
+                by_status[want["status"]] = by_status.get(want["status"], 0) + 1
+                if not dry_run and cycle:
+                    row = ReminderQueue(cycle_id=cycle.id, priority=rank, shadow=shadow, **want)
+                    session.add(row)
+                    session.flush()
+                    session.add(
+                        ReminderEvent(
+                            queue_id=row.id,
+                            event="QUEUED",
+                            reason_code=want["status"],
+                            detail={"reason": want["reason"]},
+                        )
+                    )
+                continue
+            by_status[row.status] = by_status.get(row.status, 0) + 1
+            if (
+                row.attempts
+                or row.claimed_at
+                or row.sent_at
+                or row.locked_at
+                or row.status not in REBUILDABLE
+            ):
+                frozen += 1
+                continue
+            changes = {k: v for k, v in want.items() if getattr(row, k) != v}
+            if not changes:
+                continue
+            updated += 1
+            by_status[row.status] -= 1
+            by_status[want["status"]] = by_status.get(want["status"], 0) + 1
+            if not dry_run:
+                if "status" in changes:
+                    session.add(
+                        ReminderEvent(
+                            queue_id=row.id,
+                            event="STATUS_CHANGED",
+                            reason_code=want["status"],
+                            detail={"from": row.status, "to": want["status"]},
+                        )
+                    )
+                for k, v in changes.items():
+                    setattr(row, k, v)
+    for key, row in existing.items():
+        if (
+            key not in seen
+            and row.status in REBUILDABLE
+            and row.status != "STALE"
+            and not row.attempts
+            and not dry_run
+        ):
+            session.add(
+                ReminderEvent(
+                    queue_id=row.id,
+                    event="STATUS_CHANGED",
+                    reason_code="STALE",
+                    detail={"from": row.status, "to": "STALE"},
+                )
+            )
+            row.status, row.reason_code, row.reason = "STALE", "GROUP_GONE", "no longer in the open invoices"
+    if not dry_run:
+        session.commit()
+    return {
+        "dry_run": dry_run, "cycle_id": cycle.id if cycle else None, "groups": len(result.groups),
+        "rows_created": created, "rows_updated": updated, "frozen": frozen,
+        "by_status": {k: v for k, v in by_status.items() if v},
+        "fix": [
+            {"payer_id": f.payer_id, "payer_name": f.payer_name, "code": f.code, "detail": f.detail,
+             "chain": f.chain, "label": help_for(f.code)[0], "how_to_fix": help_for(f.code)[1]}
+            for f in result.fix
+        ],
+    }  # fmt: skip

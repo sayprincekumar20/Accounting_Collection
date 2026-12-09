@@ -90,8 +90,15 @@ export const Route = createFileRoute("/api/viber-conversations")({
 
           if (results[0].status === "rejected") {
             console.error("[viber-conversations] Telerivet fetch failed:", results[0].reason);
+            const detail =
+              results[0].reason instanceof Error
+                ? results[0].reason.message.slice(0, 300)
+                : String(results[0].reason);
             return new Response(
-              JSON.stringify({ error: "Failed to fetch SMS conversations from Telerivet" }),
+              JSON.stringify({
+                error: "Failed to fetch Viber conversations from Telerivet",
+                detail,
+              }),
               {
                 status: 502,
                 headers: { "Content-Type": "application/json" },
@@ -240,10 +247,14 @@ export const Route = createFileRoute("/api/viber-conversations")({
           });
         } catch (err) {
           console.error("[viber-conversations] fetch error:", err);
-          return new Response(JSON.stringify({ error: "Failed to fetch SMS conversations" }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
+          const detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
+          return new Response(
+            JSON.stringify({ error: "Failed to fetch Viber conversations", detail }),
+            {
+              status: 500,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         }
       },
     },

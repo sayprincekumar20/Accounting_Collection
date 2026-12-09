@@ -168,7 +168,7 @@ export async function runContactList(input: {
         client_name: c.client_name,
         approved: true,
         note: `via AI assistant list${input.file ? ": " + input.file : ""}`.slice(0, 300),
-        allow_multibranch: c.multibranch,
+        allow_multibranch: false, // 5+ branches: PDF only, never texted or called
       })),
     );
     clearDataTableCache(APPROVALS_TABLE);

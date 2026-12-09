@@ -159,7 +159,8 @@ export function classifyContact(c: {
 }
 
 // ------------------------------------------------------------------------------------------- tabs
-export type ContactTab = "all" | "unreachable" | "email" | "phone" | "person" | "wrong" | "run";
+export type ContactTab =
+  "all" | "unreachable" | "email" | "phone" | "person" | "wrong" | "run" | "issues";
 export interface TabItem {
   issues: ContactIssue[];
   reach: { email: boolean; phone: boolean };
@@ -178,6 +179,11 @@ export const CONTACT_TABS: { id: ContactTab; label: string; hint: string }[] = [
     id: "wrong",
     label: "Wrong / former contact",
     hint: "A client or Grace said this is the wrong person (last 45 days)",
+  },
+  {
+    id: "issues",
+    label: "Data issues",
+    hint: "Wrong or duplicate names, split parents, bad numbers: problems in the Zoho data itself",
   },
   {
     id: "run",

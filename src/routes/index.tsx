@@ -2,7 +2,8 @@ import { queueBreakdown } from "@/lib/overview-calc";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonCards } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useAccountFilter } from "@/components/collections/AccountFilters";
+import { useMemo, useRef } from "react";
 import {
   LogFilterBar,
   matchesLogFilters,
@@ -211,8 +212,24 @@ function useRecentActivity() {
 function Overview() {
   const { data, isLoading, isFetching, error, refetchFresh } = useOverviewData();
   const recentQ = useRecentActivity();
-  const clients = data?.clients ?? [];
-  const queue = data?.queue ?? [];
+  const accountFilter = useAccountFilter(
+    (data?.clients ?? []).map(
+      (c: { client_id: string; client_name: string; parent_name?: string }) => ({
+        client_id: c.client_id,
+        client_name: c.client_name,
+        parent_name: c.parent_name ?? "",
+      }),
+    ),
+  );
+  const allowByAccount = accountFilter.allow;
+  const clients = useMemo(
+    () => (data?.clients ?? []).filter((c: { client_id: string }) => allowByAccount(c.client_id)),
+    [data, allowByAccount],
+  );
+  const queue = useMemo(
+    () => (data?.queue ?? []).filter((q: { client_id: string }) => allowByAccount(q.client_id)),
+    [data, allowByAccount],
+  );
   const counters = data?.counters ?? [];
   const latestRun = data?.latestRun;
   // Shared filters (search, channel, period) narrow every card and list on this page.
@@ -330,6 +347,7 @@ function Overview() {
       }
     >
       <div className="mb-5">
+        {accountFilter.bar && <div className="mb-5">{accountFilter.bar}</div>}
         <LogFilterBar
           filters={filters}
           onChange={setFilters}

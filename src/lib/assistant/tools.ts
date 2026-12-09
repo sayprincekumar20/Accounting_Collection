@@ -861,7 +861,9 @@ registerAction({
     allow_multibranch: z
       .boolean()
       .optional()
-      .describe("true = also allow contacting 5+ branch accounts"),
+      .describe(
+        "true = unlock text and call for 5+ branch accounts (special case, this cycle only). Default false: PDF only.",
+      ),
     note: z.string().max(300).optional(),
   }),
   execute: async (a, ctx) => {
@@ -884,7 +886,8 @@ registerAction({
         client_name: s(c["client_name"]),
         approved: a.approve,
         note: a.note ?? "via AI assistant",
-        allow_multibranch: !!a.allow_multibranch && a.approve,
+        // 5+ branches stay PDF only unless the AR user asked for the unlock (valid for this cycle only)
+        allow_multibranch: a.approve && a.allow_multibranch === true,
       })),
     );
     return {

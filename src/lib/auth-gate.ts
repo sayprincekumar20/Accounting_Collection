@@ -2,6 +2,7 @@
 // settings are missing. Kept separate from server.ts so it can be unit-tested.
 import { clearFailures, clientKey, isBlocked, recordFailure } from "./login-throttle";
 import { getEnv } from "./env";
+import { isForwardablePath } from "./webhook-forward";
 import {
   authConfig,
   clearedSessionCookie,
@@ -14,7 +15,12 @@ import {
   sessionCookie,
 } from "./auth";
 
-export const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout"]);
+export const PUBLIC_PATHS = new Set([
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/zoho-events",
+]);
 // Static files (built assets, icons) load without a session. Never for /api/ paths: an API route with an
 // ID in the path (e.g. /api/dv-reviews/<id>) must not skip the login just because the ID ends in ".json".
 export const isStaticAsset = (path: string) =>
@@ -94,6 +100,8 @@ export async function handleAuth(request: Request): Promise<Response | null> {
   }
   if (PUBLIC_PATHS.has(path) || isStaticAsset(path)) return null;
   if (isUploadPath(path)) return null;
+  // Provider webhooks (exact paths only): the backend checks each provider's own secret or signature.
+  if (isForwardablePath(path)) return null;
 
   if (await isValidSession(readCookie(request, SESSION_COOKIE), cfg)) return null;
 

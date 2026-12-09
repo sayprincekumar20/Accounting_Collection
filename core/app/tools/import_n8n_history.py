@@ -1,0 +1,151 @@
+"""Copies past conversations, promises and escalations from the landed n8n rows into the context tables.
+
+READ-ONLY toward n8n: it reads `n8n_rows` (land them first with
+    python -m app.tools.import_n8n --tables conversations,promise_history,escalations).
+Safe to run again: messages are matched by channel + external id, promises by client + time, escalations by ref.
+    python -m app.tools.import_n8n_history --dry-run     # counts only
+    python -m app.tools.import_n8n_history
+"""
+
+import argparse
+import json
+import sys
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.domain.approvals import company_key
+from app.domain.cycle import cycle_start
+from app.models import ClientMessage, Escalation, N8nRow, Promise
+
+HANDLED = {"handled", "resolved", "done", "closed"}
+
+
+def _when(value: Any) -> datetime:
+    text = str(value or "").strip().replace("Z", "+00:00")
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return datetime.now(UTC)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+
+
+def _rows(session: Session, table: str) -> list[dict[str, Any]]:
+    return [r.data for r in session.scalars(select(N8nRow).where(N8nRow.table_name == table))]
+
+
+def _counts() -> dict[str, int]:
+    return {"read": 0, "inserted": 0, "duplicates": 0, "skipped": 0}
+
+
+def run_import(
+    session: Session, *, known_clients: dict[str, str], owing: set[str] | None = None, dry_run: bool = False
+) -> dict[str, dict[str, int]]:
+    """known_clients: client_id -> name of the clients the backend knows. owing: clients with an open balance
+    (a promise whose date has passed is 'broken' for them, 'kept' for the others; None leaves it 'open')."""
+    out = {"messages": _counts(), "promises": _counts(), "escalations": _counts()}
+    seen_msg = set(
+        session.scalars(select(ClientMessage.external_id).where(ClientMessage.external_id.is_not(None)))
+    )
+    for r in _rows(session, "conversations"):
+        c = out["messages"]
+        c["read"] += 1
+        cid = str(r.get("client_id") or "")
+        ext = f"n8n-conversations-{r.get('turn_id')}"
+        if cid not in known_clients:
+            c["skipped"] += 1
+        elif ext in seen_msg:
+            c["duplicates"] += 1
+        else:
+            when = _when(r.get("timestamp"))
+            c["inserted"] += 1
+            seen_msg.add(ext)
+            if not dry_run:
+                direction = "in" if str(r.get("direction", "")).lower().startswith("in") else "out"
+                session.add(ClientMessage(
+                    client_id=cid, company_key=company_key(cid), channel=str(r.get("channel") or "")[:30],
+                    direction=direction, subject="", body=str(r.get("message_text") or "")[:8000],
+                    external_id=ext, occurred_at=when, cycle_start=cycle_start(when), invoice_numbers=[],
+                    thread_id=str(r.get("thread_id") or "")[:200],
+                    source="reminder" if "REMINDER" in str(r.get("turn_id") or "").upper() else "n8n_import",
+                ))  # fmt: skip
+    seen_prom = {(p.client_id, p.created_at) for p in session.scalars(select(Promise))}
+    today = datetime.now(UTC).date()
+    for r in _rows(session, "promise_history"):
+        c = out["promises"]
+        c["read"] += 1
+        cid, when, day = str(r.get("client_id") or ""), _when(r.get("timestamp")), _day(r.get("promise_date"))
+        if cid not in known_clients or day is None:
+            c["skipped"] += 1
+        elif (cid, when) in seen_prom:
+            c["duplicates"] += 1
+        else:
+            c["inserted"] += 1
+            seen_prom.add((cid, when))
+            if not dry_run:
+                status = "open"
+                if day < today and owing is not None:
+                    status = "broken" if cid in owing else "kept"
+                session.add(Promise(
+                    client_id=cid, company_key=company_key(cid), promise_date=day,
+                    reason=str(r.get("reason") or "")[:60], channel=str(r.get("channel") or "")[:30],
+                    status=status, created_at=when,
+                ))  # fmt: skip
+    seen_ref = set(session.scalars(select(Escalation.ref)))
+    for r in _rows(session, "escalations"):
+        c = out["escalations"]
+        c["read"] += 1
+        cid, ref = str(r.get("client_id") or ""), str(r.get("ref") or "")
+        if cid not in known_clients or not ref:
+            c["skipped"] += 1
+        elif ref in seen_ref:
+            c["duplicates"] += 1
+        else:
+            c["inserted"] += 1
+            seen_ref.add(ref)
+            if not dry_run:
+                done = str(r.get("status") or "").lower() in HANDLED
+                session.add(Escalation(
+                    ref=ref[:120], client_id=cid, company_key=company_key(cid),
+                    client_name=str(r.get("client_name") or known_clients[cid])[:200],
+                    channel=str(r.get("channel") or "")[:30], reason=str(r.get("reason") or "")[:300],
+                    summary=str(r.get("message") or "")[:8000], status="resolved" if done else "open",
+                    assigned_to=str(r.get("handled_by") or "")[:120], created_at=_when(r.get("timestamp")),
+                    resolved_at=_when(r.get("handled_at")) if done and r.get("handled_at") else None,
+                ))  # fmt: skip
+    if not dry_run:
+        session.commit()
+    return out
+
+
+def main() -> None:
+    from app.api.contacts import build_clients
+    from app.config import get_settings
+    from app.db import get_engine
+
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    day = datetime.now(UTC).date().isoformat()
+    with Session(get_engine()) as session:
+        clients = build_clients(session, get_settings(), day)
+        known = {c["client_id"]: c.get("client_name", "") for c in clients}
+        owing = {c["client_id"] for c in clients if float(c.get("collection_amount") or 0) > 0}
+        print(
+            json.dumps(run_import(session, known_clients=known, owing=owing, dry_run=args.dry_run), indent=2)
+        )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,6 +6,8 @@ import { AppShell } from "@/components/AppShell";
 import { RefreshButton } from "@/components/collections/Bits";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { Pager } from "@/components/collections/Pager";
+import { DataIssuesPanel } from "@/components/collections/DataIssuesPanel";
+import { flattenIssues, type DataQualityReport } from "@/lib/data-issues";
 import { downloadCsv } from "@/lib/csv";
 import {
   CONTACT_TABS,
@@ -95,6 +97,16 @@ function ContactsPage() {
       return ((await r.json()).runs ?? []) as RunLog[];
     },
   });
+  const dataIssues = useQuery({
+    queryKey: ["data-issues"],
+    queryFn: async () => {
+      const r = await fetch("/api/data-issues");
+      if (!r.ok) throw new Error("Data check fetch failed");
+      return (await r.json()) as DataQualityReport;
+    },
+    refetchInterval: 3600000,
+  });
+  const issueRows = useMemo(() => flattenIssues(dataIssues.data), [dataIssues.data]);
   const items = useMemo(() => contacts.data ?? [], [contacts.data]);
   const run = (runs.data ?? [])[0];
   const runRows = useMemo<RunRow[]>(() => {
@@ -135,7 +147,11 @@ function ContactsPage() {
   const counts = Object.fromEntries(
     CONTACT_TABS.map((t) => [
       t.id,
-      t.id === "run" ? runRows.length : items.filter((i) => inTab(t.id, i)).length,
+      t.id === "run"
+        ? runRows.length
+        : t.id === "issues"
+          ? issueRows.length
+          : items.filter((i) => inTab(t.id, i)).length,
     ]),
   ) as Record<ContactTab, number>;
   const s = q.trim().toLowerCase();
@@ -215,6 +231,7 @@ function ContactsPage() {
           onRefresh={() => {
             void contacts.refetch();
             void runs.refetch();
+            void dataIssues.refetch();
           }}
         />
       }
@@ -263,86 +280,94 @@ function ContactsPage() {
         {tab === "run" && run ? ` · weekly run of ${when(run.run_timestamp || run.run_date)}` : ""}
       </p>
 
-      <div className="surface-card overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3">
-          <input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-            }}
-            placeholder={
-              tab === "run"
-                ? "Search branch, client, invoice, email…"
-                : "Search client, contact, email, phone, AR owner…"
-            }
-            aria-label="Search"
-            className={`${control} min-w-[220px] flex-1`}
-          />
-          <select
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value as "balance" | "name");
-            }}
-            aria-label="Sort"
-            className={control}
-          >
-            <option value="balance">Biggest balance first</option>
-            <option value="name">Name A to Z</option>
-          </select>
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
-          >
-            Export CSV
-          </button>
-        </div>
-        <p className="border-b border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-          {CONTACT_TABS.find((t) => t.id === tab)?.hint}
-        </p>
-
-        {tab === "run" ? (
-          <RunTable rows={slice(visibleRun)} loading={runs.isLoading} recorded={!!run} />
-        ) : (
-          <>
-            <div className="hidden grid-cols-[1.5fr_1.5fr_1.7fr_0.9fr_0.9fr] gap-3 border-b border-border px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:grid">
-              <span>Client</span>
-              <span>Contact on file</span>
-              <span>Problems</span>
-              <span>Can reach by</span>
-              <span className="text-right">Balance</span>
-            </div>
-            {contacts.isLoading ? <SkeletonRows /> : null}
-            {contacts.error ? (
-              <p className="px-4 py-6 text-sm text-destructive">Could not load.</p>
-            ) : null}
-            <ul className="divide-y divide-border">
-              {slice(visible).map((i) => (
-                <ClientRow
-                  key={i.client_id}
-                  item={i}
-                  open={open === i.client_id}
-                  onToggle={() => {
-                    setOpen(open === i.client_id ? null : i.client_id);
-                  }}
-                />
-              ))}
-              {!contacts.isLoading && !visible.length ? (
-                <li className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  {s ? "No client matches the search." : "Nothing to fix here."}
-                </li>
-              ) : null}
-            </ul>
-          </>
-        )}
-        <Pager
-          total={total}
-          page={safePage}
-          pageSize={pageSize}
-          onPage={setPage}
-          onPageSize={setPageSize}
+      {tab === "issues" ? (
+        <DataIssuesPanel
+          issues={issueRows}
+          loading={dataIssues.isLoading}
+          failed={!!dataIssues.error}
         />
-      </div>
+      ) : (
+        <div className="surface-card overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3">
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+              }}
+              placeholder={
+                tab === "run"
+                  ? "Search branch, client, invoice, email…"
+                  : "Search client, contact, email, phone, AR owner…"
+              }
+              aria-label="Search"
+              className={`${control} min-w-[220px] flex-1`}
+            />
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as "balance" | "name");
+              }}
+              aria-label="Sort"
+              className={control}
+            >
+              <option value="balance">Biggest balance first</option>
+              <option value="name">Name A to Z</option>
+            </select>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
+            >
+              Export CSV
+            </button>
+          </div>
+          <p className="border-b border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+            {CONTACT_TABS.find((t) => t.id === tab)?.hint}
+          </p>
+
+          {tab === "run" ? (
+            <RunTable rows={slice(visibleRun)} loading={runs.isLoading} recorded={!!run} />
+          ) : (
+            <>
+              <div className="hidden grid-cols-[1.5fr_1.5fr_1.7fr_0.9fr_0.9fr] gap-3 border-b border-border px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+                <span>Client</span>
+                <span>Contact on file</span>
+                <span>Problems</span>
+                <span>Can reach by</span>
+                <span className="text-right">Balance</span>
+              </div>
+              {contacts.isLoading ? <SkeletonRows /> : null}
+              {contacts.error ? (
+                <p className="px-4 py-6 text-sm text-destructive">Could not load.</p>
+              ) : null}
+              <ul className="divide-y divide-border">
+                {slice(visible).map((i) => (
+                  <ClientRow
+                    key={i.client_id}
+                    item={i}
+                    open={open === i.client_id}
+                    onToggle={() => {
+                      setOpen(open === i.client_id ? null : i.client_id);
+                    }}
+                  />
+                ))}
+                {!contacts.isLoading && !visible.length ? (
+                  <li className="px-4 py-10 text-center text-sm text-muted-foreground">
+                    {s ? "No client matches the search." : "Nothing to fix here."}
+                  </li>
+                ) : null}
+              </ul>
+            </>
+          )}
+          <Pager
+            total={total}
+            page={safePage}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={setPageSize}
+          />
+        </div>
+      )}
     </AppShell>
   );
 }

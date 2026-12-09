@@ -1,5 +1,9 @@
 import { Fragment, useMemo, useState } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { AppShell } from "@/components/AppShell";
+import { StatementActions } from "@/components/collections/StatementActions";
+import { getHandlerName } from "@/lib/handler-name";
+import { accountClass, otherSection, type OtherSection } from "@/lib/account-class";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
@@ -14,14 +18,31 @@ import {
 } from "@/components/collections/InvoiceTable";
 
 export const Route = createFileRoute("/other-accounts")({
-  // Moved: this content now lives on another page (kept as a redirect so old links keep working).
-  beforeLoad: () => {
-    throw redirect({ href: "/approvals?tab=other" });
-  },
+  validateSearch: (search: Record<string, unknown>): { section?: OtherSection } =>
+    search["section"] === "not-sales-team" ? { section: "not-sales-team" } : {},
+  head: () => ({ meta: [{ title: "Other accounts | Rare Global Food Collections" }] }),
+  component: Page,
 });
+
+function Page() {
+  const { section = "internal" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <AppShell
+      title="Other accounts"
+      subtitle="Never texted or called, and never approved for reminders. The statement PDF can still be built."
+    >
+      <OtherAccountsContent
+        section={section}
+        onSection={(s) => navigate({ search: s === "internal" ? {} : { section: s } })}
+      />
+    </AppShell>
+  );
+}
 
 interface Item {
   internal_account?: boolean;
+  employee_account?: boolean;
   credit_terms?: string;
   credit_limit?: number | null;
   collection_schedule?: string;
@@ -47,7 +68,13 @@ const peso = (v: number) =>
   Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Clients with unpaid invoices whose CRM Account Owner is NOT in the 'Sales Team' group: read-only, never contacted. */
-export function OtherAccountsContent() {
+export function OtherAccountsContent({
+  section,
+  onSection,
+}: {
+  section: OtherSection;
+  onSection: (s: OtherSection) => void;
+}) {
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["contact-approvals"],
     queryFn: async () => {
@@ -57,18 +84,38 @@ export function OtherAccountsContent() {
     },
     refetchInterval: 600000,
   });
-  const items = useMemo(() => (data ?? []).filter((i) => i.sales_team === false), [data]);
+  const all = useMemo(
+    () =>
+      (data ?? []).filter((i) =>
+        accountClass({
+          internal_account: i.internal_account === true,
+          employee_account: i.employee_account === true,
+          sales_team: i.sales_team,
+        }),
+      ),
+    [data],
+  );
+  const sectionOf = (i: Item) =>
+    otherSection(
+      accountClass({
+        internal_account: i.internal_account === true,
+        employee_account: i.employee_account === true,
+        sales_team: i.sales_team,
+      })!,
+    );
+  const items = all.filter((i) => sectionOf(i) === section);
+  const counts = {
+    internal: all.filter((i) => sectionOf(i) === "internal").length,
+    "not-sales-team": all.filter((i) => sectionOf(i) === "not-sales-team").length,
+  };
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const [internalOnly, setInternalOnly] = useState(false);
-  const internalCount = items.filter((i) => i.internal_account).length;
   const visible = items.filter(
     (i) =>
-      (!internalOnly || i.internal_account) &&
-      (!q ||
-        `${i.client_name} ${i.ar_owner} ${i.contact_person} ${i.sales_person}`
-          .toLowerCase()
-          .includes(q.toLowerCase())),
+      !q ||
+      `${i.client_name} ${i.ar_owner} ${i.contact_person} ${i.sales_person}`
+        .toLowerCase()
+        .includes(q.toLowerCase()),
   );
   const control =
     "h-9 rounded-lg border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
@@ -77,27 +124,41 @@ export function OtherAccountsContent() {
       <div className="mb-4 flex justify-end">
         <RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist">
+        {(
+          [
+            ["internal", "Internal Account-Employee"],
+            ["not-sales-team", "Not contacted: owner not in Sales Team"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            onClick={() => onSection(id)}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
+              section === id
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border hover:bg-muted"
+            }`}
+          >
+            {label} <span className="tabular-nums opacity-80">({counts[id]})</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <StatCard
-          label="Accounts (owner not in Sales Team)"
+          label={
+            section === "internal" ? "Internal / employee accounts" : "Owner not in Sales Team"
+          }
           value={String(items.length)}
-          hint="Not contacted by /call or the automation"
+          hint="Never texted or called. Statement PDF can be built."
         />
         <StatCard
           label="Outstanding"
           value={peso(items.reduce((t, i) => t + i.total, 0))}
           hint={peso(items.reduce((t, i) => t + i.overdue, 0)) + " overdue"}
-        />
-        <StatCard
-          label="Internal accounts"
-          value={String(internalCount)}
-          hint={
-            internalOnly
-              ? "Showing internal only · click to show all"
-              : "Internal Rare accounts · click to filter"
-          }
-          onClick={() => setInternalOnly((v) => !v)}
-          active={internalOnly}
         />
       </div>
       <div className="surface-card mt-5 flex flex-wrap items-center gap-2.5 p-3">
@@ -147,7 +208,11 @@ export function OtherAccountsContent() {
       </div>
       <div className="mt-5">
         <Panel
-          title="Not contacted: owner not in Sales Team"
+          title={
+            section === "internal"
+              ? "Internal Account-Employee: never contacted"
+              : "Not contacted: owner not in Sales Team"
+          }
           description={`${visible.length} shown`}
         >
           {isLoading ? <SkeletonRows /> : null}
@@ -186,6 +251,24 @@ export function OtherAccountsContent() {
                             Internal
                           </span>
                         ) : null}
+                        {i.employee_account && !i.internal_account ? (
+                          <span
+                            title="Account owner is a Rare employee: never contacted"
+                            className="ml-2 rounded-full bg-secondary px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-secondary-foreground"
+                          >
+                            Employee
+                          </span>
+                        ) : null}
+                        <p className="mt-1">
+                          <StatementActions
+                            clientId={i.client_id}
+                            clientName={i.client_name}
+                            excluded={[]}
+                            approved={false}
+                            pdfWithoutApproval
+                            getName={getHandlerName}
+                          />
+                        </p>
                         <ScheduleLine value={i.collection_schedule} />
                         <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
 

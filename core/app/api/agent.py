@@ -1,0 +1,88 @@
+from datetime import datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agent.service import handle_inbound
+from app.api.context import actor_name, known_client
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.models import ClientMessage, ReplyDraft
+from app.security import require_service
+from app.zoho_client import ZohoClient, direct_enabled
+
+router = APIRouter(prefix="/v1/agent", tags=["agent"], dependencies=[Depends(require_service)])
+
+
+def get_agent_model(settings: Settings = Depends(get_settings)) -> Any:
+    if not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured")
+    from langchain_openai import ChatOpenAI
+
+    return ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key, timeout=60, max_retries=2)
+
+
+def get_agent_zoho(settings: Settings = Depends(get_settings)) -> Any:
+    if not direct_enabled(settings):
+        raise HTTPException(status_code=503, detail="Zoho keys are not configured")
+    return ZohoClient(settings)
+
+
+class ReplyRequest(BaseModel):
+    client_id: str = Field(min_length=1, max_length=250)
+    channel: str = Field(min_length=1, max_length=30)
+    message: str = Field(min_length=1, max_length=20000)
+    external_id: str | None = Field(default=None, max_length=200)
+    subject: str = Field(default="", max_length=500)
+    occurred_at: datetime | None = None
+
+
+def _draft_out(d: ReplyDraft, inbound_text: str = "") -> dict[str, Any]:
+    return {
+        "id": d.id, "client_id": d.client_id, "channel": d.channel, "inbound_message_id": d.inbound_message_id,
+        "reply_text": d.reply_text, "status": d.status, "summary": d.summary, "notified_ar": d.notified_ar,
+        "promise_recorded": d.promise_recorded, "guard_notes": d.guard_notes, "tool_log": d.tool_log,
+        "model": d.model, "inbound_text": inbound_text, "sent_at": d.sent_at, "send_error": d.send_error, "created_at": d.created_at, "reviewed_by": d.reviewed_by, "reviewed_at": d.reviewed_at,
+    }  # fmt: skip
+
+
+@router.post("/replies", status_code=201)
+def create_reply(
+    item: ReplyRequest,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    model: Any = Depends(get_agent_model),
+    zoho: Any = Depends(get_agent_zoho),
+    actor: str = Depends(actor_name),
+) -> dict[str, Any]:
+    """Runs the reply agent on one client message and stores the answer as a DRAFT. Nothing is sent."""
+    client = known_client(session, settings, item.client_id)
+    draft, duplicate = handle_inbound(
+        session, model=model, zoho=zoho, client=client, channel=item.channel, message=item.message,
+        external_id=item.external_id, subject=item.subject, occurred_at=item.occurred_at, actor=actor,
+    )  # fmt: skip
+    return {"duplicate": duplicate, "draft": _draft_out(draft, _inbound_text(session, draft))}
+
+
+def _inbound_text(session: Session, d: ReplyDraft) -> str:
+    row = session.get(ClientMessage, d.inbound_message_id) if d.inbound_message_id else None
+    return row.body if row else ""
+
+
+@router.get("/drafts")
+def list_drafts(
+    status: Literal["draft", "approved", "rejected", "sent", "suppressed"] | None = None,
+    limit: int = 100,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    q = select(ReplyDraft).order_by(ReplyDraft.id.desc()).limit(max(1, min(limit, 500)))
+    if status:
+        q = q.where(ReplyDraft.status == status)
+    rows = [_draft_out(d, _inbound_text(session, d)) for d in session.scalars(q)]
+    return {"drafts": rows, "count": len(rows)}
+
+
+__all__ = ["router", "ClientMessage"]

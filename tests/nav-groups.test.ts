@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
+
+describe("nav groups", () => {
+  it("has seven entries and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(7);
+    const old = [
+      "/",
+      "/clients",
+      "/clients/abc",
+      "/other-accounts",
+      "/queue",
+      "/approvals",
+      "/escalations",
+      "/promises",
+      "/worklist",
+      "/contacts",
+      "/reports",
+      "/email",
+      "/sms",
+      "/viber",
+      "/whatsapp",
+      "/voice",
+      "/notifications",
+    ];
+    for (const p of old) expect(groupFor(p), p).toBeDefined();
+  });
+  it("has no Engine tab, but the page still opens under Reminders", () => {
+    const g = groupFor("/engine")!;
+    expect(g.id).toBe("reminders");
+    expect(g.tabs.some((x) => x.to === "/engine")).toBe(false);
+  });
+  it("leaves Document Verification alone", () => {
+    expect(groupFor("/verification")).toBeUndefined();
+    expect(groupFor("/verification/requests")).toBeUndefined();
+  });
+  it("orders the Reminders tabs Approve, Queue, Other accounts, Engine", () => {
+    const g = groupFor("/approvals")!;
+    expect(g.tabs.map((x) => x.label)).toEqual(["Approve", "Queue", "Other accounts"]);
+    expect(groupFor("/other-accounts")!.id).toBe("reminders");
+    expect(activeTab(g, "/other-accounts", { section: "not-sales-team" })?.label).toBe(
+      "Other accounts",
+    );
+    expect(activeTab(g, "/queue", {})?.label).toBe("Queue");
+  });
+  it("moved the two other-account lists out of Clients", () => {
+    expect(groupFor("/clients")!.tabs.map((x) => x.label)).toEqual(["Clients"]);
+  });
+});

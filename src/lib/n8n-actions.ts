@@ -5,6 +5,8 @@
 //    Cliq no longer knows this key.
 //  - sendReminderViaN8n: one reminder from the assistant's reminder composer (25_Dashboard_Reminder).
 import { requireSecret } from "@/lib/env";
+import { saveApprovals, type ApprovalItems } from "@/lib/approvals-engine";
+import { saveIssueEvent, saveIssueStatus, type IssueEventIn } from "@/lib/issues-engine";
 
 // Keys are server secrets (N8N_APPROVAL_SECRET, N8N_CONTACT_SECRET), never in the code.
 const N8N = "https://rareglobalfood.app.n8n.cloud/webhook";
@@ -21,17 +23,12 @@ export async function approveClients(
   approvedBy: string,
   items: ApprovalItem[],
 ): Promise<{ ok: boolean; saved: number }> {
-  const res = await fetch(`${N8N}/contact-approval-update`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-approval-secret": await requireSecret("N8N_APPROVAL_SECRET"),
-    },
-    body: JSON.stringify({ approved_by: approvedBy.slice(0, 80), items: items.slice(0, 500) }),
-  });
-  const out = (await res.json().catch(() => ({}))) as { ok?: boolean; saved?: number };
-  if (!res.ok || out.ok === false) throw new Error(`Saving approvals failed (${res.status})`);
-  return { ok: true, saved: Number(out.saved ?? items.length) };
+  // Same engine and switch as the Contact Approvals screen (n8n, shadow or the backend).
+  const out = await saveApprovals(
+    items.slice(0, 500) as unknown as ApprovalItems,
+    approvedBy.slice(0, 80),
+  );
+  return { ok: true, saved: out.saved };
 }
 
 /**
@@ -142,49 +139,16 @@ export async function updateIssueStatus(
   handledBy: string,
   note: string,
 ): Promise<number> {
-  const res = await fetch(`${N8N}/worklist-update`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-worklist-secret": await requireSecret("N8N_WORKLIST_SECRET"),
-    },
-    body: JSON.stringify({
-      entry_id: entryId,
-      status,
-      handled_by: handledBy.slice(0, 80),
-      note: note.slice(0, 1000),
-    }),
-  });
-  const out = (await res.json().catch(() => ({}))) as { ok?: boolean; updated?: number };
-  if (!res.ok || !out.ok) throw new Error(`Saving the status failed (${res.status})`);
-  return Number(out.updated) || 0;
+  // Same engine and switch as the Escalations screen (n8n, shadow or the backend). Data only.
+  return (await saveIssueStatus({ entryId, status, handledBy, note })).updated;
 }
 
 /**
- * History of an escalation or a system notification (n8n 33_Issue_Log, table issue_log): the AI's diagnosis,
- * actions taken, status changes and the final resolution, with who and when.
+ * History of an escalation or a system notification: the AI's diagnosis, actions taken, status changes and the
+ * final resolution, with who and when (n8n 33_Issue_Log or the backend, by the switch). Data only.
  */
-export async function logIssueEvent(e: {
-  issue_id: string;
-  issue_kind: "ESCALATION" | "SYSTEM";
-  ref: string;
-  event: "DIAGNOSIS" | "ACTION" | "STATUS" | "RESOLUTION" | "NOTE";
-  summary: string;
-  detail?: unknown;
-  actor: string;
-}): Promise<void> {
-  const res = await fetch(`${N8N}/issue-log`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-worklist-secret": await requireSecret("N8N_WORKLIST_SECRET"),
-    },
-    body: JSON.stringify({
-      ...e,
-      detail: typeof e.detail === "string" ? e.detail : JSON.stringify(e.detail ?? {}),
-    }),
-  });
-  if (!res.ok) throw new Error(`Recording the history failed (${res.status})`);
+export async function logIssueEvent(e: IssueEventIn): Promise<void> {
+  await saveIssueEvent(e);
 }
 
 /**

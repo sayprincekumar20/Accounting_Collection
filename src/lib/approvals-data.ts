@@ -2,6 +2,7 @@
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { isEmployeeOwner, isJacksonLim, parseEmployeeOwners } from "@/lib/account-class";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
 
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
@@ -9,6 +10,35 @@ const APPROVALS = "3IvKKI4AwrBlDeOo";
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const companyKey = (id: unknown) => s(id).split("___")[0]!.trim().toLowerCase();
+
+/** Invoice numbers the accounting team unticked, as stored on the approval of the company. */
+function excludedOf(a: Row | undefined): Set<string> {
+  const raw = a?.["excluded_invoices"];
+  try {
+    const list: unknown = typeof raw === "string" ? JSON.parse(raw || "[]") : raw;
+    return new Set(Array.isArray(list) ? list.map((x) => s(x)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export type InvoiceChoice = { pdf: boolean; text: boolean; call: boolean };
+
+/** What Accounting chose per invoice (PDF statement, text, call), as stored on the approval of the company. */
+function planOf(a: Row | undefined): Record<string, InvoiceChoice> {
+  const raw = a?.["invoice_plan"];
+  const out: Record<string, InvoiceChoice> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [num, c] of Object.entries(raw as Record<string, Record<string, unknown>>)) {
+      out[num] = {
+        pdf: c?.["pdf"] === true,
+        text: c?.["text"] === true,
+        call: c?.["call"] === true,
+      };
+    }
+  }
+  return out;
+}
 
 export async function loadApprovalItems() {
   const [clients, approvals, activityTables] = await Promise.all([
@@ -20,6 +50,7 @@ export async function loadApprovalItems() {
   // every new cycle, Accounting approves again.
   const cycle = cycleStart();
   const cycleMs = cycle.getTime();
+  const employeeOwners = parseEmployeeOwners(process.env["EMPLOYEE_OWNERS"]);
   const activityFor = buildActivity(...activityTables);
   const ms = (v: unknown) => new Date(s(v)).getTime() || 0;
   const byCompany = new Map(approvals.map((a) => [s(a["company_key"]), a]));
@@ -46,6 +77,7 @@ export async function loadApprovalItems() {
       (c) => s(c["status"]).toUpperCase() !== "INACTIVE" && Number(c["collection_amount"] || 0) > 0,
     )
     .map((c) => {
+      const unticked = excludedOf(byCompany.get(companyKey(c["client_id"])));
       const invoices: {
         branch: string;
         number: string;
@@ -77,7 +109,7 @@ export async function loadApprovalItems() {
               status: s(i["status"]).toUpperCase(),
               po: s(i["po_number"]),
               counter: s(i["counter_date"]).slice(0, 10),
-              excluded: i["excluded"] === true,
+              excluded: i["excluded"] === true || unticked.has(s(i["invoice_number"])),
             });
           }
         }
@@ -88,6 +120,11 @@ export async function loadApprovalItems() {
       const everApproved = !!(a && (a["approved"] === true || s(a["approved"]) === "true"));
       const approvedThisCycle = everApproved && ms(a?.["approved_at"]) >= cycleMs;
       const act = activityFor(s(c["client_id"]));
+      const employee =
+        c["employee_account"] === true ||
+        s(c["employee_account"]) === "true" ||
+        isEmployeeOwner(c["ar_owner"], employeeOwners) ||
+        isJacksonLim(c["sales_person"]);
       return {
         client_id: s(c["client_id"]),
         client_name: s(c["client_name"]),
@@ -108,6 +145,7 @@ export async function loadApprovalItems() {
         pdf_file_id: s(c["pdf_file_id"]),
         pdf_generated_at: s(c["pdf_generated_date"]),
         invoices,
+        invoice_plan: planOf(a),
         approved: approvedThisCycle,
         approval_expired: everApproved && !approvedThisCycle,
         text_this_cycle: ms(act.last_text_at) >= cycleMs,
@@ -121,7 +159,11 @@ export async function loadApprovalItems() {
           (a?.["allow_multibranch"] === true || s(a?.["allow_multibranch"]) === "true"),
         // CRM Account Owner in the 'Sales Team' group (set by the weekly / /call refresh); false = never contacted.
         sales_team:
-          c["sales_team"] === false || s(c["sales_team"]) === "false"
+          employee ||
+          c["sales_team"] === false ||
+          s(c["sales_team"]) === "false" ||
+          c["internal_account"] === true || // internal Rare accounts are never contacted, whoever owns them
+          s(c["internal_account"]) === "true"
             ? false
             : c["sales_team"] === true || s(c["sales_team"]) === "true"
               ? true
@@ -129,6 +171,8 @@ export async function loadApprovalItems() {
         collection_schedule: s(c["collection_schedule"]),
         // Internal Rare account (set by the weekly refresh): shown on Other Accounts with an "Internal" tag.
         internal_account: c["internal_account"] === true || s(c["internal_account"]) === "true",
+        // Account Owner is a Rare employee (e.g. MARK YAP, who is also in the Sales Team): treated as internal.
+        employee_account: employee,
         credit_terms: s(c["credit_terms"]),
         credit_limit:
           c["credit_limit"] != null && s(c["credit_limit"]) !== ""

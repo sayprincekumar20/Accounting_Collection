@@ -157,7 +157,8 @@ export const Route = createFileRoute("/api/vapi-calls-list")({
           });
         } catch (err) {
           console.error("[vapi-calls-list] fetch error:", err);
-          return new Response(JSON.stringify({ error: "Failed to fetch voice calls" }), {
+          const detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
+          return new Response(JSON.stringify({ error: "Failed to fetch voice calls", detail }), {
             status: 500,
             headers: { "Content-Type": "application/json" },
           });

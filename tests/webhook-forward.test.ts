@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../src/lib/env", () => ({ getEnv: async (k: string) => process.env[k] }));
+
+import { forwardWebhook, isForwardablePath } from "../src/lib/webhook-forward";
+import { handleAuth } from "../src/lib/auth-gate";
+
+const CORE = "https://core.example";
+let calls: { url: string; init: RequestInit }[] = [];
+let upstream: () => Response | Promise<Response>;
+
+beforeEach(() => {
+  calls = [];
+  upstream = () =>
+    new Response('{"messages":[]}', { headers: { "content-type": "application/json" } });
+  process.env["CORE_URL"] = CORE + "/";
+  process.env["CORE_API_KEY"] = "core-key";
+  process.env["DASHBOARD_USER"] = "u";
+  process.env["DASHBOARD_PASSWORD"] = "p";
+  process.env["DASHBOARD_SESSION_SECRET"] = "s".repeat(40);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return upstream();
+    }),
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const k of [
+    "CORE_URL",
+    "CORE_API_KEY",
+    "DASHBOARD_USER",
+    "DASHBOARD_PASSWORD",
+    "DASHBOARD_SESSION_SECRET",
+  ])
+    delete process.env[k];
+});
+
+const post = (path: string, body = '{"a":1}', headers: Record<string, string> = {}) =>
+  new Request(`https://accounting.example${path}`, {
+    method: "POST",
+    body,
+    headers: { "content-type": "application/json", ...headers },
+  });
+
+describe("webhook paths", () => {
+  it("only the provider webhook paths are forwardable", () => {
+    for (const p of [
+      "/v1/webhooks/sms",
+      "/v1/webhooks/whatsapp",
+      "/v1/webhooks/voice/end-of-call",
+      "/v1/webhooks/voice/tool/record-promise",
+      "/v1/webhooks/voice/tool/notify-ar",
+      "/v1/webhooks/voice/tool/flag-account",
+    ])
+      expect(isForwardablePath(p), p).toBe(true);
+    for (const p of [
+      "/v1/approvals",
+      "/v1/webhooks",
+      "/v1/webhooks/",
+      "/v1/webhooks/sms/extra",
+      "/v1/webhooks/voice/tool/other",
+      "/v1/webhooks/../approvals",
+      "/v1/compat/tables/conversations",
+    ])
+      expect(isForwardablePath(p), p).toBe(false);
+  });
+});
+
+describe("forwarding to the private backend", () => {
+  it("passes path, query, body and the provider's own headers through, and nothing else", async () => {
+    const req = post("/v1/webhooks/whatsapp?x=1", "From=a&Body=b", {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-twilio-signature": "sig",
+      "x-vapi-secret": "vs",
+      cookie: "session=secret",
+      authorization: "Bearer nope",
+    });
+    const res = await forwardWebhook(req);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('{"messages":[]}');
+    expect(calls).toHaveLength(1);
+    const { url, init } = calls[0]!;
+    expect(url).toBe(`${CORE}/v1/webhooks/whatsapp?x=1`);
+    const h = new Headers(init.headers);
+    expect(h.get("x-twilio-signature")).toBe("sig");
+    expect(h.get("x-vapi-secret")).toBe("vs");
+    expect(h.get("content-type")).toBe("application/x-www-form-urlencoded");
+    expect(h.get("cookie")).toBeNull();
+    expect(h.get("authorization")).toBeNull();
+    expect(h.get("x-api-key")).toBeNull();
+    expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe("From=a&Body=b");
+  });
+
+  it("returns the backend's answer and status as it is (so Twilio gets its empty TwiML)", async () => {
+    upstream = () =>
+      new Response("<Response/>", { status: 200, headers: { "content-type": "text/xml" } });
+    const res = await forwardWebhook(post("/v1/webhooks/whatsapp"));
+    expect(res.headers.get("content-type")).toBe("text/xml");
+    expect(await res.text()).toBe("<Response/>");
+    upstream = () => new Response('{"detail":"bad"}', { status: 403 });
+    expect((await forwardWebhook(post("/v1/webhooks/sms"))).status).toBe(403);
+  });
+
+  it("a path that is not a webhook is refused without calling the backend", async () => {
+    const res = await forwardWebhook(post("/v1/approvals"));
+    expect(res.status).toBe(404);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("only POST is forwarded", async () => {
+    const res = await forwardWebhook(
+      new Request("https://a.example/v1/webhooks/sms", { method: "GET" }),
+    );
+    expect(res.status).toBe(405);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("without CORE_URL it says 503, and an unreachable backend says 502 (the provider retries)", async () => {
+    upstream = () => {
+      throw new Error("connect ECONNREFUSED");
+    };
+    expect((await forwardWebhook(post("/v1/webhooks/sms"))).status).toBe(502);
+    delete process.env["CORE_URL"];
+    expect((await forwardWebhook(post("/v1/webhooks/sms"))).status).toBe(503);
+  });
+
+  it("a very large body is refused before it is forwarded", async () => {
+    const res = await forwardWebhook(post("/v1/webhooks/sms", "x".repeat(2_100_000)));
+    expect(res.status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the login gate", () => {
+  it("lets the provider webhooks through without a login, and nothing else under /v1", async () => {
+    expect(await handleAuth(post("/v1/webhooks/sms"))).toBeNull();
+    expect(await handleAuth(post("/v1/webhooks/voice/end-of-call"))).toBeNull();
+    const blocked = await handleAuth(post("/v1/approvals"));
+    expect(blocked && blocked.status).toBe(303);
+    const sneaky = await handleAuth(post("/v1/webhooks/sms/extra"));
+    expect(sneaky && sneaky.status).toBe(303);
+  });
+});

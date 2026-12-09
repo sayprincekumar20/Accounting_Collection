@@ -1,3 +1,4 @@
+import { readOrThrow } from "@/lib/api-error";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { CallAgainButton } from "@/components/collections/CallAgainButton";
 import { createFileRoute } from "@tanstack/react-router";
@@ -229,10 +230,11 @@ function useCallsList() {
   return useQuery({
     queryKey: ["vapi-calls-list"],
     queryFn: async () => {
-      const r = await fetch("/api/vapi-calls-list");
-      if (!r.ok) throw new Error("Voice calls fetch failed");
-      const d = await r.json();
-      return (d.calls ?? []) as CallListItem[];
+      const d = await readOrThrow<{ calls?: CallListItem[] }>(
+        await fetch("/api/vapi-calls-list"),
+        "Voice calls fetch failed",
+      );
+      return d.calls ?? [];
     },
     refetchInterval: 14400000, // 4 hours -- see hard-refresh button for on-demand updates
   });
@@ -561,6 +563,7 @@ function VoiceLogs() {
                 <tr>
                   <td colSpan={11} className="px-4 py-8 text-center text-sm text-destructive">
                     Could not load calls from Vapi.
+                    {error instanceof Error && error.message ? ` ${error.message}` : ""}
                   </td>
                 </tr>
               ) : null}
