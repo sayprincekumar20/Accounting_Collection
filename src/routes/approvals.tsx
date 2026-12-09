@@ -13,7 +13,7 @@ import { ScheduleLine } from "@/components/collections/ScheduleBadge";
 import { CreditLine } from "@/components/collections/CreditLine";
 import { Pager } from "@/components/collections/Pager";
 import { InvoiceTable, InvoiceToggle } from "@/components/collections/InvoiceTable";
-import { StatementLink } from "@/components/collections/StatementLink";
+import { StatementHistory } from "@/components/collections/StatementHistory";
 import { StatementActions } from "@/components/collections/StatementActions";
 
 export const Route = createFileRoute("/approvals")({
@@ -426,7 +426,11 @@ function ApprovalsPage() {
                       />
                       <p className="mt-1 text-[10px] text-muted-foreground">
                         Data from Zoho: {when(i.refreshed_at)} ·{" "}
-                        <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
+                        <StatementHistory
+                          clientId={i.client_id}
+                          fileId={i.pdf_file_id}
+                          at={i.pdf_generated_at}
+                        />
                       </p>
                       <p className="mt-1">
                         <StatementActions
@@ -825,7 +829,11 @@ function ApprovalsPage() {
                               />
                               <p className="mt-1 text-[10px] text-muted-foreground">
                                 Data from Zoho: {when(i.refreshed_at)} ·{" "}
-                                <StatementLink fileId={i.pdf_file_id} at={i.pdf_generated_at} />
+                                <StatementHistory
+                                  clientId={i.client_id}
+                                  fileId={i.pdf_file_id}
+                                  at={i.pdf_generated_at}
+                                />
                               </p>
                               <p className="mt-1">
                                 <StatementActions

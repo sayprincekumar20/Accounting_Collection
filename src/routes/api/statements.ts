@@ -19,6 +19,24 @@ export const Route = createFileRoute("/api/statements")({
       GET: async ({ request }) => {
         const mode = await switchMode(SWITCH);
         const file = new URL(request.url).searchParams.get("file");
+        const history = new URL(request.url).searchParams.get("history");
+        if (history !== null) {
+          // Every statement PDF of one client, newest first.
+          if (mode === "n8n" || !history || history.length > 250) return json({ items: [] });
+          try {
+            const res = await coreFetch(`/v1/statements?client_id=${encodeURIComponent(history)}`, {
+              method: "GET",
+              actor: "dashboard",
+              timeoutMs: 8_000,
+            });
+            if (!res.ok) throw new Error(`backend ${res.status}`);
+            const out = (await res.json()) as { items?: unknown[] };
+            return json({ items: out.items ?? [] });
+          } catch (err) {
+            console.warn("[statements] history unreadable:", String(err).slice(0, 120));
+            return json({ items: [] });
+          }
+        }
         if (file !== null) {
           // The confirmed PDF itself, named "<customer> - Statement - <date>.pdf".
           if (!/^\d{1,9}$/.test(file)) return json({ error: "Bad statement number." }, 400);

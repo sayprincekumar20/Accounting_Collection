@@ -9,12 +9,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.config import Settings
+from app.domain.common import parse_json
 from app.domain.cycle import manila_today
 from app.domain.groups import company_key
 from app.domain.statement import statement_data
 from app.models import Statement
 from app.n8n_mirror import N8nTables
-from app.services.statement_pdf import render_statement
+from app.senders import gdrive
+from app.services.statement_pdf import render_statement, statement_filename
 from app.storage import LocalStatementStore
 
 
@@ -48,6 +51,7 @@ def confirm_statement(
     actor: str,
     expected_hash: str | None = None,
     now: datetime | None = None,
+    source: str = "confirm",
 ) -> tuple[Statement, bool]:
     """Confirm exactly what was previewed. Returns (statement, created); confirming the same content twice is a no-op."""
     if expected_hash and expected_hash != data["content_hash"]:
@@ -66,7 +70,7 @@ def confirm_statement(
         client_id=client_id, company_key=company_key(client_id), client_name=data["client_name"][:200], version=version,
         content_hash=data["content_hash"], file_key=key, size_bytes=len(pdf), invoice_numbers=[r["si"] for r in data["rows"]],
         overdue=data["overdue"], current=data["current"], total=data["total"], as_of=data["as_of"], confirmed_by=actor[:80],
-        confirmed_at=now or datetime.now(UTC),
+        confirmed_at=now or datetime.now(UTC), source=source,
     )  # fmt: skip
     session.add(row)
     audit.record(
@@ -75,3 +79,50 @@ def confirm_statement(
     )  # fmt: skip
     session.commit()
     return row, True
+
+
+def statements_for_approval(
+    session: Session,
+    store: LocalStatementStore,
+    n8n: N8nTables,
+    settings: Settings,
+    rows: list[dict[str, Any]],
+    *,
+    actor: str,
+    now: datetime | None = None,
+    http: Any = None,
+) -> dict[str, Any]:
+    """Make the statement PDF of every client that was just approved, from its ticked invoices, store it and copy it to
+    Google Drive. `rows` are the approval rows (approved ones only matter). Never raises: a client that cannot be done is
+    listed in `warnings`, the approval itself stays saved. Sends nothing."""
+    made, warnings = 0, []
+    for row in rows:
+        if not row.get("approved"):
+            continue
+        client_id = str(row["client_id"])
+        plan = row.get("invoice_plan") or {}
+        # Unticked at approval, and invoices Accounting took out of the PDF column, are not on the statement.
+        left_out = [str(n) for n in parse_json(row.get("excluded_invoices"), [])]
+        left_out += [str(n) for n, c in plan.items() if not c.get("pdf", True)]
+        try:
+            data = current_statement(n8n, client_id, left_out, now)
+            statement, _ = confirm_statement(
+                session, store, data, client_id=client_id, actor=actor, now=now, source="approval"
+            )
+            made += 1
+            if gdrive.configured(settings) and not statement.drive_file_id:
+                name = statement_filename(statement.client_name, statement.as_of)
+                statement.drive_file_id = gdrive.upload(
+                    settings, name, store.read(statement.file_key), http=http
+                )
+                session.commit()
+        except ClientNotFound:
+            warnings.append(f"{row.get('client_name') or client_id}: client not found, no statement made.")
+        except ValueError:
+            warnings.append(
+                f"{row.get('client_name') or client_id}: no invoice is on the PDF, no statement made."
+            )
+        except Exception as exc:  # Drive or storage trouble: the statement itself is kept
+            session.rollback()
+            warnings.append(f"{row.get('client_name') or client_id}: {type(exc).__name__} {str(exc)[:120]}")
+    return {"made": made, "warnings": warnings}

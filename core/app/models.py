@@ -196,6 +196,10 @@ class Statement(Base):
     as_of: Mapped[str] = mapped_column(String(10))
     confirmed_by: Mapped[str] = mapped_column(String(80))
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # "confirm" = checked in the preview dialog; "approval" = made automatically when Accounting approved the client.
+    source: Mapped[str] = mapped_column(String(20), default="confirm", server_default="confirm")
+    # The copy in Google Drive ("" until it is uploaded, or when Drive is not set up).
+    drive_file_id: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
 
 class CrmAccount(Base):

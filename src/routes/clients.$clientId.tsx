@@ -16,7 +16,7 @@ import {
   StatCard,
   RefreshButton,
 } from "@/components/collections/Bits";
-import { StatementLink } from "@/components/collections/StatementLink";
+import { StatementHistory } from "@/components/collections/StatementHistory";
 
 export const Route = createFileRoute("/clients/$clientId")({
   head: () => ({
@@ -320,7 +320,11 @@ function ClientDetail() {
         />
       </div>
       <p className="mt-3 text-xs">
-        <StatementLink fileId={client.pdf_file_id} at={client.pdf_generated_at} />
+        <StatementHistory
+          clientId={client.client_id}
+          fileId={client.pdf_file_id}
+          at={client.pdf_generated_at}
+        />
       </p>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">
