@@ -201,11 +201,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-write", metavar="ENTRY_ID", help="entry_id of a test-account escalation row")
     args = parser.parse_args(argv)
     settings = get_settings()
-    try:
-        n8n: N8nTables | None = tables_from_settings(settings)
-    except Exception:
-        n8n = None
     with Session(get_engine()) as session:
+        try:
+            n8n: N8nTables | None = tables_from_settings(settings, session)
+        except Exception:
+            n8n = None
         checks = run_checks(session, settings, n8n, write_entry=args.check_write)
     print(render(checks))
     return 1 if any(c.status == "FAIL" for c in checks) else 0
