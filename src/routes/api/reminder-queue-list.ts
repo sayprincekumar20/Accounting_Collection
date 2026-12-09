@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchDataTable, truncationHeaders } from "@/lib/n8n-datatable";
+import { coreFetch, switchMode } from "@/lib/core-client";
 
 // Direct read of n8n's Reminder Queue Data Table (no workflow execution, so it
 // does not count against the n8n Cloud execution quota). Same response shape as
@@ -30,6 +31,25 @@ export const Route = createFileRoute("/api/reminder-queue-list")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        // Once the reminder engine is on `core`, the queue is the backend's own (this cycle's rows).
+        if ((await switchMode("wave4.reminders")) === "core") {
+          try {
+            const res = await coreFetch("/v1/compat/queue", {
+              method: "GET",
+              actor: "dashboard",
+              timeoutMs: 20_000,
+            });
+            if (res.ok) {
+              const out = (await res.json()) as { queue?: unknown[] };
+              return new Response(JSON.stringify({ queue: out.queue ?? [], truncated: false }), {
+                headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+              });
+            }
+            console.warn("[reminder-queue-list] backend answered", res.status, ": using n8n");
+          } catch (err) {
+            console.warn("[reminder-queue-list] backend unreachable:", String(err).slice(0, 120));
+          }
+        }
         try {
           const fresh = new URL(request.url).searchParams.get("fresh") === "1";
           const [result, clientsRes] = await Promise.all([

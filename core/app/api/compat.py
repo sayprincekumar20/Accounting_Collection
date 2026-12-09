@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.compat_rows import conversation_row, escalation_row, promise_row
-from app.models import ClientMessage, Escalation, Promise
+from app.models import ClientMessage, EngineCounter, EngineCycle, Escalation, Promise, ReminderQueue
 from app.security import require_service
 
 router = APIRouter(prefix="/v1/compat", tags=["compat"], dependencies=[Depends(require_service)])
@@ -28,3 +29,57 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
         stmt = select(Promise).order_by(Promise.created_at.desc(), Promise.id.desc())
         return {"rows": [promise_row(p) for p in session.scalars(stmt.limit(LIMIT))]}
     raise HTTPException(status_code=404, detail=f"No compat table '{name}'")
+
+
+@router.get("/queue")
+def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """This cycle's queue in the shape the Queue page reads (the old n8n 'Reminder Queue' rows). Read-only."""
+    cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
+    if cycle is None:
+        return {"queue": []}
+    rows = []
+    for r in session.scalars(
+        select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+    ):
+        snap = r.invoice_snapshot or {}
+        invoices = snap.get("invoices") or []
+        dues = sorted(str(i["due_date"]) for i in invoices if i.get("due_date"))
+        rows.append(
+            {
+                "queue_id": str(r.id), "client_id": r.group_key,
+                "client_name": snap.get("payer") or r.parent_key or r.group_key,
+                "contact_person": snap.get("person") or "", "preferred_channel": (r.channel or "").upper(),
+                "kind": r.kind, "queue_status": r.status, "fallback_channel": "", "fallback_status": "",
+                "collection_amount": float(snap.get("total") or r.overdue_total or 0),
+                "due_date": dues[0] if dues else "",
+                "invoice_numbers": ", ".join(str(i.get("number")) for i in invoices),
+                "created_date": cycle.start_at.isoformat(),
+                "attempted_date": r.claimed_at.isoformat() if r.claimed_at else "",
+                "sent_date": r.sent_at.isoformat() if r.sent_at else "",
+                "trigger_source": "shadow" if r.shadow else "engine", "requested_by": "engine",
+                "reason": r.reason or "",
+            }
+        )  # fmt: skip
+    return {"queue": rows}
+
+
+@router.get("/counters")
+def counter_rows(
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """Messages and calls sent per channel per Manila day (real sends only), in the Channel Counters shape. Read-only."""
+    rows = session.scalars(
+        select(EngineCounter)
+        .where(EngineCounter.shadow.is_(False))
+        .order_by(EngineCounter.day.desc())
+        .limit(500)
+    )
+    return {
+        "counters": [
+            {
+                "channel": c.channel, "date": c.day.isoformat(), "sent_count": c.count,
+                "daily_limit": settings.engine_daily_limit, "last_updated": c.day.isoformat(),
+            }
+            for c in rows
+        ]
+    }  # fmt: skip
