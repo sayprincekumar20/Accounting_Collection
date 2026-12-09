@@ -208,3 +208,24 @@ def test_daily_run_logs_summarise_each_cycle_from_its_queue(db, client):
 
 def test_call_reports_are_empty_because_the_core_does_not_build_sheets(db, client):
     assert client.get("/v1/compat/tables/call_reports").json() == {"rows": []}
+
+
+def test_old_n8n_history_is_served_beside_the_engine_rows(db, client):
+    from app.models import N8nRow
+
+    db.add(N8nRow(table_name="message_logs", row_key="1", data={"log_id": "old-1", "channel": "SMS",
+        "event_type": "SEND_SUCCESS", "timestamp": "2026-11-20T02:00:00Z"}))  # fmt: skip
+    db.add(
+        N8nRow(
+            table_name="call_reports",
+            row_key="1",
+            data={"report_id": "r1", "timestamp": "2026-11-20T03:00:00Z"},
+        )
+    )
+    db.add(N8nRow(table_name="daily_run_logs", row_key="1", data={"run_date": "2026-11-18"}))
+    db.commit()
+    assert [r["log_id"] for r in client.get("/v1/compat/tables/message_logs").json()["rows"]] == ["old-1"]
+    assert [r["report_id"] for r in client.get("/v1/compat/tables/call_reports").json()["rows"]] == ["r1"]
+    assert [r["run_date"] for r in client.get("/v1/compat/tables/daily_run_logs").json()["rows"]] == [
+        "2026-11-18"
+    ]

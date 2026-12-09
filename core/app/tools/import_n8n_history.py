@@ -1,7 +1,7 @@
 """Copies past conversations, promises and escalations from the landed n8n rows into the context tables.
 
 READ-ONLY toward n8n: it reads `n8n_rows` (land them first with
-    python -m app.tools.import_n8n --tables conversations,promise_history,escalations).
+    python -m app.tools.import_n8n --tables conversations,promise_history,escalations,issue_log).
 Safe to run again: messages are matched by channel + external id, promises by client + time, escalations by ref.
     python -m app.tools.import_n8n_history --dry-run     # counts only
     python -m app.tools.import_n8n_history
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.approvals import company_key
 from app.domain.cycle import cycle_start
-from app.models import ClientMessage, Escalation, N8nRow, Promise
+from app.models import ClientMessage, Escalation, IssueEvent, N8nRow, Promise
 
 HANDLED = {"handled", "resolved", "done", "closed"}
 
@@ -52,7 +52,7 @@ def run_import(
 ) -> dict[str, dict[str, int]]:
     """known_clients: client_id -> name of the clients the backend knows. owing: clients with an open balance
     (a promise whose date has passed is 'broken' for them, 'kept' for the others; None leaves it 'open')."""
-    out = {"messages": _counts(), "promises": _counts(), "escalations": _counts()}
+    out = {"messages": _counts(), "promises": _counts(), "escalations": _counts(), "issue_events": _counts()}
     seen_msg = set(
         session.scalars(select(ClientMessage.external_id).where(ClientMessage.external_id.is_not(None)))
     )
@@ -121,6 +121,28 @@ def run_import(
                     summary=str(r.get("message") or "")[:8000], status="resolved" if done else "open",
                     assigned_to=str(r.get("handled_by") or "")[:120], created_at=_when(r.get("timestamp")),
                     resolved_at=_when(r.get("handled_at")) if done and r.get("handled_at") else None,
+                ))  # fmt: skip
+    seen_ev = {(e.issue_id, e.event, e.at) for e in session.scalars(select(IssueEvent))}
+    for r in _rows(session, "issue_log"):
+        c = out["issue_events"]
+        c["read"] += 1
+        issue_id, event, at = (
+            str(r.get("issue_id") or ""),
+            str(r.get("event") or "").upper(),
+            _when(r.get("timestamp")),
+        )
+        if not issue_id or not event:
+            c["skipped"] += 1
+        elif (issue_id, event, at) in seen_ev:
+            c["duplicates"] += 1
+        else:
+            c["inserted"] += 1
+            seen_ev.add((issue_id, event, at))
+            if not dry_run:
+                session.add(IssueEvent(
+                    issue_id=issue_id[:200], issue_kind=str(r.get("issue_kind") or "").upper()[:12],
+                    ref=str(r.get("ref") or "")[:80], event=event[:12], summary=str(r.get("summary") or "")[:1000],
+                    detail=str(r.get("detail") or "")[:8000], actor=str(r.get("actor") or "")[:80], at=at,
                 ))  # fmt: skip
     if not dry_run:
         session.commit()
