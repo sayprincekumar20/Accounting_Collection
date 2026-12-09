@@ -20,6 +20,7 @@ from app.engine.jobs import (
     close_out_job,
     health_check_job,
     promise_recheck_job,
+    queue_build_job,
     silence_watch_job,
     weekly_fix_csv_job,
     weekly_report_job,
@@ -33,6 +34,7 @@ LOCK_KEY = 7420001
 
 JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "heartbeat": lambda _session: {},
+    "queue_build": queue_build_job,
     "text_release": text_release_job,
     "quota_release": quota_release_job,
     "voice_pump": voice_pump_job,

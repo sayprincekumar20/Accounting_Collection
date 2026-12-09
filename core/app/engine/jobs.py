@@ -39,6 +39,16 @@ def _guarded(fn):  # type: ignore[no-untyped-def]
 
 
 @_guarded
+def queue_build_job(session: Session) -> dict[str, Any]:
+    """Keeps this cycle's queue current: an approval made by AR moves its rows to PENDING without anyone pressing build.
+    Rows already handled are never touched; shadow mode builds shadow rows, core builds real ones."""
+    out = build_cycle(
+        session, get_settings(), datetime.now(UTC), shadow=_mode(session) != "core", dry_run=False
+    )
+    return {k: out[k] for k in ("groups", "rows_created", "rows_updated", "frozen", "by_status")}
+
+
+@_guarded
 def close_out_job(session: Session) -> dict[str, Any]:
     return close_cycle(session, datetime.now(UTC))
 

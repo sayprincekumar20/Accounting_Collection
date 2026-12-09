@@ -223,6 +223,10 @@ def build_cycle(
                 frozen += 1
                 continue
             changes = {k: v for k, v in want.items() if getattr(row, k) != v}
+            if (
+                row.shadow != shadow
+            ):  # an unsent row follows the mode: shadow rows become real in core (and back)
+                changes["shadow"] = shadow
             if not changes:
                 continue
             updated += 1

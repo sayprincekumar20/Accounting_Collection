@@ -34,3 +34,11 @@ def test_on_and_off_change_one_job_and_write_the_name_to_the_audit_log(db, capsy
 def test_an_unknown_job_is_refused(db, capsys):
     assert jobs_tool.main(["on", "nope", "--by", "Prince"]) == 2
     assert "unknown job" in capsys.readouterr().err
+
+
+def test_on_can_set_how_often_the_job_runs(db, capsys):
+    assert jobs_tool.main(["on", "text_release", "--every", "10", "--by", "Prince"]) == 0
+    with Session(get_engine()) as s:
+        row = s.get(EngineSchedule, "text_release")
+        assert row.enabled is True and row.every_minutes == 10
+    assert jobs_tool.main(["on", "text_release", "--every", "0", "--by", "Prince"]) == 2

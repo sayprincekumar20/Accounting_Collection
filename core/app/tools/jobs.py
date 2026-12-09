@@ -2,6 +2,7 @@
 
     python -m app.tools.jobs list
     python -m app.tools.jobs on text_release --by "Prince Kumar"
+    python -m app.tools.jobs on text_release --every 10 --by "Prince Kumar"   # also set how often it runs
     python -m app.tools.jobs off text_release --by "Prince Kumar"
 
 A job only runs when the scheduler is on (ENGINE_SCHEDULER_ENABLED=true) and the job is ON here. Texts and calls still
@@ -36,6 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("on", "off"):
         p = sub.add_parser(name)
         p.add_argument("job")
+        if name == "on":
+            p.add_argument(
+                "--every", type=int, help="run every this many minutes (changes the job's schedule)"
+            )
         p.add_argument("--by", required=True, help="your name, written to the audit log")
     args = parser.parse_args(argv)
 
@@ -49,14 +54,20 @@ def main(argv: list[str] | None = None) -> int:
         if row is None:
             print(f"unknown job: {args.job}", file=sys.stderr)
             return 2
+        every = getattr(args, "every", None)
+        if every is not None and every < 1:
+            print("--every must be at least 1 minute", file=sys.stderr)
+            return 2
         row.enabled = args.command == "on"
+        if every is not None:
+            row.every_minutes = every
         audit.record(
             session,
             actor=args.by.strip()[:80],
             action="job.switched",
             subject_type="job",
             subject_id=row.job,
-            detail={"job": row.job, "enabled": row.enabled},
+            detail={"job": row.job, "enabled": row.enabled} | ({"every_minutes": every} if every else {}),
         )
         session.commit()
         print(f"{row.job} is now {'ON' if row.enabled else 'off'} (changed by {args.by.strip()[:80]})")
