@@ -72,7 +72,6 @@ const CLIENT_STATUSES = [
   { value: "c_sms", label: "Reachable by phone only" },
   { value: "c_nocontact", label: "Can't be reached" },
   { value: "c_overdue", label: "Has overdue invoices" },
-  { value: "c_callcmd", label: "Contacted via /call" },
   { value: "c_notreached", label: "Last call: not reached (incl. retry pending)" },
 ];
 const todayStart = () => {
@@ -94,8 +93,6 @@ function clientStatusMatch(c: ClientRow, status: string) {
       return !c.reach?.email && !!c.reach?.phone;
     case "c_nocontact":
       return !c.reach?.email && !c.reach?.phone;
-    case "c_callcmd":
-      return !!c.contacted_via_call_command;
     case "c_notreached":
       return (
         c.last_call_result === "Not reached" ||

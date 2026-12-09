@@ -250,7 +250,11 @@ function EnginePage() {
           description="Problems and to-dos found by the engine. Health alerts clear themselves."
         >
           {open.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">Nothing needs attention.</p>
+            <p className="p-4 text-sm text-muted-foreground">
+              {s?.mode === "core"
+                ? "Nothing needs attention."
+                : "No alerts. The engine's jobs are switched off until go-live, so nothing is checking yet: an empty list does not mean healthy."}
+            </p>
           ) : (
             <ul className="divide-y divide-border">
               {open.map((a) => (
@@ -327,7 +331,7 @@ function EnginePage() {
           description={
             queue.data?.cycle
               ? `Cycle starting ${new Date(queue.data.cycle.start_at).toLocaleDateString("en-PH")}`
-              : "No cycle built yet"
+              : "No cycle built yet (a dry run is not saved; the queue fills after a real shadow build)"
           }
           action={
             <a

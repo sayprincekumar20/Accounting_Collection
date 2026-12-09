@@ -282,7 +282,7 @@ function SmsInbox() {
 
   return (
     <AppShell
-      title="Logs"
+      title="Messages"
       subtitle="Viber conversations · sender Rare Global Food · Telerivet (SMS is used only when Viber fails)"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
