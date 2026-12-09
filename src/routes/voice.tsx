@@ -376,7 +376,7 @@ function VoiceLogs() {
 
   return (
     <AppShell
-      title="Logs"
+      title="Messages"
       subtitle="AI voice calls · Vapi · Accounting Assistant · live"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

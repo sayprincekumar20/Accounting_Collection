@@ -273,7 +273,7 @@ function WhatsAppInbox() {
 
   return (
     <AppShell
-      title="Logs"
+      title="Messages"
       subtitle="WhatsApp conversations · Twilio · live from n8n"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

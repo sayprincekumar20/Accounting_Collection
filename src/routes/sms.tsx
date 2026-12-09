@@ -284,7 +284,7 @@ function SmsInbox() {
 
   return (
     <AppShell
-      title="Logs"
+      title="Messages"
       subtitle="SMS conversations · Telerivet · live from n8n"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

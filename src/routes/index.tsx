@@ -366,7 +366,7 @@ function Overview() {
         <StatCard
           label="Total outstanding"
           value={peso(outstanding)}
-          hint={`${visibleClients.length} accounts · ${peso(overdueSum)} overdue (${overdueAccounts} accounts)`}
+          hint={`${visibleClients.length} accounts, internal accounts included · ${peso(overdueSum)} overdue (${overdueAccounts} accounts)`}
           tone="primary"
         />
         <StatCard
@@ -397,7 +397,7 @@ function Overview() {
         <StatCard
           label="In the queue"
           value={String(qb.waiting)}
-          hint={`${peso(qb.waitingAmount)} waiting · ${qb.sent} sent · ${qb.skipped} skipped this cycle`}
+          hint={`n8n queue · ${peso(qb.waitingAmount)} waiting · ${qb.sent} sent · ${qb.skipped} skipped this cycle`}
         />
         <StatCard
           label="Contacted manually today"
@@ -559,7 +559,10 @@ function Overview() {
           </Panel>
 
           {latestRun ? (
-            <Panel title="Daily run summary" description={shortDate(latestRun.run_date)}>
+            <Panel
+              title="Daily run summary"
+              description={`${shortDate(latestRun.run_date)} · n8n weekly run, internal accounts left out`}
+            >
               <dl className="grid grid-cols-2 gap-px bg-border">
                 {[
                   ["Processed", String(latestRun.total_processed)],
