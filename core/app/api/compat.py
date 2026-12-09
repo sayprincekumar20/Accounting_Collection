@@ -21,11 +21,19 @@ from app.models import (
     EngineCounter,
     EngineCycle,
     Escalation,
+    N8nRow,
     Promise,
     ReminderAttempt,
     ReminderQueue,
 )
 from app.security import require_service
+
+
+def _history(session: Session, table: str) -> list[dict[str, Any]]:
+    """Rows of the old n8n table, landed by app.tools.import_n8n (empty when nothing was landed)."""
+    rows = session.scalars(select(N8nRow).where(N8nRow.table_name == table))
+    return [r.data for r in rows]
+
 
 router = APIRouter(prefix="/v1/compat", tags=["compat"], dependencies=[Depends(require_service)])
 SWITCH = "wave3.messages"
@@ -57,7 +65,10 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
         }
         retries = retry_attempt_ids(attempts)
         rows = [message_log_row(a, queue[a.queue_id], retry=a.id in retries) for a in attempts]
-        return {"rows": [r for r in reversed(rows) if r][:LIMIT]}
+        old = sorted(
+            _history(session, "message_logs"), key=lambda r: str(r.get("timestamp") or ""), reverse=True
+        )
+        return {"rows": ([r for r in reversed(rows) if r] + old)[:LIMIT]}
     if name == "daily_run_logs":  # one summary per weekly cycle
         out = []
         for cycle in session.scalars(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(60)):
@@ -65,9 +76,12 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
                 session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id))
             )
             out.append(daily_run_row(cycle, queue_rows))
-        return {"rows": out}
-    if name == "call_reports":  # the Google-Sheet reports were built by an n8n workflow; the core has none
-        return {"rows": []}
+        known = {r["run_date"] for r in out}
+        return {
+            "rows": out + [r for r in _history(session, "daily_run_logs") if r.get("run_date") not in known]
+        }
+    if name == "call_reports":  # the core builds no sheets: only the reports landed from n8n
+        return {"rows": _history(session, "call_reports")[:LIMIT]}
     raise HTTPException(status_code=404, detail=f"No compat table '{name}'")
 
 

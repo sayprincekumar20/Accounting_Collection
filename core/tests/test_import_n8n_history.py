@@ -100,3 +100,19 @@ def test_dry_run_writes_nothing(db):
     assert out["messages"]["inserted"] == 1
     assert db.scalar(select(func.count()).select_from(ClientMessage)) == 0
     assert db.scalar(select(func.count()).select_from(Promise)) == 0
+
+
+def test_issue_log_history_is_carried_into_issue_events_once(db):
+    from app.models import IssueEvent
+
+    for i in (1, 2):
+        land(db, "issue_log", str(i), {
+            "issue_id": f"ref-{i}", "issue_kind": "ESCALATION", "ref": f"ref-{i}", "event": "RESOLVED",
+            "summary": "handled by AR", "detail": "", "actor": "Ana", "timestamp": "2026-11-20T02:00:00Z",
+        })  # fmt: skip
+    db.commit()
+    out = run_import(db, known_clients={}, dry_run=False)
+    assert out["issue_events"] == {"read": 2, "inserted": 2, "duplicates": 0, "skipped": 0}
+    again = run_import(db, known_clients={}, dry_run=False)
+    assert again["issue_events"]["inserted"] == 0 and again["issue_events"]["duplicates"] == 2
+    assert db.scalar(select(func.count()).select_from(IssueEvent)) == 2
