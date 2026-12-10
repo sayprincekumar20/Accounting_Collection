@@ -229,3 +229,46 @@ def test_old_n8n_history_is_served_beside_the_engine_rows(db, client):
     assert [r["run_date"] for r in client.get("/v1/compat/tables/daily_run_logs").json()["rows"]] == [
         "2026-11-18"
     ]
+
+
+def test_approval_batches_come_from_the_core_in_the_old_row_shape(db, client):
+    import json
+    from datetime import UTC, datetime
+
+    from app.models import ApprovalBatch
+
+    db.add(ApprovalBatch(
+        batch_id="b1", approved_at=datetime(2026, 12, 1, 6, 21, tzinfo=UTC), approved_by="Prince", source="dashboard",
+        client_count=1, balance_at_approval=311.12, overdue_at_approval=311.12, note="",
+        clients=[{"client_id": "ACME___x", "client_name": "ACME", "balance": 311.12, "overdue": 311.12,
+                  "invoices": [["INV-1", 300, "O"]]}],
+    ))  # fmt: skip
+    db.commit()
+    rows = client.get("/v1/compat/tables/approval_batches").json()["rows"]
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["batch_id"] == "b1" and r["approved_by"] == "Prince"
+    assert r["approved_at"] == "2026-12-01T06:21:00+00:00"
+    assert r["balance_at_approval"] == 311.12
+    assert json.loads(r["clients_json"])[0]["invoices"] == [["INV-1", 300, "O"]]
+
+
+def test_weekly_remarks_come_from_the_core(db, client):
+    from datetime import date
+
+    from app.models import WeeklyRemark
+
+    db.add(
+        WeeklyRemark(
+            client_id="ACME___x", invoice_number="INV-1", week=date(2026, 11, 30), remarks="PROMISED 12.04.26"
+        )
+    )
+    db.commit()
+    assert client.get("/v1/compat/tables/weekly_remarks").json()["rows"] == [
+        {
+            "client_id": "ACME___x",
+            "invoice_number": "INV-1",
+            "as_of": "2026-11-30",
+            "remarks": "PROMISED 12.04.26",
+        }
+    ]

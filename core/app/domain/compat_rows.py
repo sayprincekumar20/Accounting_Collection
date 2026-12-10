@@ -150,3 +150,20 @@ def retry_attempt_ids(attempts: list[ReminderAttempt]) -> set[int]:
         if seen[a.queue_id] > 1:
             out.add(a.id)
     return out
+
+
+def batch_row(b: Any) -> dict[str, Any]:
+    """One approval batch in the shape of n8n's approval_batches table (clients as JSON text)."""
+    import json
+
+    return {
+        "batch_id": b.batch_id,
+        "approved_at": _iso(b.approved_at),
+        "approved_by": b.approved_by,
+        "source": b.source,
+        "note": b.note or "",
+        "client_count": b.client_count,
+        "balance_at_approval": float(b.balance_at_approval) if b.balance_at_approval is not None else None,
+        "overdue_at_approval": float(b.overdue_at_approval) if b.overdue_at_approval is not None else None,
+        "clients_json": json.dumps(b.clients or []),
+    }

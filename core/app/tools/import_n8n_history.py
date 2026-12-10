@@ -1,7 +1,7 @@
 """Copies past conversations, promises and escalations from the landed n8n rows into the context tables.
 
 READ-ONLY toward n8n: it reads `n8n_rows` (land them first with
-    python -m app.tools.import_n8n --tables conversations,promise_history,escalations,issue_log).
+    python -m app.tools.import_n8n --tables conversations,promise_history,escalations,issue_log,weekly_remarks,approval_batches).
 Safe to run again: messages are matched by channel + external id, promises by client + time, escalations by ref.
     python -m app.tools.import_n8n_history --dry-run     # counts only
     python -m app.tools.import_n8n_history
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.approvals import company_key
 from app.domain.cycle import cycle_start
-from app.models import ClientMessage, Escalation, IssueEvent, N8nRow, Promise
+from app.models import ApprovalBatch, ClientMessage, Escalation, IssueEvent, N8nRow, Promise, WeeklyRemark
 
 HANDLED = {"handled", "resolved", "done", "closed"}
 
@@ -52,7 +52,14 @@ def run_import(
 ) -> dict[str, dict[str, int]]:
     """known_clients: client_id -> name of the clients the backend knows. owing: clients with an open balance
     (a promise whose date has passed is 'broken' for them, 'kept' for the others; None leaves it 'open')."""
-    out = {"messages": _counts(), "promises": _counts(), "escalations": _counts(), "issue_events": _counts()}
+    out = {
+        "messages": _counts(),
+        "promises": _counts(),
+        "escalations": _counts(),
+        "issue_events": _counts(),
+        "weekly_remarks": _counts(),
+        "approval_batches": _counts(),
+    }
     seen_msg = set(
         session.scalars(select(ClientMessage.external_id).where(ClientMessage.external_id.is_not(None)))
     )
@@ -143,6 +150,50 @@ def run_import(
                     issue_id=issue_id[:200], issue_kind=str(r.get("issue_kind") or "").upper()[:12],
                     ref=str(r.get("ref") or "")[:80], event=event[:12], summary=str(r.get("summary") or "")[:1000],
                     detail=str(r.get("detail") or "")[:8000], actor=str(r.get("actor") or "")[:80], at=at,
+                ))  # fmt: skip
+    seen_wr = {(w.client_id, w.invoice_number, w.week) for w in session.scalars(select(WeeklyRemark))}
+    for r in _rows(session, "weekly_remarks"):
+        c = out["weekly_remarks"]
+        c["read"] += 1
+        cid, no, week = (
+            str(r.get("client_id") or ""),
+            str(r.get("invoice_number") or ""),
+            _day(r.get("as_of")),
+        )
+        if not cid or not no or week is None:
+            c["skipped"] += 1
+        elif (cid, no, week) in seen_wr:
+            c["duplicates"] += 1
+        else:
+            c["inserted"] += 1
+            seen_wr.add((cid, no, week))
+            if not dry_run:
+                session.add(WeeklyRemark(client_id=cid[:250], invoice_number=no[:60], week=week,
+                                         remarks=str(r.get("remarks") or "")[:500]))  # fmt: skip
+    seen_b = set(session.scalars(select(ApprovalBatch.batch_id)))
+    for r in _rows(session, "approval_batches"):
+        c = out["approval_batches"]
+        c["read"] += 1
+        bid = str(r.get("batch_id") or "")
+        try:
+            clients = json.loads(str(r.get("clients_json") or "[]"))
+        except ValueError:
+            clients = None
+        when = str(r.get("approved_at") or "")
+        if not bid or not isinstance(clients, list) or not when[:4].isdigit():
+            c["skipped"] += 1
+        elif bid in seen_b:
+            c["duplicates"] += 1
+        else:
+            c["inserted"] += 1
+            seen_b.add(bid)
+            if not dry_run:
+                session.add(ApprovalBatch(
+                    batch_id=bid[:160], approved_at=_when(when), approved_by=str(r.get("approved_by") or "")[:80],
+                    source=str(r.get("source") or "n8n")[:40], client_count=len(clients),
+                    balance_at_approval=float(r.get("balance_at_approval") or 0),
+                    overdue_at_approval=float(r.get("overdue_at_approval") or 0),
+                    clients=clients, note=str(r.get("note") or "")[:500],
                 ))  # fmt: skip
     if not dry_run:
         session.commit()

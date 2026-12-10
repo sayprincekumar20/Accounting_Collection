@@ -243,6 +243,40 @@ const REMINDER_TABLES: Record<string, string> = {
   bqDZYdPyb3JaFAsM: "call_reports",
 };
 
+// Approval batches and the weekly AR remarks: kept by the backend once approvals run on it (n8n's older batches and
+// remarks are imported there). n8n is only the fallback when the backend cannot answer.
+const APPROVAL_TABLES: Record<string, string> = {
+  "5N8DS9rNc7blMkfd": "approval_batches",
+  "6YWtxR7cYbBfgkYS": "weekly_remarks",
+};
+
+async function loadApprovalTable<T>(
+  dataTableId: string,
+  q: TableQuery,
+): Promise<DataTableResult<T>> {
+  if ((await switchMode("wave1.approvals")) === "core") {
+    try {
+      const res = await coreFetch(`/v1/compat/tables/${APPROVAL_TABLES[dataTableId]}`, {
+        method: "GET",
+        actor: "dashboard",
+        timeoutMs: 60_000,
+      });
+      if (res.ok)
+        return {
+          rows: (((await res.json()) as { rows?: unknown[] }).rows ?? []) as T[],
+          truncated: false,
+        };
+      console.warn("[n8n-datatable] backend approval tables answered", res.status, ": using n8n");
+    } catch (err) {
+      console.warn(
+        "[n8n-datatable] backend approval tables unreachable: using n8n:",
+        String(err).slice(0, 120),
+      );
+    }
+  }
+  return loadTable<T>(dataTableId, q);
+}
+
 async function loadReminderTable<T>(
   dataTableId: string,
   q: TableQuery,
@@ -255,18 +289,14 @@ async function loadReminderTable<T>(
         timeoutMs: 60_000,
       });
       if (res.ok) {
+        // The backend already serves n8n's imported history beside its own rows: nothing is merged here.
         let mine = ((await res.json()) as { rows?: Record<string, unknown>[] }).rows ?? [];
         if (q.sinceDays) {
           const since = Date.now() - q.sinceDays * 86400000;
           const col = q.dateColumn ?? "timestamp";
           mine = mine.filter((r) => (new Date(String(r[col] ?? "")).getTime() || 0) >= since);
         }
-        const old = await loadTable<Record<string, unknown>>(dataTableId, q).catch(() => null);
-        const days = new Set(mine.map((r) => String(r["run_date"] ?? "")).filter(Boolean));
-        const history = (old?.rows ?? []).filter(
-          (r) => !(dataTableId === "BVGj7FvvvVsg1QxY" && days.has(String(r["run_date"] ?? ""))),
-        );
-        return { rows: [...mine, ...history] as T[], truncated: old?.truncated ?? false };
+        return { rows: mine as T[], truncated: false };
       }
       console.warn("[n8n-datatable] backend reminder logs answered", res.status, ": using n8n");
     } catch (err) {
@@ -290,7 +320,9 @@ function startLoad<T>(dataTableId: string, q: TableQuery): Promise<DataTableResu
           ? loadMessageTable<T>(dataTableId, q)
           : dataTableId in REMINDER_TABLES
             ? loadReminderTable<T>(dataTableId, q)
-            : loadTable<T>(dataTableId, q)
+            : dataTableId in APPROVAL_TABLES
+              ? loadApprovalTable<T>(dataTableId, q)
+              : loadTable<T>(dataTableId, q)
   )
     .then(async (value) => {
       const entry = { at: Date.now(), value };
