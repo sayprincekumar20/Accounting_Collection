@@ -56,6 +56,7 @@ import { Route as ApiGooglePickerConfigRouteImport } from './routes/api/google-p
 import { Route as ApiInsightsRouteImport } from './routes/api/insights'
 import { Route as ApiIssueHistoryRouteImport } from './routes/api/issue-history'
 import { Route as ApiNotificationsRouteImport } from './routes/api/notifications'
+import { Route as ApiPeriodReportRouteImport } from './routes/api/period-report'
 import { Route as ApiPromiseHistoryRouteImport } from './routes/api/promise-history'
 import { Route as ApiPromisesBoardRouteImport } from './routes/api/promises-board'
 import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-queue-list'
@@ -339,6 +340,11 @@ const ApiIssueHistoryRoute = ApiIssueHistoryRouteImport.update({
 const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
   id: '/api/notifications',
   path: '/api/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPeriodReportRoute = ApiPeriodReportRouteImport.update({
+  id: '/api/period-report',
+  path: '/api/period-report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPromiseHistoryRoute = ApiPromiseHistoryRouteImport.update({
@@ -642,6 +648,7 @@ export interface FileRoutesByFullPath {
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/period-report': typeof ApiPeriodReportRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -740,6 +747,7 @@ export interface FileRoutesByTo {
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/period-report': typeof ApiPeriodReportRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -839,6 +847,7 @@ export interface FileRoutesById {
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
   '/api/notifications': typeof ApiNotificationsRoute
+  '/api/period-report': typeof ApiPeriodReportRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -939,6 +948,7 @@ export interface FileRouteTypes {
     | '/api/insights'
     | '/api/issue-history'
     | '/api/notifications'
+    | '/api/period-report'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1037,6 +1047,7 @@ export interface FileRouteTypes {
     | '/api/insights'
     | '/api/issue-history'
     | '/api/notifications'
+    | '/api/period-report'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1135,6 +1146,7 @@ export interface FileRouteTypes {
     | '/api/insights'
     | '/api/issue-history'
     | '/api/notifications'
+    | '/api/period-report'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1234,6 +1246,7 @@ export interface RootRouteChildren {
   ApiInsightsRoute: typeof ApiInsightsRoute
   ApiIssueHistoryRoute: typeof ApiIssueHistoryRoute
   ApiNotificationsRoute: typeof ApiNotificationsRoute
+  ApiPeriodReportRoute: typeof ApiPeriodReportRoute
   ApiPromiseHistoryRoute: typeof ApiPromiseHistoryRoute
   ApiPromisesBoardRoute: typeof ApiPromisesBoardRoute
   ApiReminderQueueListRoute: typeof ApiReminderQueueListRoute
@@ -1606,6 +1619,13 @@ declare module '@tanstack/react-router' {
       path: '/api/notifications'
       fullPath: '/api/notifications'
       preLoaderRoute: typeof ApiNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/period-report': {
+      id: '/api/period-report'
+      path: '/api/period-report'
+      fullPath: '/api/period-report'
+      preLoaderRoute: typeof ApiPeriodReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/promise-history': {
@@ -2057,6 +2077,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInsightsRoute: ApiInsightsRoute,
   ApiIssueHistoryRoute: ApiIssueHistoryRoute,
   ApiNotificationsRoute: ApiNotificationsRoute,
+  ApiPeriodReportRoute: ApiPeriodReportRoute,
   ApiPromiseHistoryRoute: ApiPromiseHistoryRoute,
   ApiPromisesBoardRoute: ApiPromisesBoardRoute,
   ApiReminderQueueListRoute: ApiReminderQueueListRoute,
