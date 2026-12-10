@@ -13,9 +13,11 @@ function StatementDialog(props: {
   excluded: string[];
   canConfirm: boolean;
   who: string;
+  /** Other accounts: never sent to anyone, so the PDF is saved rather than confirmed. */
+  saveOnly?: boolean | undefined;
   onClose: () => void;
 }) {
-  const { clientId, clientName, excluded, canConfirm, who, onClose } = props;
+  const { clientId, clientName, excluded, canConfirm, who, saveOnly, onClose } = props;
   const qc = useQueryClient();
   const [phase, setPhase] = useState<Phase>("loading");
   const [url, setUrl] = useState("");
@@ -92,7 +94,7 @@ function StatementDialog(props: {
         return;
       }
       if (!res.ok) throw new Error(out.error || `Confirming failed (${res.status}).`);
-      setMessage(`Confirmed as version ${out.version ?? ""}.`);
+      setMessage(`${saveOnly ? "Saved" : "Confirmed"} as version ${out.version ?? ""}.`);
       setConfirmedId(typeof out.id === "number" ? out.id : null);
       setPhase("confirmed");
       await qc.invalidateQueries({ queryKey: ["statements"] });
@@ -109,8 +111,14 @@ function StatementDialog(props: {
           <DialogTitle>Statement for {clientName}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">
-          This is what the client will receive, with only the ticked invoices.
-          {canConfirm ? " Confirming records that you checked this PDF." : " (Preview only.)"}
+          {saveOnly
+            ? "The statement with only the chosen invoices. Saving keeps this version; nothing is sent to the client."
+            : "This is what the client will receive, with only the ticked invoices."}
+          {saveOnly
+            ? ""
+            : canConfirm
+              ? " Confirming records that you checked this PDF."
+              : " (Preview only.)"}
         </p>
         {phase === "loading" || phase === "confirming" ? (
           <p className="py-10 text-center text-sm">Please wait…</p>
@@ -152,7 +160,7 @@ function StatementDialog(props: {
               href={`/api/statements?file=${confirmedId}`}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
             >
-              Download confirmed PDF
+              {saveOnly ? "Download saved PDF" : "Download confirmed PDF"}
             </a>
           ) : null}
           {canConfirm && phase === "ready" ? (
@@ -161,12 +169,115 @@ function StatementDialog(props: {
               onClick={() => void confirm()}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
             >
-              Confirm this PDF
+              {saveOnly ? "Save this PDF" : "Confirm this PDF"}
             </button>
           ) : null}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export interface PickInvoice {
+  number: string;
+  due: string;
+  balance: number;
+}
+
+const pesoShort = (v: number) =>
+  "PHP " +
+  Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dayShort = (v: string) =>
+  v ? new Date(v).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : "";
+
+/** A dropdown of the client's open invoices with a tick box each: the ticked ones go into the PDF. */
+function InvoicePicker({
+  invoices,
+  unticked,
+  onChange,
+}: {
+  invoices: PickInvoice[];
+  unticked: Set<string>;
+  onChange: (next: Set<string>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const chosen = invoices.filter((v) => !unticked.has(v.number));
+  const total = chosen.reduce((sum, v) => sum + Number(v.balance || 0), 0);
+  const label =
+    chosen.length === invoices.length
+      ? `Invoices in PDF: all ${invoices.length}`
+      : `Invoices in PDF: ${chosen.length} of ${invoices.length}`;
+  return (
+    <span className="relative inline-block">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold hover:bg-muted"
+      >
+        {label} ▾
+      </button>
+      {open ? (
+        <div
+          className="absolute left-0 z-30 mt-1 w-80 rounded-lg border border-border bg-card p-2 text-xs shadow-lg"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
+        >
+          <div className="mb-1 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChange(new Set())}
+              className="rounded border border-border px-1.5 py-0.5 font-semibold hover:bg-muted"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange(new Set(invoices.map((v) => v.number)))}
+              className="rounded border border-border px-1.5 py-0.5 font-semibold hover:bg-muted"
+            >
+              None
+            </button>
+            <span className="ml-auto font-semibold tabular-nums">{pesoShort(total)}</span>
+          </div>
+          <ul className="max-h-64 overflow-y-auto">
+            {invoices.map((v) => (
+              <li key={v.number}>
+                <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-muted">
+                  <input
+                    type="checkbox"
+                    aria-label={`Include invoice ${v.number}`}
+                    checked={!unticked.has(v.number)}
+                    onChange={() => {
+                      const next = new Set(unticked);
+                      if (next.has(v.number)) next.delete(v.number);
+                      else next.add(v.number);
+                      onChange(next);
+                    }}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span className="font-semibold">{v.number}</span>
+                  <span className="text-muted-foreground">
+                    {v.due ? `due ${dayShort(v.due)}` : ""}
+                  </span>
+                  <span className="ml-auto tabular-nums">{pesoShort(v.balance)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 text-right">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded bg-primary px-2 py-0.5 font-semibold text-primary-foreground"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </span>
   );
 }
 
@@ -177,29 +288,54 @@ export function StatementActions(props: {
   excluded: string[];
   approved: boolean;
   getName: () => string;
-  /** Other accounts have no approval step: the PDF can be built (confirmed) without one. */
+  /** Other accounts have no approval step and are never sent anything: the PDF is built and saved without one. */
   pdfWithoutApproval?: boolean;
+  /** Other accounts: pick the invoices that go into the PDF from a dropdown. */
+  invoices?: PickInvoice[];
 }) {
-  const { clientId, clientName, excluded, approved, getName, pdfWithoutApproval } = props;
+  const { clientId, clientName, excluded, approved, getName, pdfWithoutApproval, invoices } = props;
   const { data } = useStatements();
   const [who, setWho] = useState<string | null>(null);
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const mode = data?.mode ?? "n8n";
   if (mode === "n8n") return null;
   const last = data?.latest.find((l) => l.client_id === clientId);
   const canConfirm = mode === "core" && (approved || pdfWithoutApproval === true);
+  const saveOnly = pdfWithoutApproval === true;
+  const left = [...excluded, ...[...unticked].filter((n) => !excluded.includes(n))];
+  const nothingChosen =
+    invoices !== undefined && invoices.length > 0 && unticked.size >= invoices.length;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
+      {invoices && invoices.length ? (
+        <InvoicePicker invoices={invoices} unticked={unticked} onChange={setUnticked} />
+      ) : null}
       <button
         type="button"
+        disabled={nothingChosen}
+        title={nothingChosen ? "Choose at least one invoice" : undefined}
         onClick={() => {
           const name = getName();
           if (name) setWho(name);
         }}
-        className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold hover:bg-muted"
+        className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
       >
         <FileSearch className="h-3 w-3" /> Preview statement
       </button>
-      {canConfirm ? (
+      {canConfirm && saveOnly ? (
+        last ? (
+          <a
+            href={`/api/statements?file=${last.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[10px] font-semibold text-primary hover:underline"
+          >
+            Saved PDF v{last.version} · {last.confirmed_by} · {dayShort(last.confirmed_at)}
+          </a>
+        ) : (
+          <span className="text-[10px] text-muted-foreground">No PDF saved yet</span>
+        )
+      ) : canConfirm ? (
         last ? (
           <span className="text-[10px] font-semibold text-primary">
             PDF v{last.version} confirmed by {last.confirmed_by}
@@ -212,8 +348,9 @@ export function StatementActions(props: {
         <StatementDialog
           clientId={clientId}
           clientName={clientName}
-          excluded={excluded}
+          excluded={left}
           canConfirm={canConfirm}
+          saveOnly={saveOnly}
           who={who}
           onClose={() => setWho(null)}
         />
