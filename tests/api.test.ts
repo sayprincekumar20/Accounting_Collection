@@ -328,24 +328,31 @@ describe("Contact Approvals: 5+ branch accounts", () => {
   });
 });
 
-describe("cycleStart (reminder cycle = Wednesday 00:00 Manila)", async () => {
+describe("cycleStart (reminder week = Monday 00:00 to Sunday 23:59 Manila)", async () => {
   const { cycleStart } = await import("../src/lib/client-activity");
+  const { approvalCounts } = await import("../src/lib/cycle");
   const manila = (iso: string) => new Date(iso + "+08:00");
-  it("returns the most recent Wednesday 00:00 Manila for every weekday", () => {
-    const wed = manila("2026-11-04T00:00:00").toISOString();
+  it("returns the most recent Monday 00:00 Manila for every day of the week", () => {
+    const mon = manila("2026-11-09T00:00:00").toISOString();
     for (const d of [
-      "2026-11-04T00:00:01",
-      "2026-11-04T23:59:00",
-      "2026-11-06T12:00:00",
-      "2026-11-10T23:59:59",
+      "2026-11-09T00:00:01",
+      "2026-11-10T23:59:00",
+      "2026-11-13T12:00:00",
+      "2026-11-15T23:59:59",
     ]) {
-      expect(cycleStart(manila(d)).toISOString()).toBe(wed);
+      expect(cycleStart(manila(d)).toISOString()).toBe(mon);
     }
   });
-  it("Tuesday still belongs to the previous cycle", () => {
-    expect(cycleStart(manila("2026-11-03T10:00:00")).toISOString()).toBe(
-      manila("2026-10-28T00:00:00").toISOString(),
+  it("Sunday still belongs to its week; Monday starts the next", () => {
+    expect(cycleStart(manila("2026-11-08T10:00:00")).toISOString()).toBe(
+      manila("2026-11-02T00:00:00").toISOString(),
     );
+  });
+  it("an approval made on the weekend counts for the next week", () => {
+    const week = manila("2026-11-09T00:00:00").getTime();
+    expect(approvalCounts(manila("2026-11-07T10:00:00").getTime(), week)).toBe(true); // Saturday
+    expect(approvalCounts(manila("2026-11-06T23:59:00").getTime(), week)).toBe(false); // Friday
+    expect(approvalCounts(manila("2026-11-10T09:00:00").getTime(), week)).toBe(true);
   });
 });
 

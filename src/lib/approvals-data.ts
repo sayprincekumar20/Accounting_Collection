@@ -1,6 +1,7 @@
 // Shared loader for the Contact Approvals list: every active client with unpaid invoices, its contact, amounts,
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
+import { approvalCounts } from "@/lib/cycle";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { isEmployeeOwner, isJacksonLim, parseEmployeeOwners } from "@/lib/account-class";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
@@ -46,8 +47,8 @@ export async function loadApprovalItems() {
     fetchAllDataTableRows<Row>(APPROVALS).catch(() => [] as Row[]),
     loadActivityTables(),
   ]);
-  // An approval is valid for ONE reminder cycle only (Wednesday 00:00 to Tuesday, Manila):
-  // every new cycle, Accounting approves again.
+  // An approval is valid for ONE reminder week only (Monday 00:00 to Sunday, Manila; a weekend approval counts for the
+  // next week): every new week, Accounting approves again.
   const cycle = cycleStart();
   const cycleMs = cycle.getTime();
   const employeeOwners = parseEmployeeOwners(process.env["EMPLOYEE_OWNERS"]);
@@ -118,7 +119,7 @@ export async function loadApprovalItems() {
       }
       const a = byCompany.get(companyKey(c["client_id"]));
       const everApproved = !!(a && (a["approved"] === true || s(a["approved"]) === "true"));
-      const approvedThisCycle = everApproved && ms(a?.["approved_at"]) >= cycleMs;
+      const approvedThisCycle = everApproved && approvalCounts(ms(a?.["approved_at"]), cycleMs);
       const act = activityFor(s(c["client_id"]));
       const employee =
         c["employee_account"] === true ||

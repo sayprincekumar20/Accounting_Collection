@@ -1,3 +1,4 @@
+import { approvalCounts } from "@/lib/cycle";
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
@@ -68,7 +69,7 @@ export const Route = createFileRoute("/api/client-snapshot")({
           const approvedThisCycle =
             !!approval &&
             (approval["approved"] === true || s(approval["approved"]) === "true") &&
-            (new Date(s(approval["approved_at"])).getTime() || 0) >= cycle;
+            approvalCounts(new Date(s(approval["approved_at"])).getTime() || 0, cycle);
           const latestPromise = promises
             .filter((p) => companyKey(p["client_id"]) === k)
             .sort((a, b) =>

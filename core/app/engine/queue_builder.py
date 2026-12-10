@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.domain.cycle import cycle_start
+from app.domain.cycle import approval_counts, cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.fix_help import help_for
 from app.domain.sales_team import is_employee_owner, name_key
@@ -34,7 +34,7 @@ def _approved(
     out = []
     for i in g.invoices:
         a = approvals.get(i.old_company_key)
-        if not (a and a.approved and a.approved_at and a.approved_at >= start):
+        if not (a and a.approved and approval_counts(a.approved_at, start)):
             continue
         if i.number in {str(x) for x in (a.excluded_invoices or [])}:
             continue
@@ -53,8 +53,7 @@ def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool
         (a := approvals.get(i.old_company_key))
         and a.approved
         and a.allow_multibranch
-        and a.approved_at
-        and a.approved_at >= start
+        and approval_counts(a.approved_at, start)
         for i in g.invoices
     )
 

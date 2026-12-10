@@ -1,5 +1,6 @@
 // AI assistant: the registered actions (Phase 1: read-only data tools + dashboard navigation).
 // Every tool reads the same n8n data tables as the dashboard pages and returns compact results.
+import { approvalCounts } from "@/lib/cycle";
 import { z } from "zod";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
@@ -87,7 +88,7 @@ async function loadCore() {
   for (const a of approvals)
     if (
       (a["approved"] === true || s(a["approved"]) === "true") &&
-      (new Date(s(a["approved_at"])).getTime() || 0) >= cycle
+      approvalCounts(new Date(s(a["approved_at"])).getTime() || 0, cycle)
     )
       approved.set(s(a["company_key"]).toLowerCase(), a);
   const pk = (c: Row) =>

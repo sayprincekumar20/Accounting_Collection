@@ -75,12 +75,12 @@ const client = (id: string, invoices: unknown[], extra: Record<string, unknown> 
 });
 
 describe("batch windows", () => {
-  it("a weekly cycle ends on the next Wednesday 00:00 Manila", () => {
+  it("a weekly cycle ends on the next Monday 00:00 Manila", () => {
     expect(new Date(cycleEnd(T("2026-11-12T04:27:05Z"))).toISOString()).toBe(
-      "2026-11-17T16:00:00.000Z",
+      "2026-11-15T16:00:00.000Z",
     );
-    expect(new Date(cycleEnd(T("2026-11-11T08:38:31Z"))).toISOString()).toBe(
-      "2026-11-17T16:00:00.000Z",
+    expect(new Date(cycleEnd(T("2026-11-15T15:59:00Z"))).toISOString()).toBe(
+      "2026-11-15T16:00:00.000Z",
     );
   });
   it("a client approved again in a later batch: the earlier batch stops at that approval", () => {

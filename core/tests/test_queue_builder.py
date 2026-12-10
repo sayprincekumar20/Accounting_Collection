@@ -20,7 +20,9 @@ from app.models import (
     SalesTeamMember,
 )
 
-NOW = datetime(2026, 12, 9, 5, 0, tzinfo=UTC)  # Wednesday 13:00 Manila; the cycle started Tue 16:00 UTC
+NOW = datetime(
+    2026, 12, 9, 5, 0, tzinfo=UTC
+)  # Wednesday 13:00 Manila; the week started Monday Dec 7 (Sun 16:00 UTC)
 S = Settings()
 
 
@@ -134,10 +136,19 @@ def test_an_approved_group_is_pending_with_a_text_and_a_call_and_only_approved_i
 def test_an_approval_from_last_week_does_not_count(db):
     seed(db)
     a = db.get(Approval, "famous group")
-    a.approved_at = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)  # Tuesday 23:00 Manila, before the cycle
+    a.approved_at = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)  # Friday Dec 4 23:00 Manila: last week
     db.commit()
     build(db)
     assert {k[1] for k in rows(db)} == {"WAITING_APPROVAL"}
+
+
+def test_an_approval_made_on_the_weekend_before_counts_for_this_week(db):
+    seed(db)
+    a = db.get(Approval, "famous group")
+    a.approved_at = datetime(2026, 12, 5, 2, 0, tzinfo=UTC)  # Saturday Dec 5 10:00 Manila
+    db.commit()
+    build(db)
+    assert {k[1] for k in rows(db)} == {"PENDING"}
 
 
 def test_no_approval_means_waiting_for_approval_with_nothing_frozen(db):
@@ -300,7 +311,7 @@ def test_an_unlock_from_last_week_does_not_count(db):
     db.add(SalesTeamMember(name_key="carla", full_name="Carla", user_id="u1"))
     a = db.get(Approval, "famous group")
     a.allow_multibranch = True
-    a.approved_at = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)
+    a.approved_at = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)  # Friday Dec 4 23:00 Manila: last week
     db.commit()
     build(db)
     assert {r.reason_code for r in rows(db).values()} == {"PDF_ONLY"}

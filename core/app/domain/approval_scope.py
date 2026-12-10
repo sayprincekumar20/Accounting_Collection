@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from app.domain.common import num, s
+from app.domain.cycle import approval_counts
 from app.domain.groups import MIN_BRANCHES, company_key, parent_key
 
 ALL = {"pdf": True, "text": True, "call": True}
@@ -49,7 +50,7 @@ def approved_scope(
     """The invoices of the client that the agents may deal with, each with the channels Accounting allowed."""
     blocked = _blocked(client)
     approved_at = approval.get("approved_at") if approval else None
-    approved = bool(approval and approval.get("approved") and approved_at and approved_at >= cycle_start)
+    approved = bool(approval and approval.get("approved") and approval_counts(approved_at, cycle_start))
     expired = bool(approval and approval.get("approved") and not approved)
     # 5+ branch accounts are PDF only unless Accounting unlocked them with this cycle's approval.
     multibranch = multibranch and not (approved and bool((approval or {}).get("allow_multibranch")))
@@ -114,7 +115,7 @@ def _reply_context(
     if blocked:
         return {"source": "none", "reason": blocked, "invoices": []}
     newest = history[0] if history else None
-    if newest and not newest["approved"] and newest["approved_at"] >= cycle_start:
+    if newest and not newest["approved"] and approval_counts(newest["approved_at"], cycle_start):
         return {
             "source": "none",
             "reason": "Accounting removed the approval this cycle: hand to the AR team",

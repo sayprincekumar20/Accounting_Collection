@@ -77,11 +77,11 @@ export function parseBatch(r: Row): Batch | null {
   };
 }
 
-/** The end of the weekly cycle that contains `ms`: the next Wednesday 00:00 Manila (strictly after). */
+/** The end of the weekly cycle that contains `ms`: the next Monday 00:00 Manila (strictly after). */
 export function cycleEnd(ms: number): number {
   const local = new Date(ms + MANILA);
-  const day = local.getUTCDay(); // 0 Sunday .. 3 Wednesday
-  const add = (3 - day + 7) % 7 || 7;
+  const day = local.getUTCDay(); // 0 Sunday .. 1 Monday
+  const add = (1 - day + 7) % 7 || 7;
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + add);
   return midnight - MANILA;
 }

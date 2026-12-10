@@ -1,9 +1,16 @@
-// The weekly cycle starts Wednesday 00:00 Manila. Pure (no server code), usable in pages and on the server.
+// The weekly cycle runs Monday 00:00 to Sunday 23:59 Manila (Prince, 10 Dec 2026; it ran Wednesday to Tuesday before).
+// Pure (no server code), usable in pages and on the server.
 export function cycleStart(now: Date = new Date()): Date {
   const manila = new Date(now.getTime() + 8 * 3600000);
-  const back = (manila.getUTCDay() - 3 + 7) % 7; // 3 = Wednesday
+  const back = (manila.getUTCDay() + 6) % 7; // days since Monday
   return new Date(
     Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth(), manila.getUTCDate() - back) -
       8 * 3600000,
   );
+}
+
+/** An approval made on Saturday or Sunday counts for the next week (its own week has no sending day left). */
+const WEEKEND_MS = 2 * 86400000;
+export function approvalCounts(approvedMs: number, weekStartMs: number): boolean {
+  return approvedMs > 0 && approvedMs >= weekStartMs - WEEKEND_MS;
 }
