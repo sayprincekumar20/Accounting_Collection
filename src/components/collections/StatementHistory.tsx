@@ -26,6 +26,9 @@ function Row({ s }: { s: LatestStatement }) {
     <li className="flex flex-wrap items-center gap-x-2">
       <a
         href={`/api/statements?file=${s.id}`}
+        target="_blank"
+        rel="noreferrer"
+        title="Open a preview of this statement"
         className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
       >
         <FileText className="h-3 w-3" /> {one(s)}

@@ -54,7 +54,8 @@ export const Route = createFileRoute("/api/statements")({
               status: 200,
               headers: {
                 "Content-Type": "application/pdf",
-                "Content-Disposition": `attachment; filename*=UTF-8''${name}`,
+                // a preview in the browser (its PDF viewer still lets staff download it), not a direct download
+                "Content-Disposition": `inline; filename*=UTF-8''${name}`,
                 "Cache-Control": "no-store",
               },
             });
