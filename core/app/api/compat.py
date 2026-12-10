@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.compat_rows import (
+    batch_row,
     conversation_row,
     daily_run_row,
     escalation_row,
@@ -17,6 +18,7 @@ from app.domain.compat_rows import (
     retry_attempt_ids,
 )
 from app.models import (
+    ApprovalBatch,
     ClientMessage,
     EngineCounter,
     EngineCycle,
@@ -25,6 +27,7 @@ from app.models import (
     Promise,
     ReminderAttempt,
     ReminderQueue,
+    WeeklyRemark,
 )
 from app.security import require_service
 
@@ -80,6 +83,16 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
         return {
             "rows": out + [r for r in _history(session, "daily_run_logs") if r.get("run_date") not in known]
         }
+    if name == "approval_batches":  # every approval action (dashboard or AI assistant), newest first
+        stmt = select(ApprovalBatch).order_by(ApprovalBatch.approved_at.desc())
+        return {"rows": [batch_row(b) for b in session.scalars(stmt.limit(LIMIT))]}
+    if name == "weekly_remarks":
+        stmt = select(WeeklyRemark).order_by(WeeklyRemark.week.desc(), WeeklyRemark.id)
+        return {"rows": [
+            {"client_id": w.client_id, "invoice_number": w.invoice_number, "as_of": w.week.isoformat(),
+             "remarks": w.remarks}
+            for w in session.scalars(stmt.limit(LIMIT))
+        ]}  # fmt: skip
     if name == "call_reports":  # the core builds no sheets: only the reports landed from n8n
         return {"rows": _history(session, "call_reports")[:LIMIT]}
     raise HTTPException(status_code=404, detail=f"No compat table '{name}'")

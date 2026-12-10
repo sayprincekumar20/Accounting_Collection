@@ -70,20 +70,12 @@ describe("Reminder logs: which engine message_logs, daily_run_logs and call_repo
     expect(coreCalls()).toHaveLength(0);
   });
 
-  it("on core the backend's rows come first and n8n's older history is kept", async () => {
+  it("on core only the backend is read: it already serves n8n's history, so nothing shows twice", async () => {
     mode = "core";
-    expect(await sources(MESSAGE_LOGS)).toEqual(["core", "n8n"]);
-    expect(await sources(CALL_REPORTS)).toEqual(["n8n"]);
-    expect(coreCalls().map((u) => u.split("/").pop())).toEqual(["message_logs", "call_reports"]);
-  });
-
-  it("a run day that both engines have is shown once, from the backend", async () => {
-    mode = "core";
-    const rows = await read(DAILY_RUNS);
-    expect(rows.map((r) => [r.run_date, r.source])).toEqual([
-      ["2026-12-03", "core"],
-      ["2026-11-26", "n8n"],
-    ]);
+    expect(await sources(MESSAGE_LOGS)).toEqual(["core"]);
+    expect(await sources(DAILY_RUNS)).toEqual(["core"]);
+    expect(await sources(CALL_REPORTS)).toEqual([]);
+    expect(urls.some((u) => u.includes("n8n.cloud"))).toBe(false);
   });
 
   it("without an n8n key (n8n retired) the backend's rows alone are used", async () => {

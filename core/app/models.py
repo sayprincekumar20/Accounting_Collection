@@ -140,6 +140,20 @@ class ApprovalBatch(Base):
     note: Mapped[str] = mapped_column(String(500), default="")
 
 
+class WeeklyRemark(Base):
+    """The remarks an invoice carried in one weekly AR report (week = its Monday), read next week as "remarks from last
+    week". Replaces n8n's weekly_remarks table."""
+
+    __tablename__ = "weekly_remarks"
+    __table_args__ = (UniqueConstraint("client_id", "invoice_number", "week", name="uq_weekly_remarks"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(250), index=True)
+    invoice_number: Mapped[str] = mapped_column(String(60))
+    week: Mapped[Any] = mapped_column(Date, index=True)
+    remarks: Mapped[str] = mapped_column(String(500), default="")
+
+
 class IssueEvent(Base):
     """History of an escalation or a system notification: the AI's diagnosis, actions, status changes and the
     final resolution, with who and when (replaces n8n's issue_log table)."""

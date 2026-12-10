@@ -116,3 +116,32 @@ def test_issue_log_history_is_carried_into_issue_events_once(db):
     again = run_import(db, known_clients={}, dry_run=False)
     assert again["issue_events"]["inserted"] == 0 and again["issue_events"]["duplicates"] == 2
     assert db.scalar(select(func.count()).select_from(IssueEvent)) == 2
+
+
+def test_old_weekly_remarks_are_carried_in_once(db):
+    from app.models import WeeklyRemark
+
+    land(db, "weekly_remarks", "1", {"client_id": CID, "invoice_number": "INV-1", "as_of": "2026-11-23",
+                                      "remarks": "NO ACTION THIS WEEK"})  # fmt: skip
+    db.commit()
+    out = run_import(db, known_clients={}, dry_run=False)
+    assert out["weekly_remarks"]["inserted"] == 1
+    assert run_import(db, known_clients={}, dry_run=False)["weekly_remarks"]["duplicates"] == 1
+    assert db.scalar(select(func.count()).select_from(WeeklyRemark)) == 1
+
+
+def test_old_approval_batches_are_carried_in_once(db):
+    from app.models import ApprovalBatch
+
+    land(db, "approval_batches", "1", {
+        "batch_id": "2026-11-12T03:00:00Z|prince", "approved_at": "2026-11-12T03:00:00Z", "approved_by": "prince",
+        "source": "dashboard", "client_count": 1, "balance_at_approval": 300, "overdue_at_approval": 300, "note": "",
+        "clients_json": '[{"client_id": "ACME___x", "invoices": [["INV-1", 300, "O"]]}]',
+    })  # fmt: skip
+    land(db, "approval_batches", "2", {"batch_id": "", "approved_at": "bad"})
+    db.commit()
+    out = run_import(db, known_clients={}, dry_run=False)
+    assert out["approval_batches"] == {"read": 2, "inserted": 1, "duplicates": 0, "skipped": 1}
+    assert run_import(db, known_clients={}, dry_run=False)["approval_batches"]["duplicates"] == 1
+    b = db.scalar(select(ApprovalBatch))
+    assert b.approved_by == "prince" and b.clients[0]["invoices"] == [["INV-1", 300, "O"]]

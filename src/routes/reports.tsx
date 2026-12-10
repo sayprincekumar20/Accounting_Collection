@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
 import { BatchReports } from "@/components/reports/BatchReports";
+import { PeriodReports } from "@/components/reports/PeriodReports";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { LogFilterBar, useLogFilters } from "@/components/collections/LogFilters";
 
@@ -281,13 +282,17 @@ function ReportsPage() {
       ) : null}
 
       <div className="mt-5">
+        <PeriodReports />
+      </div>
+
+      <div className="mt-5">
         <BatchReports />
       </div>
 
       <div className="mt-5">
         <Panel
-          title="Daily run log"
-          description="Every recorded run. Click a run to see its details above."
+          title="Run log (archive)"
+          description="Each queue build: one row per weekly engine cycle, plus the older n8n daily runs. Click a run to see its details above."
           action={
             <button
               type="button"
@@ -465,8 +470,8 @@ function ReportsPage() {
 
       <div className="mt-6">
         <Panel
-          title="AR reports (from /call and weekly runs)"
-          description="Built after every /call run: AS OF date, TOTAL, overdue and current, every open invoice with aging, remarks, promise and escalation. Open in Google Sheets or download as Excel (sign in with your @rareglobalfood.com Google account)."
+          title="AR reports (archive, n8n)"
+          description="Older Google Sheet reports built by n8n before the switch to the new backend; new weekly AR reports are the Weekly download above. Built after every /call run: AS OF date, TOTAL, overdue and current, every open invoice with aging, remarks, promise and escalation. Open in Google Sheets or download as Excel (sign in with your @rareglobalfood.com Google account)."
         >
           {(callReports ?? []).length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">
