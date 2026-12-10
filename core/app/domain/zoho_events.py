@@ -1,6 +1,6 @@
 """Turning whatever Zoho posts into one plain event. Zoho's webhook body depends on how the rule was set up, so this
 accepts the shapes Zoho actually produces: a JSON object (with the record under `invoice` / `account` / ...), the same
-JSON wrapped as a string in `JSONString`, or the record fields at the top level."""
+JSON wrapped as a string in `JSONString` or `payload`, or the record fields at the top level."""
 
 import json
 from typing import Any
@@ -16,7 +16,7 @@ KINDS = {
 
 
 def _unwrap(body: dict[str, Any]) -> dict[str, Any]:
-    raw = body.get("JSONString") or body.get("jsonstring")
+    raw = body.get("JSONString") or body.get("jsonstring") or body.get("payload")
     if isinstance(raw, str):
         try:
             inner = json.loads(raw)
