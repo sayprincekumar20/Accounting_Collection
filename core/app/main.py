@@ -19,6 +19,7 @@ from app.api import (
     health,
     issues,
     logs,
+    reports,
     sales_team,
     statements,
     switches,
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(sales_team.router)
     app.include_router(compat.router)
     app.include_router(engine.router)
+    app.include_router(reports.router)
     return app
 
 
