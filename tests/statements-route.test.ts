@@ -122,8 +122,8 @@ describe("Statement preview and confirmation: the route", () => {
     const ok = await getFile("7");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("Content-Disposition")).toBe(
-      "attachment; filename*=UTF-8''ACME%20-%20Statement.pdf",
-    );
+      "inline; filename*=UTF-8''ACME%20-%20Statement.pdf",
+    ); // opens as a preview; the browser's PDF viewer still offers a download
     expect((await getFile("../x")).status).toBe(400);
     mode = "n8n";
     clearSwitchCache();

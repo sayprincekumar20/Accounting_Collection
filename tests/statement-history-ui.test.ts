@@ -63,6 +63,7 @@ describe("Statement PDFs the client was sent", () => {
     const link = await screen.findByText(/Statement v3/);
     expect(link.textContent).toContain("2 invoices");
     expect(link.closest("a")?.getAttribute("href")).toBe("/api/statements?file=7");
+    expect(link.closest("a")?.getAttribute("target")).toBe("_blank"); // a preview in a new tab
     expect(screen.getByText("Drive").getAttribute("href")).toContain("/d/d1/");
     expect(screen.queryByText(/Statement PDF/)).toBeNull();
   });
