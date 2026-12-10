@@ -272,3 +272,47 @@ def test_weekly_remarks_come_from_the_core(db, client):
             "remarks": "PROMISED 12.04.26",
         }
     ]
+
+
+def test_queue_rows_show_the_fallback_next_in_line_and_the_one_in_use(db, client):
+    from datetime import timedelta
+
+    from app.models import EngineCycle, ReminderAttempt, ReminderQueue
+
+    start = WHEN.replace(hour=0)
+    cur = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open")
+    db.add(cur)
+    db.flush()
+    fresh = ReminderQueue(cycle_id=cur.id, group_key="A", kind="TEXT", channel="viber", status="PENDING",
+                          contact_number="09171234567", priority=1)  # fmt: skip
+    moved = ReminderQueue(cycle_id=cur.id, group_key="B", kind="TEXT", channel="whatsapp", status="SENT",
+                          contact_number="09171234567", priority=2)  # fmt: skip
+    nomobile = ReminderQueue(cycle_id=cur.id, group_key="C", kind="TEXT", channel="viber", status="PENDING",
+                             contact_number="", priority=3)  # fmt: skip
+    call = ReminderQueue(cycle_id=cur.id, group_key="A", kind="CALL", channel="voice", status="PENDING",
+                         contact_number="09171234567", priority=4)  # fmt: skip
+    db.add_all([fresh, moved, nomobile, call])
+    db.flush()
+    db.add(ReminderAttempt(queue_id=moved.id, channel="viber", provider="telerivet", started_at=WHEN,
+                           outcome="FAILED", dry_run=False))  # fmt: skip
+    db.commit()
+    rows = {
+        (r["client_id"], r["kind"]): r
+        for r in client.get("/v1/compat/queue", headers={"X-API-Key": "test-key"}).json()["queue"]
+    }
+    a = rows[("A", "TEXT")]
+    assert (a["preferred_channel"], a["fallback_channel"], a["fallback_status"]) == (
+        "VIBER",
+        "WHATSAPP",
+        "STANDBY",
+    )
+    b = rows[("B", "TEXT")]
+    assert (b["preferred_channel"], b["fallback_channel"], b["fallback_status"]) == (
+        "VIBER",
+        "WHATSAPP",
+        "SENT",
+    )
+    c = rows[("C", "TEXT")]
+    assert (c["fallback_channel"], c["fallback_status"]) == ("", "")  # no mobile number: no fallback
+    v = rows[("A", "CALL")]
+    assert (v["preferred_channel"], v["fallback_channel"]) == ("VOICE", "")

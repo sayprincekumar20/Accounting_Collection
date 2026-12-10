@@ -1,6 +1,7 @@
 import {
   agentState,
   amountOnce,
+  byClient,
   isInQueue,
   matchesQueueFilter,
   QUEUE_FILTERS,
@@ -47,6 +48,7 @@ export const Route = createFileRoute("/queue")({
 
 interface QueueRow {
   queue_id: string;
+  kind?: string;
   client_id: string;
   client_name: string;
   contact_person: string;
@@ -83,6 +85,34 @@ function shortDate(v: string | null | undefined) {
   } catch {
     return v;
   }
+}
+
+/** One channel of a client's line: the channel, what the agent did with it, and the engine status. */
+function ChannelCell({ row, empty }: { row: QueueRow | undefined; empty: string }) {
+  if (!row) return <span className="text-xs text-muted-foreground">{empty}</span>;
+  const a = agentState(row);
+  return (
+    <div className="text-xs">
+      {row.preferred_channel ? (
+        <ChannelBadge channel={row.preferred_channel.toLowerCase()} />
+      ) : (
+        <span className="text-muted-foreground">None available</span>
+      )}
+      <span className="mt-1 block font-semibold">{a.label}</span>
+      {a.note ? <span className="block text-muted-foreground">{a.note}</span> : null}
+      <span className="mt-1 inline-block">
+        <StatusPill status={row.queue_status.toLowerCase()} />
+      </span>
+    </div>
+  );
+}
+
+function fallbackNote(status: string) {
+  const s = String(status ?? "").toUpperCase();
+  if (s === "STANDBY" || !s) return "used only if the text fails";
+  if (s === "SENT" || s === "DELIVERED") return "used instead: sent";
+  if (s === "FAILED") return "used instead: failed too";
+  return "now in use";
 }
 
 function useQueue() {
@@ -151,12 +181,15 @@ function QueuePage() {
   );
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  // One line per client: its text row and its call row side by side. Counts are clients, not rows.
+  const entries = byClient(visible);
+  const clients = (rows: QueueRow[]) => new Set(rows.map((q) => q.client_id)).size;
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const paged = visible.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const paged = entries.slice(safePage * pageSize, (safePage + 1) * pageSize);
   useEffect(() => {
     setPage(0);
-  }, [visible.length, pageSize]);
+  }, [entries.length, pageSize]);
   const toggle = (st: string) => setFilters({ status: filters.status === st ? "all" : st });
 
   return (
@@ -209,7 +242,7 @@ function QueuePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label="Approved, in queue"
-          value={String(approved.length)}
+          value={String(clients(approved))}
           hint={peso(amountOnce(approved))}
           tone="primary"
           onClick={() => setFilters({ status: "all" })}
@@ -217,27 +250,27 @@ function QueuePage() {
         />
         <StatCard
           label="Agent has not tried yet"
-          value={String(notYet.length)}
+          value={String(clients(notYet))}
           hint={peso(amountOnce(notYet))}
           onClick={() => toggle("q_NOTYET")}
           active={filters.status === "q_NOTYET"}
         />
         <StatCard
           label="Agent tried: sent"
-          value={String(sent.length)}
+          value={String(clients(sent))}
           onClick={() => toggle("q_SENT")}
           active={filters.status === "q_SENT"}
         />
         <StatCard
           label="Tried, failed"
-          value={String(triedOnly.length)}
+          value={String(clients(triedOnly))}
           hint="needs a retry"
           onClick={() => toggle("q_FAILED")}
           active={filters.status === "q_FAILED"}
         />
         <StatCard
           label="Waiting on quota"
-          value={String(waiting.length)}
+          value={String(clients(waiting))}
           hint={peso(amountOnce(waiting))}
           onClick={() => toggle("q_WAITING_QUOTA")}
           active={filters.status === "q_WAITING_QUOTA"}
@@ -250,8 +283,8 @@ function QueuePage() {
           filters={filters}
           onChange={setFilters}
           onClear={clearFilters}
-          shown={visible.length}
-          total={wanted === "" ? approved.length : queue.length}
+          shown={entries.length}
+          total={wanted === "all" ? clients(approved) : clients(queue)}
           statusOptions={QUEUE_STATUSES}
           rangeLabel="Any activity date"
           searchPlaceholder="Search client, contact, invoice, channel…"
@@ -271,75 +304,74 @@ function QueuePage() {
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                   <th className="px-4 py-2.5 font-semibold">Client</th>
-                  <th className="px-4 py-2.5 font-semibold">Preferred</th>
+                  <th className="px-4 py-2.5 font-semibold">Text message</th>
                   <th className="px-4 py-2.5 font-semibold">Fallback</th>
+                  <th className="px-4 py-2.5 font-semibold">Call</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
                   <th className="px-4 py-2.5 font-semibold">Due</th>
                   <th className="px-4 py-2.5 font-semibold">Planned day</th>
-                  <th className="px-4 py-2.5 font-semibold">Agent</th>
-                  <th className="px-4 py-2.5 font-semibold">Sent</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Last sent</th>
                   <th className="px-4 py-2.5 font-semibold">Source</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {paged.map((q) => (
-                  <tr key={q.queue_id} className="hover:bg-muted/60">
-                    <td className="px-4 py-3 font-semibold">{q.client_name}</td>
-                    <td className="px-4 py-3">
-                      {!q.preferred_channel ? (
-                        <span className="text-xs text-muted-foreground">None available</span>
-                      ) : (
-                        <ChannelBadge channel={q.preferred_channel.toLowerCase()} />
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {q.fallback_channel ? (
-                        <ChannelBadge channel={q.fallback_channel.toLowerCase()} />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {peso(q.collection_amount)}
-                    </td>
-                    <td className="px-4 py-3">{shortDate(q.due_date)}</td>
-                    <td className="px-4 py-3 text-xs">
-                      {(() => {
-                        const p = plannedDayLabel(q.planned_day ?? "", q.planned_by ?? "");
-                        return p.day ? (
+                {paged.map((c) => {
+                  const q = (c.text ?? c.call)!;
+                  const p = plannedDayLabel(q.planned_day ?? "", q.planned_by ?? "");
+                  return (
+                    <tr key={c.rows.map((r) => r.queue_id).join("-")} className="hover:bg-muted/60">
+                      <td className="px-4 py-3">
+                        <span className="font-semibold">{q.client_name}</span>
+                        {q.contact_person ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {q.contact_person}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <ChannelCell row={c.text} empty="No text channel" />
+                      </td>
+                      <td className="px-4 py-3">
+                        {c.text?.fallback_channel ? (
+                          <>
+                            <ChannelBadge channel={c.text.fallback_channel.toLowerCase()} />
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              {fallbackNote(c.text.fallback_status)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <ChannelCell row={c.call} empty="No call" />
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {peso(q.collection_amount)}
+                      </td>
+                      <td className="px-4 py-3">{shortDate(q.due_date)}</td>
+                      <td className="px-4 py-3 text-xs">
+                        {p.day ? (
                           <>
                             <span className="font-semibold">{p.day}</span>
                             <span className="block text-muted-foreground">{p.why}</span>
                           </>
                         ) : (
                           <span className="text-muted-foreground">—</span>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className="font-semibold">{agentState(q).label}</span>
-                      {agentState(q).note ? (
-                        <span className="block text-muted-foreground">{agentState(q).note}</span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {q.sent_date ? shortDate(q.sent_date) : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusPill status={q.queue_status.toLowerCase()} />
-                    </td>
-                    <td className="px-4 py-3 text-xs font-semibold">
-                      {q.trigger_source ? sourceLabel(q.trigger_source, q.requested_by) : "—"}
-                    </td>
-                  </tr>
-                ))}
-                {!isLoading && visible.length === 0 ? (
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {c.sentDate ? shortDate(c.sentDate) : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold">
+                        {q.trigger_source ? sourceLabel(q.trigger_source, q.requested_by) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!isLoading && entries.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={10}
-                      className="px-4 py-8 text-center text-sm text-muted-foreground"
-                    >
+                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
                       No queue entries match.
                     </td>
                   </tr>
@@ -348,7 +380,7 @@ function QueuePage() {
             </table>
           </div>
           <Pager
-            total={visible.length}
+            total={entries.length}
             page={safePage}
             pageSize={pageSize}
             onPage={setPage}
