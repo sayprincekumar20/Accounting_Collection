@@ -216,6 +216,18 @@ export function openInvoices(c: Row | undefined): { no: string; inv: Row; branch
   return out;
 }
 
+/** The client's open invoices that belong to this approval: only those saved with the batch (a newer invoice is
+ * not part of it). Batches saved before the invoice list existed keep every open invoice. */
+export function approvedOpenInvoices(
+  c: Row | undefined,
+  bc: BatchClient | undefined,
+): { no: string; inv: Row; branch: Row }[] {
+  const open = openInvoices(c);
+  if (!bc?.invoices) return open;
+  const approved = new Set(bc.invoices.map((x) => x[0]));
+  return open.filter((x) => approved.has(x.no));
+}
+
 export function clientOutcome(a: {
   batch: Batch;
   bc: BatchClient;
@@ -324,7 +336,7 @@ export function clientOutcome(a: {
   const escalation_status = lastEsc ? (s(lastEsc["status"]) || "OPEN").replace("_", " ") : "";
 
   // Collection since approval: balance then (saved with the batch) vs balance now (Clients table).
-  const open = openInvoices(a.client);
+  const open = approvedOpenInvoices(a.client, a.bc);
   const nowBal = a.client
     ? s(a.client["status"]).toUpperCase() === "INACTIVE"
       ? 0
@@ -554,7 +566,10 @@ export function batchReportRows(a: {
       o.collected,
       o.outcome,
     ];
-    const open = openInvoices(c);
+    const open = approvedOpenInvoices(
+      c,
+      a.batch.clients.find((b) => b.client_id === o.client_id),
+    );
     for (const { no, inv, branch } of open) {
       const bal = num(inv["balance"]);
       const isCurrent = s(inv["status"]).toUpperCase() === "CURRENT";

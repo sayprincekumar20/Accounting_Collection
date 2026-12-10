@@ -350,3 +350,81 @@ describe("customer response text", () => {
     expect(replyOnly("ok\n-----Original Message-----\nFrom: x")).toBe("ok");
   });
 });
+
+describe("only the invoices that were approved", () => {
+  // Approved: INV-1, INV-2, INV-3 (30,000). Since then INV-1 was paid and a NEW invoice INV-9 appeared.
+  const later = client(A_ID, [
+    {
+      invoice_number: "INV-2",
+      balance: 10000,
+      amount: 10000,
+      status: "OVERDUE",
+      due_date: "2026-10-01",
+    },
+    {
+      invoice_number: "INV-3",
+      balance: 10000,
+      amount: 10000,
+      status: "CURRENT",
+      due_date: "2026-12-01",
+    },
+    {
+      invoice_number: "INV-9",
+      balance: 7000,
+      amount: 7000,
+      status: "OVERDUE",
+      due_date: "2026-11-12",
+    },
+  ]);
+  const base = {
+    batch: b11,
+    bc: b11.clients[0]!,
+    batches,
+    client: later,
+    logs: [],
+    conversations: [],
+    promises: [],
+    escalations: [],
+    calls: new Map(),
+    now: NOW,
+  };
+
+  it("a new invoice raised after the approval does not count as unpaid for this batch", () => {
+    const o = clientOutcome(base);
+    expect(o.balance_now).toBe(20000);
+    expect(o.collected).toBe(10000);
+  });
+
+  it("the report lists and totals only the approved invoices", () => {
+    const rows = batchReportRows({
+      batch: b11,
+      outcomes: [clientOutcome(base)],
+      clients: new Map([[A_ID, later]]),
+      weeklyRemarks: [],
+      now: NOW,
+    });
+    expect(rows.find((r) => r[5] === "INV-9")).toBeUndefined();
+    expect(rows[2]).toEqual(["TOTAL", 20000]);
+  });
+
+  it("everything approved is paid while a new invoice is open: fully paid", () => {
+    const fresh = client(A_ID, [
+      {
+        invoice_number: "INV-9",
+        balance: 7000,
+        amount: 7000,
+        status: "OVERDUE",
+        due_date: "2026-11-12",
+      },
+    ]);
+    const o = clientOutcome({ ...base, client: fresh });
+    expect(o.balance_now).toBe(0);
+    expect(o.collected).toBe(30000);
+    expect(o.outcome).toBe("Fully paid");
+  });
+
+  it("an older batch without an invoice list keeps using every open invoice", () => {
+    const o = clientOutcome({ ...base, batch: b13, bc: b13.clients[0]!, client: later });
+    expect(o.balance_now).toBe(27000);
+  });
+});
