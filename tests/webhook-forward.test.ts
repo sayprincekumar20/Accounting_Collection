@@ -50,7 +50,9 @@ describe("webhook paths", () => {
     for (const p of [
       "/v1/webhooks/sms",
       "/v1/webhooks/whatsapp",
+      "/v1/webhooks/whatsapp/status",
       "/v1/webhooks/voice/end-of-call",
+      "/v1/webhooks/voice/callback",
       "/v1/webhooks/voice/tool/record-promise",
       "/v1/webhooks/voice/tool/notify-ar",
       "/v1/webhooks/voice/tool/flag-account",
