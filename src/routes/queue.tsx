@@ -1,4 +1,10 @@
-import { agentState, amountOnce, isInQueue } from "@/lib/queue-waiting";
+import {
+  agentState,
+  amountOnce,
+  isInQueue,
+  matchesQueueFilter,
+  QUEUE_FILTERS,
+} from "@/lib/queue-waiting";
 import { useEffect, useMemo, useState } from "react";
 import { Pager } from "@/components/collections/Pager";
 import { createFileRoute } from "@tanstack/react-router";
@@ -61,24 +67,7 @@ interface QueueRow {
   planned_by?: string;
 }
 
-const QUEUE_STATUSES = [
-  { value: "all", label: "Approved, in queue (default)" },
-  { value: "q_ALL", label: "Everything this cycle except not approved" },
-  { value: "q_NOTYET", label: "Agent has not tried yet" },
-  { value: "q_WAITING_SCHEDULE", label: "Waiting for its planned day" },
-  { value: "q_PENDING", label: "Pending" },
-  { value: "q_WAITING_QUOTA", label: "Waiting on quota" },
-  { value: "q_SENT", label: "Sent" },
-  { value: "q_FAILED", label: "Failed" },
-  { value: "q_HELD", label: "Held (paused)" },
-  { value: "q_SUPPRESSED", label: "Suppressed (promise / AR)" },
-  { value: "q_SKIPPED_MULTIBRANCH", label: "Skipped: 5+ branches" },
-  { value: "q_SKIPPED_SALESPERSON", label: "Skipped: sales person" },
-  { value: "q_SKIPPED_NOT_SALES_TEAM", label: "Skipped: owner not in Sales Team" },
-  { value: "q_PAID", label: "Paid before sending" },
-  { value: "q_STALE", label: "Stale (retired)" },
-  { value: "q_EARLIER", label: "Earlier cycles (not this week)" },
-];
+const QUEUE_STATUSES = QUEUE_FILTERS.map((f) => ({ value: f.value, label: f.label }));
 
 function peso(v: number) {
   return "PHP " + Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
@@ -140,21 +129,15 @@ function QueuePage() {
   const triedOnly = approved.filter((q) => agentState(q).progress === "failed");
   const waiting = approved.filter((q) => q.queue_status.toUpperCase() === "WAITING_QUOTA");
   const [filters, setFilters, clearFilters] = useLogFilters("queue");
-  const statusIsMine = QUEUE_STATUSES.some((o) => o.value === filters.status);
-  const wanted = statusIsMine && filters.status !== "all" ? filters.status.slice(2) : "";
-  // Default view: the approved clients of this cycle. Other statuses are reached through the cards / status filter.
-  const notApproved = (q: QueueRow) => q.queue_status.toUpperCase() === "WAITING_APPROVAL";
-  const visible = (
-    wanted === "STALE" ? all : wanted === "EARLIER" ? earlier : queue.filter((q) => !notApproved(q))
-  ).filter(
+  // The cards also filter by "q_NOTYET", which is not a dropdown choice.
+  const wanted = filters.status.startsWith("q_") ? filters.status : "all";
+  const visible = (wanted === "q_EARLIER" ? earlier : queue).filter(
     (q) =>
-      (wanted === ""
-        ? isInQueue(q.queue_status)
-        : wanted === "EARLIER" || wanted === "ALL"
-          ? true
-          : wanted === "NOTYET"
-            ? isInQueue(q.queue_status) && agentState(q).progress === "not_yet"
-            : q.queue_status.toUpperCase() === wanted) &&
+      (wanted === "q_EARLIER"
+        ? q.queue_status.toUpperCase() !== "WAITING_APPROVAL"
+        : wanted === "q_NOTYET"
+          ? isInQueue(q.queue_status) && agentState(q).progress === "not_yet"
+          : matchesQueueFilter(wanted, q.queue_status)) &&
       matchesLogFilters(
         {
           name: q.client_name,

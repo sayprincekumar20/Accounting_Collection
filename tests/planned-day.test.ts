@@ -20,3 +20,15 @@ describe("Queue: the day a client is planned to be texted and called", () => {
     expect(plannedDayLabel("", "")).toEqual({ day: "", why: "" });
   });
 });
+
+describe("plan outcome", () => {
+  it("a paused row reads Paused, not Waiting", async () => {
+    const { planOutcome } = await import("../src/lib/planned-day");
+    expect(planOutcome("SUPPRESSED", "text")).toBe("Paused");
+    expect(planOutcome("SUPPRESSED", "call")).toBe("Paused");
+    expect(planOutcome("DELIVERED", "text")).toBe("Sent");
+    expect(planOutcome("LOCKED", "call")).toBe("Picked up");
+    expect(planOutcome("WAITING_SCHEDULE", "call")).toBe("Waiting");
+    expect(planOutcome("", "text")).toBe("—");
+  });
+});

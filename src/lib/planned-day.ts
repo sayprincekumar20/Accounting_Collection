@@ -12,3 +12,17 @@ export function plannedDayLabel(day: string, by: string): { day: string; why: st
     why: by === "preference" ? "Client's preferred day" : "Default (Wed to Fri)",
   };
 }
+
+const DONE_TEXT = new Set(["SENT", "DELIVERED", "LOCKED"]);
+
+/** What happened to one text or call row of the weekly plan, in a word. */
+export function planOutcome(status: string, kind: "text" | "call"): string {
+  const s = String(status ?? "").toUpperCase();
+  if (!s) return "—";
+  if (s === "SUPPRESSED") return "Paused";
+  if (kind === "text") return DONE_TEXT.has(s) ? "Sent" : s === "FAILED" ? "Failed" : "Waiting";
+  if (s === "LOCKED") return "Picked up";
+  if (s === "CALL_NOT_REACHED") return "Not reached";
+  if (s === "CALLING") return "Calling";
+  return "Waiting";
+}
