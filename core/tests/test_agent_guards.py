@@ -89,3 +89,23 @@ def test_normal_wording_passes():
         tool_calls=[],
     )
     assert r["reply_text"].startswith("Thanks") and not r["guard_notes"]
+
+
+def test_a_sentence_about_an_internal_lookup_failure_is_removed_and_the_rest_kept():
+    reply = ("Thanks for letting us know. I tried to pull up payments for invoice 34556 but our payment lookup failed. "
+             "I've asked our accounts team to verify your bank transfer. Could you send the transfer date and reference?")  # fmt: skip
+    r = finalize(
+        reply=reply, channel="email", scope=SCOPE, all_invoice_numbers=[], handoff=False, tool_calls=[]
+    )
+    assert "fail" not in r["reply_text"].lower()
+    assert r["reply_text"].startswith("Thanks for letting us know.")
+    assert "Could you send the transfer date and reference?" in r["reply_text"]
+    assert any("internal failure" in n for n in r["guard_notes"])
+
+
+def test_normal_replies_are_untouched_by_the_failure_rule():
+    reply = "Thanks, noted. Your payment on Friday is recorded."
+    r = finalize(
+        reply=reply, channel="email", scope=SCOPE, all_invoice_numbers=[], handoff=False, tool_calls=[]
+    )
+    assert r["reply_text"] == reply and r["guard_notes"] == []

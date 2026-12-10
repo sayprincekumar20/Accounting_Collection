@@ -16,6 +16,12 @@ _URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 _INTERNAL = re.compile(
     r"approved for collections|approved invoices?|this (collection )?cycle|\bscope\b|not approved", re.I
 )
+_FAILURE = re.compile(
+    r"\b(look\s?up|system|tool|database|connection|server)\b[^.!?]*\b(fail(ed|ing|ure)?|error|down|not working)\b"
+    r"|\b(fail(ed|ing|ure)?|error)\b[^.!?]*\b(look\s?up|system|tool|database|connection|server)\b"
+    r"|\btrouble (pulling|accessing|loading|getting)\b",
+    re.I,
+)
 CHANNEL_LIMITS = {"sms": 150, "viber": 300, "whatsapp": 600}
 
 
@@ -62,6 +68,11 @@ def finalize(
     """The result the system trusts: flags come from tools that really succeeded, never from the model's claim."""
     notes: list[str] = []
     ok = [c["name"] for c in tool_calls if c.get("ok")]
+    sentences = re.split(r"(?<=[.!?])\s+", (reply or "").strip())
+    kept = [x for x in sentences if not _FAILURE.search(x)]
+    if len(kept) != len(sentences):
+        notes.append("reply mentioned an internal failure to the client; that sentence was removed")
+        reply = " ".join(kept)
     text = sanitize_reply(reply, channel)
     bad = out_of_scope_invoices(text, scope, all_invoice_numbers)
     if bad:
