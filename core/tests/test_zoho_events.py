@@ -313,3 +313,40 @@ def test_the_record_as_text_in_a_payload_field_is_read():
 
 def test_a_payload_that_is_not_json_stays_unknown():
     assert parse_event({"payload": "not json"})["kind"] == "unknown"
+
+
+def test_an_account_event_changes_only_the_fields_it_carries(client, db):
+    """The CRM rule sends status/channel/level, not the parent or Bill to parent: those must survive the event."""
+    from app.models import CrmAccount
+
+    _mode(db, "core")
+    db.add(CrmAccount(zoho_id="5", name="Branch A", name_key="branch a", customer_status="Active", channel="Retail",
+                      bill_to_parent=True, parent_account="Parent Co", parent_account_id="1",
+                      collection_schedule=["Friday"], credit_terms="Net 30"))  # fmt: skip
+    db.commit()
+    acct = {"id": "5", "Account_Name": "Branch A", "Customer_Status": "Inactive", "Channel": "Key Accounts"}
+    client.post("/v1/zoho/events", json={"payload": json.dumps({"account": acct})}, headers=H)
+    db.expire_all()
+    a = db.get(CrmAccount, "5")
+    assert (a.customer_status, a.channel) == ("Inactive", "Key Accounts")
+    assert (a.bill_to_parent, a.parent_account, a.parent_account_id) == (True, "Parent Co", "1")
+    assert a.collection_schedule == ["Friday"] and a.credit_terms == "Net 30"
+
+
+def test_a_merge_field_zoho_left_empty_does_not_blank_a_stored_value(client, db):
+    from app.models import CrmAccount
+
+    _mode(db, "core")
+    db.add(
+        CrmAccount(
+            zoho_id="6", name="Acme", name_key="acme", customer_status="Active", account_level="Branch"
+        )
+    )
+    db.commit()
+    client.post(
+        "/v1/zoho/events",
+        json={"account": {"id": "6", "Account_Name": "Acme", "Account_Level": ""}},
+        headers=H,
+    )
+    db.expire_all()
+    assert db.get(CrmAccount, "6").account_level == "Branch"
