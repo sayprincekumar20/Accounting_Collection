@@ -34,6 +34,10 @@ export async function forwardWebhook(request: Request): Promise<Response> {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // Vapi's newer "Authorization" setting sends the secret as a Bearer token: pass it on as the voice secret only.
+  const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1]?.trim();
+  if (bearer && !headers.has("x-vapi-secret") && url.pathname.startsWith("/v1/webhooks/voice/"))
+    headers.set("x-vapi-secret", bearer);
   try {
     const res = await fetch(`${cfg.url}${url.pathname}${url.search}`, {
       method: "POST",

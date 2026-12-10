@@ -95,6 +95,18 @@ describe("forwarding to the private backend", () => {
     expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe("From=a&Body=b");
   });
 
+  it("turns Vapi's Bearer authorization into the voice secret, for voice paths only", async () => {
+    await forwardWebhook(
+      post("/v1/webhooks/voice/end-of-call", "{}", { authorization: "Bearer vs2" }),
+    );
+    let h = new Headers(calls[0]!.init.headers);
+    expect(h.get("x-vapi-secret")).toBe("vs2");
+    expect(h.get("authorization")).toBeNull();
+    await forwardWebhook(post("/v1/webhooks/sms", "{}", { authorization: "Bearer vs2" }));
+    h = new Headers(calls[1]!.init.headers);
+    expect(h.get("x-vapi-secret")).toBeNull();
+  });
+
   it("returns the backend's answer and status as it is (so Twilio gets its empty TwiML)", async () => {
     upstream = () =>
       new Response("<Response/>", { status: 200, headers: { "content-type": "text/xml" } });
