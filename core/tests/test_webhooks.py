@@ -531,3 +531,44 @@ def test_callback_endpoint_answers_the_notice_and_rejects_a_bad_secret(client, m
         headers={"x-vapi-secret": "vs"},
     )
     assert other.json() == {}
+
+
+def test_send_statement_email_asks_again_for_an_unclear_address(hooks, db):
+    r = hooks.post(
+        "/v1/webhooks/voice/tool/send-statement-email", json=vapi({"confirmed_email": "maria at"}), headers=H
+    )
+    assert "spell" in r.json()["results"][0]["result"].lower()
+
+
+def test_send_statement_email_while_locked_hands_over_to_ar_and_sends_nothing(hooks, db):
+    r = hooks.post("/v1/webhooks/voice/tool/send-statement-email",
+                   json=vapi({"confirmed_email": "maria@example.com"}), headers=H)  # fmt: skip
+    text = r.json()["results"][0]["result"]
+    assert "notify_ar_team" in text and "sent" not in text.lower().split("could not")[0]
+
+
+def test_send_statement_email_needs_the_voice_secret(hooks, db):
+    r = hooks.post("/v1/webhooks/voice/tool/send-statement-email", json=vapi({"confirmed_email": "a@b.ph"}))
+    assert r.status_code == 403
+
+
+def test_send_statement_tool_emails_the_latest_statement_as_a_file(db):
+    from app.agent.voice import send_statement_tool
+
+    sent = []
+    tc = {"toolCallId": "t9", "args": {"confirmed_email": "Maria@Example.com"}}
+    out = send_statement_tool(
+        db, client_id=CID, tc=tc,
+        load=lambda cid: ("ACME statement.pdf", b"%PDF-1.4"),
+        send=lambda to, filename, data: sent.append((to, filename, data)),
+    )  # fmt: skip
+    assert sent == [("maria@example.com", "ACME statement.pdf", b"%PDF-1.4")]
+    assert "maria@example.com" in out["results"][0]["result"]
+
+
+def test_send_statement_tool_without_a_statement_hands_over_to_ar(db):
+    from app.agent.voice import send_statement_tool
+
+    tc = {"toolCallId": "t9", "args": {"confirmed_email": "maria@example.com"}}
+    out = send_statement_tool(db, client_id=CID, tc=tc, load=lambda cid: None, send=lambda *a: None)
+    assert "notify_ar_team" in out["results"][0]["result"]
