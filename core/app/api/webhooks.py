@@ -265,18 +265,12 @@ def _latest_statement(session: Session, settings: Settings, client_id: str) -> t
 async def voice_send_statement_email(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
 ) -> dict[str, Any]:
-    from app.senders.gmail_send import send_email
-
-    tc, client_id, _ = await _tool_request(request, settings)
-    return voice.send_statement_tool(
-        session, client_id=client_id, tc=tc,
-        load=lambda cid: _latest_statement(session, settings, cid),
-        send=lambda to, name, data: send_email(
-            settings, to=to, subject="Statement of account - Rare Global Food",
-            text="Good day. As requested on our call, attached is your statement of account. Thank you.",
-            attachment=(name, data), reply=False,
-        ),
-    )  # fmt: skip
+    _voice_secret(request, settings)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    return _run_tool("statement", request, session, settings, body)
 
 
 @router.post("/voice/end-of-call")
@@ -289,7 +283,58 @@ async def voice_end_of_call(
         body = await request.json()
     except ValueError:
         raise HTTPException(status_code=400, detail="JSON body expected") from None
+    if (body.get("message") or {}).get(
+        "type"
+    ) == "tool-calls":  # tools that use the assistant's own server URL
+        return _run_tool(_tool_kind(body), request, session, settings, body)
     return voice.end_of_call(session, model=model, body=body)
+
+
+def _tool_kind(body: dict[str, Any]) -> str:
+    """Which of Grace's tools a tool-calls message is for, by the function name the assistant uses."""
+    msg = body.get("message") or {}
+    call = ((msg.get("toolCallList") or msg.get("toolCalls") or [{}]) or [{}])[0]
+    name = str((call.get("function") or {}).get("name") or "").lower()
+    for kind, words in (("statement", ("statement", "email")), ("promise", ("promise",)),
+                        ("notify", ("notify", "ar_team", "escalat", "handoff")), ("flag", ("flag",))):  # fmt: skip
+        if any(w in name for w in words):
+            return kind
+    return "unknown"
+
+
+def _run_tool(
+    kind: str, request: Request, session: Session, settings: Settings, body: dict[str, Any]
+) -> dict[str, Any]:
+    tc = voice.tool_call(body)
+    vars_ = (
+        ((body.get("message") or {}).get("call") or {})
+        .get("assistantOverrides", {})
+        .get("variableValues", {})
+    )
+    client_id = str(
+        request.query_params.get("client_id") or tc["args"].get("client_id") or vars_.get("client_id") or ""
+    )
+    name = str(vars_.get("client_name") or "")
+    if kind == "unknown" or not client_id:
+        return voice.result(tc["toolCallId"], "That could not be done here. Tell the customer the accounts team will "
+                            "follow up, then call notify_ar_team.")  # fmt: skip
+    if kind == "promise":
+        return voice.record_promise_tool(session, client_id=client_id, tc=tc, client_name=name)
+    if kind == "notify":
+        return voice.notify_tool(session, client_id=client_id, client_name=name, tc=tc)
+    if kind == "flag":
+        return voice.flag_tool(session, client_id=client_id, tc=tc, client_name=name)
+    from app.senders.gmail_send import send_email
+
+    return voice.send_statement_tool(
+        session, client_id=client_id, tc=tc,
+        load=lambda cid: _latest_statement(session, settings, cid),
+        send=lambda to, fname, data: send_email(
+            settings, to=to, subject="Statement of account - Rare Global Food",
+            text="Good day. As requested on our call, attached is your statement of account. Thank you.",
+            attachment=(fname, data), reply=False,
+        ),
+    )  # fmt: skip
 
 
 @router.post("/voice/callback")

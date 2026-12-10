@@ -572,3 +572,36 @@ def test_send_statement_tool_without_a_statement_hands_over_to_ar(db):
     tc = {"toolCallId": "t9", "args": {"confirmed_email": "maria@example.com"}}
     out = send_statement_tool(db, client_id=CID, tc=tc, load=lambda cid: None, send=lambda *a: None)
     assert "notify_ar_team" in out["results"][0]["result"]
+
+
+def _tool_calls(name, args):
+    body = vapi(args)
+    body["message"]["type"] = "tool-calls"
+    body["message"]["toolCallList"][0]["function"]["name"] = name
+    return body
+
+
+def test_tool_calls_sent_to_the_assistant_server_url_reach_the_right_tool(hooks, db):
+    r = hooks.post(
+        "/v1/webhooks/voice/end-of-call",
+        json=_tool_calls("flag_account", {"flag_note": "wrong person"}),
+        headers=H,
+    )
+    assert r.status_code == 200 and r.json()["results"][0]["toolCallId"] == "t1"
+    assert db.scalar(select(ClientFlag.note).where(ClientFlag.client_id == CID)) == "wrong person"
+    n = hooks.post(
+        "/v1/webhooks/voice/end-of-call",
+        json=_tool_calls("notify_ar_team", {"reason": "wants a callback"}),
+        headers=H,
+    )
+    assert "notified" in n.json()["results"][0]["result"]
+
+
+def test_an_unknown_tool_at_the_server_url_gets_a_safe_answer(hooks, db):
+    r = hooks.post("/v1/webhooks/voice/end-of-call", json=_tool_calls("do_magic", {}), headers=H)
+    assert "notify_ar_team" in r.json()["results"][0]["result"]
+
+
+def test_tool_calls_at_the_server_url_still_need_the_secret(hooks, db):
+    r = hooks.post("/v1/webhooks/voice/end-of-call", json=_tool_calls("flag_account", {"flag_note": "x"}))
+    assert r.status_code == 403
