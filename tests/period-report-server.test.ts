@@ -130,7 +130,17 @@ beforeEach(() => {
 });
 
 describe("weekly Excel: AR invoices sheet", () => {
+  it("a week that is already over is not given today's remarks", async () => {
+    vi.setSystemTime(new Date("2026-12-20T03:00:00Z")); // the week of Dec 7-13 is over
+    const { periodWorkbook } = await import("../src/lib/period-report-server");
+    await periodWorkbook("weekly", "2026-12-10");
+    expect(posts).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
   it("uses each client's latest approval before the week ended, and keeps this week's remarks", async () => {
+    vi.setSystemTime(new Date("2026-12-10T03:00:00Z")); // during the week
+
     const { periodWorkbook } = await import("../src/lib/period-report-server");
     const wb = await periodWorkbook("weekly", "2026-12-10");
     expect(wb.file_name).toBe("Weekly report - 2026-12-07 to 2026-12-13.xlsx");

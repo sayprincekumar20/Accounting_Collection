@@ -91,18 +91,26 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
 
     # Approvals
     approvals = {"batches": 0, "clients": 0, "invoices": 0, "amount": 0.0}
-    for b in session.scalars(select(ApprovalBatch).where(ApprovalBatch.approved_at >= start,
-                                                         ApprovalBatch.approved_at < end)):  # fmt: skip
+    approved_keys: set[str] = set()
+    approved_invoices: dict[str, float] = {}  # invoice number -> balance at its latest approval in the window
+    for b in session.scalars(
+        select(ApprovalBatch)
+        .where(ApprovalBatch.approved_at >= start, ApprovalBatch.approved_at < end)
+        .order_by(ApprovalBatch.approved_at)
+    ):
         approvals["batches"] += 1
         for c in b.clients or []:
             key = company_key(str(c.get("client_id") or ""))
             row = client(key, str(c.get("client_name") or ""))
             row["approved"] = True
-            approvals["clients"] += 1
-            approvals["invoices"] += len(c.get("invoices") or [])
-            approvals["amount"] += _money(c.get("balance"))
+            approved_keys.add(key)
+            for inv in c.get("invoices") or []:
+                if inv and inv[0]:
+                    approved_invoices[str(inv[0])] = _money(inv[1])
         act(b.approved_at, "", f"Approval batch by {b.approved_by} ({b.client_count} clients)")
-    approvals["amount"] = round(approvals["amount"], 2)
+    approvals["clients"] = len(approved_keys)
+    approvals["invoices"] = len(approved_invoices)
+    approvals["amount"] = round(sum(approved_invoices.values()), 2)
 
     # Texts and calls (real attempts only)
     queue_key: dict[int, str] = {}

@@ -145,3 +145,16 @@ def test_weekly_remarks_are_stored_for_the_weeks_monday_and_replaced_on_a_second
     client.post("/v1/reports/weekly/remarks?week=2026-12-07", json=body)
     rows = db.scalars(select(WeeklyRemark)).all()
     assert [(r.week.isoformat(), r.remarks) for r in rows] == [("2026-12-07", "FOLLOW UP")]
+
+
+def test_a_client_approved_twice_in_the_window_is_one_client(db):
+    seed(db)
+    db.add(ApprovalBatch(
+        batch_id="b2", approved_at=D, approved_by="Ana", source="assistant", client_count=1, balance_at_approval=400,
+        overdue_at_approval=400, note="",
+        clients=[{"client_id": ACME, "client_name": "Acme Foods", "balance": 400, "invoices": [["INV-2", 400, "O"]]}],
+    ))  # fmt: skip
+    db.commit()
+    a = window_report(db, *day_window(date(2026, 12, 10)))["summary"]["approvals"]
+    assert a["batches"] == 2 and a["clients"] == 2  # Acme once, the test account once
+    assert a["invoices"] == 3 and a["amount"] == 1300.0  # INV-2 approved twice counts once

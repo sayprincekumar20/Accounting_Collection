@@ -152,7 +152,8 @@ export async function periodWorkbook(kind: "daily" | "weekly", day: string) {
         16, 16, 10, 34, 30, 14, 11, 12, 11, 13, 13, 11, 12, 12, 12, 12, 12, 26, 40, 26, 12, 40,
       ],
     });
-    if (ar.remarks.length)
+    // Only the current week keeps its remarks: a finished week keeps what it had (never today's view of it).
+    if (ar.remarks.length && Date.parse(report.end) > Date.now())
       await coreFetch(`/v1/reports/weekly/remarks?week=${encodeURIComponent(start)}`, {
         method: "POST",
         actor: "dashboard",
