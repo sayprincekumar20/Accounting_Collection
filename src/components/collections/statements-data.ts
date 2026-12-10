@@ -13,9 +13,15 @@ export interface LatestStatement {
   /** The copy in Google Drive ("" when not uploaded). */
   drive_file_id?: string;
 }
+/** A statement that went out with a sent reminder: what the customer really received. */
+export interface ReceivedStatement extends LatestStatement {
+  channel: string;
+  sent_at: string;
+}
 export interface StatementsInfo {
   mode: "n8n" | "shadow" | "core";
   latest: LatestStatement[];
+  received?: ReceivedStatement[];
 }
 
 /** The mode of the switch and the latest confirmed statement of each client (one request shared by every row). */
@@ -25,7 +31,7 @@ export function useStatements() {
     staleTime: 30_000,
     queryFn: async (): Promise<StatementsInfo> => {
       const res = await fetch("/api/statements");
-      if (!res.ok) return { mode: "n8n", latest: [] };
+      if (!res.ok) return { mode: "n8n", latest: [], received: [] };
       return (await res.json()) as StatementsInfo;
     },
   });

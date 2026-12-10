@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.approvals import get_n8n_tables
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import Statement
+from app.models import ReminderAttempt, ReminderQueue, Statement
 from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
 from app.services.statement_pdf import statement_filename
@@ -110,6 +110,28 @@ def latest(
         if row.client_id not in seen:
             seen.add(row.client_id)
             items.append(_dump(row))
+    return {"items": items}
+
+
+@router.get("/statements/received")
+def received(session: Session = Depends(get_session)) -> dict[str, list[dict[str, Any]]]:
+    """The latest statement each customer really received: attached to a reminder that was sent (not a dry run), newest
+    send per company. A statement that was only built is not listed."""
+    rows = session.execute(
+        select(Statement, ReminderAttempt)
+        .join(ReminderQueue, ReminderQueue.statement_id == Statement.id)
+        .join(ReminderAttempt, ReminderAttempt.queue_id == ReminderQueue.id)
+        .where(ReminderAttempt.dry_run.is_(False), ReminderAttempt.outcome == "SENT")
+        .order_by(ReminderAttempt.started_at.desc())
+    ).all()
+    seen: set[str] = set()
+    items = []
+    for st, att in rows:
+        if st.company_key in seen:
+            continue
+        seen.add(st.company_key)
+        sent = att.finished_at or att.started_at
+        items.append({**_dump(st), "channel": att.channel, "sent_at": sent.isoformat()})
     return {"items": items}
 
 

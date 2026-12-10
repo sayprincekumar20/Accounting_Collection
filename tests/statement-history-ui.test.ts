@@ -13,18 +13,20 @@ const row = (id: number, version: number, extra: Record<string, unknown> = {}) =
 
 let mode = "n8n";
 let latest: Record<string, unknown>[] = [];
+let received: Record<string, unknown>[] = [];
 let history: Record<string, unknown>[] = [];
 
 beforeEach(() => {
   mode = "n8n";
   latest = [];
+  received = [];
   history = [];
   globalThis.fetch = (async (url: string) => {
     const u = String(url);
     if (u.startsWith("/api/statements?history="))
       return new Response(JSON.stringify({ items: history }), { status: 200 });
     if (u === "/api/statements")
-      return new Response(JSON.stringify({ mode, latest }), { status: 200 });
+      return new Response(JSON.stringify({ mode, latest, received }), { status: 200 });
     return new Response("{}", { status: 404 });
   }) as typeof fetch;
 });
@@ -50,33 +52,25 @@ describe("Statement PDFs the client was sent", () => {
     expect(screen.queryByText("Past statements")).toBeNull();
   });
 
-  it("in core with no statement yet it still shows the old link, so nothing disappears", async () => {
+  it("in core it shows only the latest statement the customer received, as a preview", async () => {
     mode = "core";
+    latest = [row(9, 4)]; // built at this week's approval, not sent yet: not shown
+    received = [row(7, 3, { channel: "email", sent_at: "2026-12-10T01:05:00Z" })];
     mount();
-    expect(await screen.findByText(/Statement PDF/)).toBeTruthy();
-  });
-
-  it("in core it shows the PDF made at approval: version, invoice count and the Drive copy", async () => {
-    mode = "core";
-    latest = [row(7, 3, { drive_file_id: "d1" })];
-    mount();
-    const link = await screen.findByText(/Statement v3/);
-    expect(link.textContent).toContain("2 invoices");
+    const link = await screen.findByText(/Statement received: v3/);
+    expect(link.textContent).toContain("via Email");
     expect(link.closest("a")?.getAttribute("href")).toBe("/api/statements?file=7");
-    expect(link.closest("a")?.getAttribute("target")).toBe("_blank"); // a preview in a new tab
-    expect(screen.getByText("Drive").getAttribute("href")).toContain("/d/d1/");
-    expect(screen.queryByText(/Statement PDF/)).toBeNull();
+    expect(link.closest("a")?.getAttribute("target")).toBe("_blank");
+    expect(screen.queryByText(/v4/)).toBeNull();
+    expect(screen.queryByText(/Statement PDF/)).toBeNull(); // not the old 'latest built' Drive link
+    expect(screen.queryByText("Past statements")).toBeNull();
   });
 
-  it("'Past statements' lists the earlier PDFs the client received, newest first, without repeating the latest", async () => {
+  it("in core, a customer that has not received a statement says so", async () => {
     mode = "core";
-    latest = [row(7, 3)];
-    history = [row(7, 3), row(5, 2), row(2, 1, { source: "confirm" })];
+    latest = [row(9, 4)];
     mount();
-    fireEvent.click(await screen.findByText("Past statements"));
-    expect(await screen.findByText(/Statement v2/)).toBeTruthy();
-    expect(screen.getByText(/Statement v1/)).toBeTruthy();
-    expect(screen.getAllByText(/Statement v3/)).toHaveLength(1);
-    expect(screen.getByText(/confirmed by Prince/)).toBeTruthy();
+    expect(await screen.findByText("No statement sent yet")).toBeTruthy();
+    expect(screen.queryByText(/Statement PDF/)).toBeNull();
   });
 });
