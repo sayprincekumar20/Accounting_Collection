@@ -4,9 +4,12 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import get_session
+from app.models import WeeklyRemark
 from app.reports.window import day_window, week_window, window_report
 from app.security import require_service
 
@@ -35,3 +38,39 @@ def weekly(week: date = Query(), session: Session = Depends(get_session)) -> dic
         "days": days,
         "previous": previous,
     }
+
+
+class RemarkRow(BaseModel):
+    client_id: str
+    invoice_number: str
+    remarks: str = ""
+
+
+class RemarkRows(BaseModel):
+    rows: list[RemarkRow]
+
+
+@router.post("/weekly/remarks")
+def save_weekly_remarks(
+    body: RemarkRows, week: date = Query(), session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    """The remarks of this week's AR report, kept for its Monday (read next week as 'remarks from last week')."""
+    monday = week - timedelta(days=week.weekday())
+    saved = 0
+    for r in body.rows:
+        if not r.client_id.strip() or not r.invoice_number.strip():
+            continue
+        stmt = insert(WeeklyRemark).values(
+            client_id=r.client_id[:250],
+            invoice_number=r.invoice_number[:60],
+            week=monday,
+            remarks=r.remarks[:500],
+        )
+        session.execute(
+            stmt.on_conflict_do_update(
+                constraint="uq_weekly_remarks", set_={"remarks": stmt.excluded.remarks}
+            )
+        )
+        saved += 1
+    session.commit()
+    return {"week": monday.isoformat(), "saved": saved}

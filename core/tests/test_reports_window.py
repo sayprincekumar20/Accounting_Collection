@@ -129,3 +129,19 @@ def test_weekly_endpoint_gives_seven_days_and_last_week(db, client):
 
 def test_a_bad_date_is_a_clear_error(client):
     assert client.get("/v1/reports/daily?date=10-12-2026").status_code == 422
+
+
+def test_weekly_remarks_are_stored_for_the_weeks_monday_and_replaced_on_a_second_save(db, client):
+    from sqlalchemy import select
+
+    from app.models import WeeklyRemark
+
+    body = {"rows": [{"client_id": ACME, "invoice_number": "INV-2", "remarks": "PROMISED 12.11.26"}]}
+    assert client.post("/v1/reports/weekly/remarks?week=2026-12-10", json=body).json() == {
+        "week": "2026-12-07",
+        "saved": 1,
+    }
+    body["rows"][0]["remarks"] = "FOLLOW UP"
+    client.post("/v1/reports/weekly/remarks?week=2026-12-07", json=body)
+    rows = db.scalars(select(WeeklyRemark)).all()
+    assert [(r.week.isoformat(), r.remarks) for r in rows] == [("2026-12-07", "FOLLOW UP")]

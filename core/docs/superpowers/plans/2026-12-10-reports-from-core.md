@@ -9,6 +9,8 @@ the dashboard renders and writes the Excel files with its xlsx writer.
 
 Ruling (2026-12-10): the batch report keeps its tested TypeScript formatting (src/lib/batch-report.ts, PR #64); only its two
 remaining n8n inputs (approval batches, weekly remarks) move to the core. Cost if wrong: report logic lives in two languages.
+Ruling (Task 3): the weekly AR invoice sheet also reuses the tested TypeScript 22-column builder (fed with the week's clients
+and their latest approval); the core stores the remarks (POST /v1/reports/weekly/remarks). Same cost as above.
 
 ## Global constraints
 - Manila time (Asia/Manila) for every window; week = Monday 00:00 to next Monday 00:00.
