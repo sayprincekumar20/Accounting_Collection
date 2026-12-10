@@ -301,3 +301,15 @@ def test_due_date_uses_counter_date_plus_the_invoices_own_terms():
     assert rule_due_date("", "2026-10-07") == "2026-10-07"
     raw = {"custom_fields": [{"customfield_id": "4489499000108697487", "value": "2026-09-10"}]}
     assert counter_date(raw) == "2026-09-10" and counter_date({}) == ""
+
+
+def test_the_record_as_text_in_a_payload_field_is_read():
+    """Zoho's webhooks post `payload=<the JSON as text>` (the shape production received on 2026-12-10)."""
+    ev = parse_event({"payload": json.dumps({"invoice": INV})})
+    assert ev["kind"] == "invoice" and ev["record_id"] == INV["invoice_id"]
+    acc = parse_event({"payload": json.dumps({"account": {"id": "9", "Account_Name": "ACME"}})})
+    assert acc["kind"] == "account" and acc["record_id"] == "9"
+
+
+def test_a_payload_that_is_not_json_stays_unknown():
+    assert parse_event({"payload": "not json"})["kind"] == "unknown"
