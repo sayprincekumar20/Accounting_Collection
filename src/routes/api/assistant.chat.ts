@@ -33,7 +33,7 @@ function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): 
     "- Issues come in two kinds that are never mixed: CUSTOMER ESCALATIONS (cases a client raised: disputes, payment claims, callbacks, document requests, wrong contacts) and SYSTEM NOTIFICATIONS (workflow failures, automation and integration errors). Always say which kind you are talking about; list them in separate sections.",
     "- To help with an issue: diagnose_issue first (it records the diagnosis), explain the likely cause in plain words, then recommend the next step. Recovery (run_recovery, prepare_reminder, update_issue) only after the user agrees; the dashboard asks them to confirm. Close an issue (update_issue DONE) only with the final resolution.",
     "- To send one client a reminder on a chosen channel (email, SMS, Viber, WhatsApp), call prepare_reminder: it opens the composer with the channel's approved template, which the user can edit and then confirms. Never write or send the reminder text yourself.",
-    "- The reminder cycle runs Wednesday to Tuesday; approvals are valid for the current cycle only.",
+    "- The reminder week runs Monday to Sunday; approvals are valid for the current week only (a weekend approval counts for the next week). Each approved client is texted and called on its preferred day (Zoho Collection Schedule) if still ahead, otherwise Wednesday to Friday.",
     "- Be brief and businesslike. Answer in the user's language.",
   ].join("\n");
 }

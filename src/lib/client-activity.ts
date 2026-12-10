@@ -21,7 +21,7 @@ const RETRIES = "OgCEYfz7eGjS3dPz";
 const str = (v: unknown) => (v == null ? "" : String(v));
 export const companyKey = (id: unknown) => str(id).split("___")[0]!.trim().toLowerCase();
 
-/** Start of the current reminder cycle: the most recent Wednesday 00:00 in Manila (UTC+8). */
+/** Start of the current reminder week: the most recent Monday 00:00 in Manila (UTC+8). */
 export { cycleStart } from "@/lib/cycle";
 
 export async function loadActivityTables(): Promise<[Act[], Act[], Act[]]> {

@@ -189,7 +189,7 @@ describe("Assistant: contact list flow", () => {
     expect(container.textContent).toContain("Overdue ·");
     fireEvent.click(screen.getByRole("button", { name: /^Approve \+ contact 2/ }));
     await waitFor(() =>
-      expect(container.textContent).toContain("1 will be approved for this cycle first"),
+      expect(container.textContent).toContain("1 will be approved for this week first"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(container.textContent).toContain("Started for 1 client"));

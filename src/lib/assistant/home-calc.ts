@@ -220,7 +220,7 @@ export function buildPriorities(input: {
     out.push({
       id: "approvals",
       title: "Approvals waiting",
-      detail: "Overdue clients not yet approved this cycle (Wednesday to Tuesday).",
+      detail: "Overdue clients not yet approved this week (Monday to Sunday).",
       badge: `${input.waitingApproval} to approve`,
       tone: "info",
       prompt: "Show the clients waiting for approval this cycle, biggest overdue first.",

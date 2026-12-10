@@ -410,3 +410,23 @@ def test_a_client_waiting_for_approval_has_no_planned_day(db):
     seed(db, approve=False)
     build(db)
     assert rows(db)[("TEXT", "WAITING_APPROVAL")].planned_day is None
+
+
+def test_the_week_already_open_since_wednesday_is_reused_and_moved_to_monday(db):
+    """Deployed mid-week: the cycle the old rule opened on Wednesday Dec 9 becomes this Monday-Sunday week (no second
+    cycle, no second set of rows for a client)."""
+    from datetime import timedelta
+
+    from app.models import EngineCycle
+
+    old = datetime(2026, 12, 8, 16, 0, tzinfo=UTC)  # Wednesday Dec 9 00:00 Manila
+    db.add(EngineCycle(start_at=old, end_at=old + timedelta(days=7), status="open", built_at=old))
+    db.commit()
+    seed(db)
+    build(db)
+    cycles = db.scalars(select(EngineCycle)).all()
+    assert len(cycles) == 1
+    assert cycles[0].start_at == datetime(2026, 12, 6, 16, 0, tzinfo=UTC)  # Monday Dec 7 00:00 Manila
+    assert cycles[0].end_at == datetime(2026, 12, 13, 16, 0, tzinfo=UTC)
+    build(db)
+    assert len(db.scalars(select(ReminderQueue)).all()) == 2  # one text and one call, still

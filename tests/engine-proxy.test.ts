@@ -55,6 +55,10 @@ describe("engine views", () => {
       [`${CORE}/v1/engine/shadow-compare`, "GET"],
     ]);
   });
+  it("reads the week's contact plan from the backend, read-only", async () => {
+    await engineView("plan", new URLSearchParams());
+    expect(calls.map((c) => [c.url, c.init?.method])).toEqual([[`${CORE}/v1/engine/plan`, "GET"]]);
+  });
   it("hands the weekly CSV through as a download", async () => {
     const res = await engineView("weekly.csv", new URLSearchParams());
     expect(res.headers.get("content-type")).toBe("text/csv");

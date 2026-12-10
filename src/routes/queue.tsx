@@ -21,6 +21,8 @@ import {
   RefreshButton,
 } from "@/components/collections/Bits";
 import { cycleStart } from "@/lib/cycle";
+import { plannedDayLabel } from "@/lib/planned-day";
+import { ContactPlan } from "@/components/collections/ContactPlan";
 
 export const Route = createFileRoute("/queue")({
   head: () => ({
@@ -55,13 +57,15 @@ interface QueueRow {
   trigger_source?: string;
   requested_by?: string;
   collection_schedule?: string;
+  planned_day?: string;
+  planned_by?: string;
 }
 
 const QUEUE_STATUSES = [
   { value: "all", label: "Approved, in queue (default)" },
   { value: "q_ALL", label: "Everything this cycle except not approved" },
   { value: "q_NOTYET", label: "Agent has not tried yet" },
-  { value: "q_WAITING_SCHEDULE", label: "Waiting for collection day" },
+  { value: "q_WAITING_SCHEDULE", label: "Waiting for its planned day" },
   { value: "q_PENDING", label: "Pending" },
   { value: "q_WAITING_QUOTA", label: "Waiting on quota" },
   { value: "q_SENT", label: "Sent" },
@@ -119,7 +123,7 @@ function QueuePage() {
     () => (data ?? []).filter((q) => allowByAccount(q.client_id)),
     [data, allowByAccount],
   );
-  // Live queue = THIS cycle's rows (created, attempted or sent since Wednesday 00:00 Manila), not retired.
+  // Live queue = THIS week's rows (created, attempted or sent since Monday 00:00 Manila), not retired.
   // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this cycle"
   // (Nov 26: 204 shown, 177 real); they stay available through the "Earlier cycles" filter, Stale likewise.
   const cycleMs = cycleStart().getTime();
@@ -272,6 +276,10 @@ function QueuePage() {
       </div>
 
       <div className="mt-5">
+        <ContactPlan />
+      </div>
+
+      <div className="mt-5">
         <Panel title="Queue entries">
           {isLoading ? <SkeletonRows /> : null}
           {error ? <p className="p-4 text-sm text-destructive">Could not load the queue.</p> : null}
@@ -284,6 +292,7 @@ function QueuePage() {
                   <th className="px-4 py-2.5 font-semibold">Fallback</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
                   <th className="px-4 py-2.5 font-semibold">Due</th>
+                  <th className="px-4 py-2.5 font-semibold">Planned day</th>
                   <th className="px-4 py-2.5 font-semibold">Agent</th>
                   <th className="px-4 py-2.5 font-semibold">Sent</th>
                   <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -313,6 +322,19 @@ function QueuePage() {
                     </td>
                     <td className="px-4 py-3">{shortDate(q.due_date)}</td>
                     <td className="px-4 py-3 text-xs">
+                      {(() => {
+                        const p = plannedDayLabel(q.planned_day ?? "", q.planned_by ?? "");
+                        return p.day ? (
+                          <>
+                            <span className="font-semibold">{p.day}</span>
+                            <span className="block text-muted-foreground">{p.why}</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        );
+                      })()}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
                       <span className="font-semibold">{agentState(q).label}</span>
                       {agentState(q).note ? (
                         <span className="block text-muted-foreground">{agentState(q).note}</span>
@@ -331,7 +353,10 @@ function QueuePage() {
                 ))}
                 {!isLoading && visible.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    <td
+                      colSpan={10}
+                      className="px-4 py-8 text-center text-sm text-muted-foreground"
+                    >
                       No queue entries match.
                     </td>
                   </tr>

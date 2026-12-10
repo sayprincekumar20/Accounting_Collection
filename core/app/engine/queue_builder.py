@@ -180,6 +180,16 @@ def build_cycle(
     }
     escalated = escalated_keys(session, now)
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
+    if cycle is None:
+        # A cycle opened inside this week under the old Wednesday rule (deployed mid-week) becomes this week's cycle.
+        cycle = session.scalar(
+            select(EngineCycle)
+            .where(EngineCycle.start_at > start, EngineCycle.start_at < start + timedelta(days=7))
+            .order_by(EngineCycle.start_at)
+            .limit(1)
+        )
+        if cycle is not None and not dry_run:
+            cycle.start_at, cycle.end_at = start, start + timedelta(days=7)
     if cycle is None and not dry_run:
         cycle = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=now)
         session.add(cycle)

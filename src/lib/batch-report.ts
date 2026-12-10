@@ -3,7 +3,7 @@
 //
 // A batch report covers ONLY the clients approved in that batch, and only what happened to them between the
 // approval and the earlier of: the same client's next approval (a later batch), or the end of the weekly cycle
-// (the next Wednesday 00:00 Manila). So two batches never share an action.
+// (the next Monday 00:00 Manila). So two batches never share an action.
 //
 // Pure functions (no I/O): unit-tested in tests/batch-report.test.ts.
 import { escalationType } from "./escalation-type";

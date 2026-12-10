@@ -244,7 +244,7 @@ function ReportsPage() {
             <div className="mt-5">
               <Panel
                 title="What happened in this cycle"
-                description="Live from the logs, from this run until the next one (Wed to Fri)."
+                description="Live from the logs, from this run until the next one."
               >
                 <div className="grid gap-px bg-border sm:grid-cols-3 lg:grid-cols-6">
                   {[

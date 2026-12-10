@@ -188,7 +188,7 @@ export function ArInsights() {
 
       <Panel
         title="Contact funnel (this cycle)"
-        description="Since Wednesday 00:00 · clients at each step"
+        description="Since Monday 00:00 · clients at each step"
       >
         <div className="space-y-2 p-4">
           {data.funnel.map((f) => (
