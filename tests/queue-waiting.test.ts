@@ -11,7 +11,6 @@ describe("isInQueue", () => {
     for (const s of [
       "WAITING_APPROVAL",
       "HELD",
-      "SUPPRESSED",
       "PAID",
       "STALE",
       "SKIPPED_MULTIBRANCH",
@@ -37,10 +36,10 @@ describe("agentState", () => {
       "tried",
     );
   });
-  it("is not yet, with the preferred day, while it waits for its collection day", () => {
+  it("is not yet while it waits for its planned day (the Planned day column names the day)", () => {
     expect(
       agentState({ queue_status: "WAITING_SCHEDULE", collection_schedule: "Every Friday" }),
-    ).toEqual({ progress: "not_yet", label: "Not yet", note: "waits for Every Friday" });
+    ).toEqual({ progress: "not_yet", label: "Not yet", note: "waits for its planned day" });
   });
   it("is not yet and ready to go when pending without a schedule", () => {
     expect(agentState({ queue_status: "PENDING" })).toMatchObject({
@@ -62,5 +61,73 @@ describe("amountOnce", () => {
   it("is zero for no rows and ignores empty amounts", () => {
     expect(amountOnce([])).toBe(0);
     expect(amountOnce([{ client_id: "A", collection_amount: Number.NaN }])).toBe(0);
+  });
+});
+
+describe("engine statuses on the Queue page", () => {
+  it("every approved state of the engine stays in the queue, including paused, delivered and called", async () => {
+    const { isInQueue } = await import("../src/lib/queue-waiting");
+    for (const st of [
+      "PENDING",
+      "WAITING_SCHEDULE",
+      "WAITING_QUOTA",
+      "SENT",
+      "DELIVERED",
+      "FAILED",
+      "CALLING",
+      "LOCKED",
+      "CALL_NOT_REACHED",
+      "SUPPRESSED",
+    ])
+      // prettier-ignore
+      expect(isInQueue(st), st).toBe(true);
+    for (const st of ["WAITING_APPROVAL", "SKIPPED", "STALE"])
+      expect(isInQueue(st), st).toBe(false);
+  });
+
+  it("the agent column names what really happened", async () => {
+    const { agentState } = await import("../src/lib/queue-waiting");
+    expect(agentState({ queue_status: "DELIVERED" })).toMatchObject({
+      progress: "sent",
+      label: "Delivered",
+    });
+    expect(agentState({ queue_status: "CALL_NOT_REACHED" })).toMatchObject({
+      progress: "failed",
+      label: "Not reached",
+    });
+    expect(agentState({ queue_status: "CALLING" })).toMatchObject({
+      progress: "tried",
+      label: "Calling",
+    });
+    expect(agentState({ queue_status: "LOCKED" })).toMatchObject({
+      progress: "sent",
+      label: "Call answered",
+    });
+    expect(agentState({ queue_status: "SUPPRESSED" })).toMatchObject({
+      progress: "not_yet",
+      label: "Paused",
+    });
+    expect(agentState({ queue_status: "WAITING_SCHEDULE" }).note).toBe("waits for its planned day");
+  });
+
+  it("the status filter has only the choices the engine produces", async () => {
+    const { QUEUE_FILTERS, matchesQueueFilter } = await import("../src/lib/queue-waiting");
+    expect(QUEUE_FILTERS.map((f) => f.label)).toEqual([
+      "Approved this week (default)",
+      "Waiting for planned day",
+      "Ready to send",
+      "Waiting on daily limit",
+      "Sent or call answered",
+      "Failed",
+      "Call not reached",
+      "Paused (promise or escalation)",
+      "Not contacted (5+ branches, owner, internal)",
+      "Earlier weeks",
+    ]);
+    expect(matchesQueueFilter("q_SENT", "DELIVERED")).toBe(true);
+    expect(matchesQueueFilter("q_SENT", "LOCKED")).toBe(true);
+    expect(matchesQueueFilter("q_SKIPPED", "SKIPPED")).toBe(true);
+    expect(matchesQueueFilter("q_NOT_REACHED", "CALL_NOT_REACHED")).toBe(true);
+    expect(matchesQueueFilter("q_PENDING", "SENT")).toBe(false);
   });
 });

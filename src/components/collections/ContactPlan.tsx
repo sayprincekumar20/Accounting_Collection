@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Panel } from "@/components/collections/Bits";
-import { plannedDayLabel } from "@/lib/planned-day";
+import { planOutcome, plannedDayLabel } from "@/lib/planned-day";
 
 // Queue > This week's contact plan (Prince, 10 Dec 2026): for each day Monday to Friday, the approved clients due that day
 // (their preferred day, or Wednesday to Friday) and what happened to their text and call so far.
@@ -26,22 +26,15 @@ interface Plan {
   error?: string;
 }
 
-const DONE_TEXT = new Set(["SENT", "DELIVERED", "LOCKED"]);
-const outcome = (status: string, kind: "text" | "call") => {
-  const s = status.toUpperCase();
-  if (!s) return "—";
-  if (kind === "text") return DONE_TEXT.has(s) ? "Sent" : s === "FAILED" ? "Failed" : "Waiting";
-  if (s === "LOCKED") return "Picked up";
-  if (s === "CALL_NOT_REACHED") return "Not reached";
-  if (s === "CALLING") return "Calling";
-  return "Waiting";
-};
+const outcome = planOutcome;
 const tone = (label: string) =>
   label === "Sent" || label === "Picked up"
     ? "text-success"
     : label === "Failed" || label === "Not reached"
       ? "text-destructive"
-      : "text-muted-foreground";
+      : label === "Paused"
+        ? "text-warning"
+        : "text-muted-foreground";
 
 export function ContactPlan() {
   const { data, isLoading, error } = useQuery({

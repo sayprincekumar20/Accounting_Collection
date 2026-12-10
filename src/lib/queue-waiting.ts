@@ -1,13 +1,51 @@
-/** The Reminder Queue shows only clients Accounting has approved on the Approve page, for this weekly cycle.
- *  Entries still waiting for approval are not shown here (they live on Approve). Skipped, held, suppressed and
- *  paid entries stay reachable through the status filter. */
+/** The Reminder Queue shows only clients Accounting has approved on the Approve page, for this week.
+ *  Entries still waiting for approval live on Approve. Every status the engine gives an approved row is here,
+ *  including paused rows (open promise or AR escalation) and finished ones (delivered, call answered). Skipped
+ *  entries stay reachable through the status filter. */
 export const QUEUE_STATUSES_SHOWN = [
   "WAITING_SCHEDULE",
   "PENDING",
   "WAITING_QUOTA",
-  "FAILED",
+  "CALLING",
   "SENT",
+  "DELIVERED",
+  "LOCKED",
+  "FAILED",
+  "CALL_NOT_REACHED",
+  "SUPPRESSED",
 ] as const;
+
+/** The status filter on the Queue page: one choice per thing the engine can do with a row. */
+export const QUEUE_FILTERS = [
+  { value: "all", label: "Approved this week (default)" },
+  { value: "q_WAITING_SCHEDULE", label: "Waiting for planned day" },
+  { value: "q_PENDING", label: "Ready to send" },
+  { value: "q_WAITING_QUOTA", label: "Waiting on daily limit" },
+  { value: "q_SENT", label: "Sent or call answered" },
+  { value: "q_FAILED", label: "Failed" },
+  { value: "q_NOT_REACHED", label: "Call not reached" },
+  { value: "q_SUPPRESSED", label: "Paused (promise or escalation)" },
+  { value: "q_SKIPPED", label: "Not contacted (5+ branches, owner, internal)" },
+  { value: "q_EARLIER", label: "Earlier weeks" },
+] as const;
+
+const FILTER_STATUSES: Record<string, readonly string[]> = {
+  q_WAITING_SCHEDULE: ["WAITING_SCHEDULE"],
+  q_PENDING: ["PENDING"],
+  q_WAITING_QUOTA: ["WAITING_QUOTA"],
+  q_SENT: ["SENT", "DELIVERED", "LOCKED", "CALLING"],
+  q_FAILED: ["FAILED"],
+  q_NOT_REACHED: ["CALL_NOT_REACHED"],
+  q_SUPPRESSED: ["SUPPRESSED"],
+  q_SKIPPED: ["SKIPPED"],
+};
+
+/** Does a row with this status belong under this filter choice (q_EARLIER and q_NOTYET are decided by the page). */
+export function matchesQueueFilter(filter: string, status: string | null | undefined): boolean {
+  const st = String(status ?? "").toUpperCase();
+  if (filter === "all") return isInQueue(st);
+  return (FILTER_STATUSES[filter] ?? []).includes(st);
+}
 
 export function isInQueue(status: string | null | undefined): boolean {
   return (QUEUE_STATUSES_SHOWN as readonly string[]).includes(String(status ?? "").toUpperCase());
@@ -31,11 +69,22 @@ export function agentState(row: {
 }): AgentState {
   const st = String(row.queue_status ?? "").toUpperCase();
   const channel = String(row.preferred_channel ?? "").trim();
+  const via = channel ? `via ${channel}` : "";
+  if (st === "LOCKED")
+    return { progress: "sent", label: "Call answered", note: "done for this week" };
+  if (st === "DELIVERED") return { progress: "sent", label: "Delivered", note: via };
   if (row.sent_date || st === "SENT") {
-    return { progress: "sent", label: "Sent", note: channel ? `via ${channel}` : "" };
+    return { progress: "sent", label: "Sent", note: via };
   }
   if (st === "FAILED") {
     return { progress: "failed", label: "Tried, failed", note: "needs a retry" };
+  }
+  if (st === "CALL_NOT_REACHED") {
+    return { progress: "failed", label: "Not reached", note: "call again later" };
+  }
+  if (st === "CALLING") return { progress: "tried", label: "Calling", note: "call in progress" };
+  if (st === "SUPPRESSED") {
+    return { progress: "not_yet", label: "Paused", note: "open promise or AR escalation" };
   }
   if (row.attempted_date) {
     return { progress: "tried", label: "Tried", note: channel ? `via ${channel}` : "" };
@@ -45,7 +94,7 @@ export function agentState(row: {
     return {
       progress: "not_yet",
       label: "Not yet",
-      note: when ? `waits for ${when}` : "waits for its collection day",
+      note: "waits for its planned day",
     };
   }
   if (st === "WAITING_QUOTA") {
