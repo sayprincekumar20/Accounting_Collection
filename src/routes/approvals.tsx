@@ -557,7 +557,7 @@ function ApprovalsPage() {
   return (
     <AppShell
       title="Contact Approvals"
-      subtitle="Accounting approves which clients may be texted and called this cycle (Wed to Tue) · applies to /call and the automation"
+      subtitle="Accounting approves which clients may be texted and called this week (Mon to Sun) · each is contacted on its preferred day, otherwise Wednesday to Friday"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       {

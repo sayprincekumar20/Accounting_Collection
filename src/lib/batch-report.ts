@@ -3,7 +3,7 @@
 //
 // A batch report covers ONLY the clients approved in that batch, and only what happened to them between the
 // approval and the earlier of: the same client's next approval (a later batch), or the end of the weekly cycle
-// (the next Wednesday 00:00 Manila). So two batches never share an action.
+// (the next Monday 00:00 Manila). So two batches never share an action.
 //
 // Pure functions (no I/O): unit-tested in tests/batch-report.test.ts.
 import { escalationType } from "./escalation-type";
@@ -77,11 +77,11 @@ export function parseBatch(r: Row): Batch | null {
   };
 }
 
-/** The end of the weekly cycle that contains `ms`: the next Wednesday 00:00 Manila (strictly after). */
+/** The end of the weekly cycle that contains `ms`: the next Monday 00:00 Manila (strictly after). */
 export function cycleEnd(ms: number): number {
   const local = new Date(ms + MANILA);
-  const day = local.getUTCDay(); // 0 Sunday .. 3 Wednesday
-  const add = (3 - day + 7) % 7 || 7;
+  const day = local.getUTCDay(); // 0 Sunday .. 1 Monday
+  const add = (1 - day + 7) % 7 || 7;
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + add);
   return midnight - MANILA;
 }

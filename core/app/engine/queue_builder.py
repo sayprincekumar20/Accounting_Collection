@@ -3,7 +3,7 @@
 Approval is per invoice and frozen into the row. A row that has been claimed, sent or locked is never changed again.
 Nothing here sends: it only decides and records."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -11,11 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.domain.cycle import cycle_start
+from app.domain.cycle import approval_counts, cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.fix_help import help_for
+from app.domain.planning import planned_day
 from app.domain.sales_team import is_employee_owner, name_key
-from app.domain.schedule import schedule_allows
 from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
 from app.engine.escalation_pause import REASON, escalated_keys
@@ -25,7 +25,6 @@ from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQu
 MIN_BRANCHES = 5
 ALL = {"pdf": True, "text": True, "call": True}
 REBUILDABLE = {"PENDING", "WAITING_APPROVAL", "WAITING_SCHEDULE", "SUPPRESSED", "SKIPPED", "STALE"}
-WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def _approved(
@@ -34,7 +33,7 @@ def _approved(
     out = []
     for i in g.invoices:
         a = approvals.get(i.old_company_key)
-        if not (a and a.approved and a.approved_at and a.approved_at >= start):
+        if not (a and a.approved and approval_counts(a.approved_at, start)):
             continue
         if i.number in {str(x) for x in (a.excluded_invoices or [])}:
             continue
@@ -43,8 +42,15 @@ def _approved(
     return out
 
 
-def _schedule_ok(g: Group, weekday: str) -> bool:
-    return schedule_allows(g.collection_schedule, weekday)
+def _plan(
+    g: Group,
+    approved: list[tuple[InvoiceIn, dict[str, bool]]],
+    approvals: dict[str, Approval],
+    start: datetime,
+) -> tuple[date | None, str]:
+    """The group's contact day this week, from its latest approval that counts (Prince, 10 Dec)."""
+    ats = [a.approved_at for i, _ in approved if (a := approvals.get(i.old_company_key)) and a.approved_at]
+    return planned_day(g.collection_schedule, max(ats), start) if ats else (None, "")
 
 
 def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool:
@@ -53,8 +59,7 @@ def _unlocked(g: Group, approvals: dict[str, Approval], start: datetime) -> bool
         (a := approvals.get(i.old_company_key))
         and a.approved
         and a.allow_multibranch
-        and a.approved_at
-        and a.approved_at >= start
+        and approval_counts(a.approved_at, start)
         for i in g.invoices
     )
 
@@ -64,7 +69,8 @@ def _decide(
     approved: list[tuple[InvoiceIn, dict[str, bool]]],
     members: set[str],
     promises: set[str],
-    weekday: str,
+    plan: tuple[date | None, str],
+    today: date,
     employee_owners: str = "",
     unlocked: bool = False,
     escalated: frozenset[str] | set[str] = frozenset(),
@@ -87,8 +93,16 @@ def _decide(
         return "SUPPRESSED", "PROMISE", "an open payment promise pauses reminders"
     if escalated & ({i.old_company_key for i, _ in approved} | {g.payer_name.strip().lower()}):
         return "SUPPRESSED", "ESCALATION", REASON
-    if not _schedule_ok(g, weekday):
-        return "WAITING_SCHEDULE", "NOT_COLLECTION_DAY", f"collection day is not {weekday}"
+    day, why = plan
+    if day is None:
+        return "WAITING_SCHEDULE", "NO_DAY_LEFT", "no sending day left this week (Monday to Friday)"
+    if today < day:
+        how = "the client's preferred day" if why == "preference" else "Wednesday to Friday"
+        return (
+            "WAITING_SCHEDULE",
+            "NOT_COLLECTION_DAY",
+            f"planned for {day.strftime('%A')}, {day.isoformat()} ({how})",
+        )
     return "PENDING", "", ""
 
 
@@ -113,7 +127,11 @@ def _snapshot(g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], today
 
 
 def _desired(
-    g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], decision: tuple[str, str, str], today: str
+    g: Group,
+    approved: list[tuple[InvoiceIn, dict[str, bool]]],
+    decision: tuple[str, str, str],
+    today: str,
+    plan: tuple[date | None, str] = (None, ""),
 ) -> list[dict[str, Any]]:
     status, code, reason = decision
     live = status in ("PENDING", "WAITING_SCHEDULE", "SUPPRESSED")  # approved path
@@ -133,6 +151,7 @@ def _desired(
         "parent_key": g.payer_name.strip().lower(), "contact_number": g.mobile or None, "contact_email": g.email or None,
         "status": status, "reason_code": code or None, "reason": reason or None,
         "invoice_snapshot": snap, "overdue_total": g.overdue_total(today),
+        "planned_day": plan[0] if live else None, "planned_by": (plan[1] or None) if live else None,
     }  # fmt: skip
     return [base | {"kind": k, "channel": "voice" if k == "CALL" else text_channel} for k in kinds]
 
@@ -141,7 +160,7 @@ def build_cycle(
     session: Session, settings: Settings, now: datetime, *, shadow: bool, dry_run: bool
 ) -> dict[str, Any]:
     local = now.astimezone(ZoneInfo("Asia/Manila"))
-    today, weekday = local.date().isoformat(), WEEKDAYS[local.weekday()]
+    today = local.date().isoformat()
     start = cycle_start(now)
     invoices, accounts, contacts = load_inputs(session, settings, today)
     result = build_groups(invoices, accounts, contacts, today)
@@ -161,6 +180,16 @@ def build_cycle(
     }
     escalated = escalated_keys(session, now)
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
+    if cycle is None:
+        # A cycle opened inside this week under the old Wednesday rule (deployed mid-week) becomes this week's cycle.
+        cycle = session.scalar(
+            select(EngineCycle)
+            .where(EngineCycle.start_at > start, EngineCycle.start_at < start + timedelta(days=7))
+            .order_by(EngineCycle.start_at)
+            .limit(1)
+        )
+        if cycle is not None and not dry_run:
+            cycle.start_at, cycle.end_at = start, start + timedelta(days=7)
     if cycle is None and not dry_run:
         cycle = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=now)
         session.add(cycle)
@@ -178,6 +207,7 @@ def build_cycle(
     seen: set[tuple[str, str]] = set()
     for rank, g in enumerate(result.groups):
         approved = _approved(g, approvals, start)
+        plan = _plan(g, approved, approvals, start)
         for want in _desired(
             g,
             approved,
@@ -186,12 +216,14 @@ def build_cycle(
                 approved,
                 members,
                 promises,
-                weekday,
+                plan,
+                local.date(),
                 settings.employee_owners,
                 _unlocked(g, approvals, start),
                 escalated,
             ),
             today,
+            plan,
         ):
             key = (want["group_key"], want["kind"])
             seen.add(key)

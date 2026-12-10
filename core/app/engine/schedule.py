@@ -19,10 +19,10 @@ class Window:
 # The two text jobs are seeded OFF: n8n reads times to be confirmed with Prince before they are switched on.
 DEFAULT_WINDOWS: tuple[Window, ...] = (
     Window("heartbeat", (0, 1, 2, 3, 4, 5, 6), "00:00", "23:59", 5),
-    Window("queue_build", (2, 3, 4), "06:00", "19:00", 5, enabled=False),
-    Window("text_release", (2, 3, 4), "09:00", "17:00", 120, enabled=False),
-    Window("quota_release", (3, 4), "09:00", "09:10", 600, enabled=False),
-    Window("voice_pump", (2, 3, 4), "12:00", "19:00", 3, enabled=False),
+    Window("queue_build", (0, 1, 2, 3, 4), "06:00", "19:00", 5, enabled=False),
+    Window("text_release", (0, 1, 2, 3, 4), "09:00", "17:00", 120, enabled=False),
+    Window("quota_release", (1, 2, 3, 4), "09:00", "09:10", 600, enabled=False),
+    Window("voice_pump", (0, 1, 2, 3, 4), "12:00", "19:00", 3, enabled=False),
     # Slice 6. Times are n8n's (close-out moved from 17:00 to 19:15 after the last call window, to confirm with Prince).
     Window("close_out", (4,), "19:15", "19:25", 600, enabled=False),
     Window("health_check", (0, 1, 2, 3, 4, 5), "07:00", "19:30", 30, enabled=False),

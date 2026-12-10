@@ -2,7 +2,7 @@
 
 import csv
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -149,6 +149,49 @@ def queue(
             }
         )  # fmt: skip
     return {"cycle": {"id": cycle.id, "start_at": cycle.start_at.isoformat()}, "rows": rows}
+
+
+@router.get("/plan")
+def plan(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """This week's contact plan: for each day Monday to Friday, the approved clients due that day (their preferred day or
+    Wednesday to Friday) with what happened to their text and call so far. Read-only."""
+    cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
+    if cycle is None:
+        return {"week_start": None, "days": [], "no_day_left": []}
+    monday = cycle.start_at.astimezone(ZoneInfo("Asia/Manila")).date()
+    days: dict[str, dict[str, Any]] = {
+        (monday + timedelta(days=i)).isoformat(): {"date": (monday + timedelta(days=i)).isoformat(), "texts": 0,
+                                                   "calls": 0, "clients": {}}
+        for i in range(5)
+    }  # fmt: skip
+    no_day: dict[str, dict[str, Any]] = {}
+    for r in session.scalars(
+        select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+    ):
+        if r.status == "STALE" or not r.planned_by:
+            continue
+        payer = str((r.invoice_snapshot or {}).get("payer") or r.parent_key or r.group_key)
+        if r.planned_day is None:
+            no_day.setdefault(r.group_key, {"client": payer, "group_key": r.group_key})
+            continue
+        day = days.get(r.planned_day.isoformat())
+        if day is None:
+            continue
+        entry = day["clients"].setdefault(
+            r.group_key,
+            {"client": payer, "group_key": r.group_key, "planned_by": r.planned_by, "text": "", "call": ""},
+        )
+        if r.kind == "CALL":
+            day["calls"] += 1
+            entry["call"] = r.status
+        else:
+            day["texts"] += 1
+            entry["text"] = r.status
+    return {
+        "week_start": monday.isoformat(),
+        "days": [{**d, "clients": list(d["clients"].values())} for d in days.values()],
+        "no_day_left": list(no_day.values()),
+    }
 
 
 @router.get("/contacts-to-fix")

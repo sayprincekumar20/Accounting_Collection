@@ -394,13 +394,12 @@ export function ListReview({ reviewId, sessionId, getUserName }: Props) {
             </p>
             <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
               {toApprove.length ? (
-                <li>
-                  {toApprove.length} will be approved for this cycle first (Wednesday to Tuesday).
-                </li>
+                <li>{toApprove.length} will be approved for this week first (Monday to Sunday).</li>
               ) : null}
               <li>
                 Each client then gets the text reminder (email, or Viber with SMS fallback) and a
-                call from Grace. This starts right away, like the Wednesday run.
+                call from Grace on its planned day (its preferred day, otherwise Wednesday to
+                Friday).
               </li>
               <li>
                 Calls go out about one a minute (roughly {unique.length} minute

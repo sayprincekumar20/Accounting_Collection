@@ -125,6 +125,7 @@ def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
                 "sent_date": r.sent_at.isoformat() if r.sent_at else "",
                 "trigger_source": "shadow" if r.shadow else "engine", "requested_by": "engine",
                 "reason": r.reason or "",
+                "planned_day": r.planned_day.isoformat() if r.planned_day else "", "planned_by": r.planned_by or "",
             }
         )  # fmt: skip
     return {"queue": rows}

@@ -151,6 +151,8 @@ def test_an_unlocked_5_plus_account_keeps_the_channels_accounting_chose():
 
 
 def test_the_unlock_does_nothing_without_this_cycles_approval():
-    old = approval(approved_at=CYCLE - timedelta(days=2), allow_multibranch=True)
+    old = approval(
+        approved_at=CYCLE - timedelta(days=3), allow_multibranch=True
+    )  # the Friday before: last week
     s = approved_scope(client(), old, cycle_start=CYCLE, multibranch=True)
     assert s["pdf_only"] and s["invoices"] == []

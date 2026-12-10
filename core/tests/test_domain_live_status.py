@@ -71,14 +71,25 @@ def test_input_is_not_modified_and_rows_without_current_invoices_are_returned_as
 def test_manila_day_and_cycle_start():
     assert manila_today(datetime(2026, 11, 25, 16, 30, tzinfo=UTC)) == "2026-11-26"
     assert manila_today(datetime(2026, 11, 25, 15, 30, tzinfo=UTC)) == "2026-11-25"
-    # Wednesday Nov 25 04:00 Manila -> that Wednesday 00:00 Manila = Nov 24 16:00 UTC
-    assert cycle_start(datetime(2026, 11, 24, 20, 0, tzinfo=UTC)) == datetime(2026, 11, 24, 16, 0, tzinfo=UTC)
-    # Tuesday 23:59 Manila still belongs to the previous cycle
-    assert cycle_start(datetime(2026, 11, 24, 15, 59, 59, tzinfo=UTC)) == datetime(
-        2026, 11, 17, 16, 0, tzinfo=UTC
+    # The week runs Monday 00:00 to Sunday 23:59 Manila (Prince, 10 Dec). Wednesday Nov 25 04:00 Manila -> Monday Nov 23
+    # 00:00 Manila = Nov 22 16:00 UTC
+    assert cycle_start(datetime(2026, 11, 24, 20, 0, tzinfo=UTC)) == datetime(2026, 11, 22, 16, 0, tzinfo=UTC)
+    # Sunday Nov 29 23:59 Manila still belongs to that week
+    assert cycle_start(datetime(2026, 11, 29, 15, 59, 59, tzinfo=UTC)) == datetime(
+        2026, 11, 22, 16, 0, tzinfo=UTC
     )
-    # Sunday Nov 29 Manila -> still the cycle that began Wednesday Nov 25
-    assert cycle_start(datetime(2026, 11, 29, 3, 0, tzinfo=UTC)) == datetime(2026, 11, 24, 16, 0, tzinfo=UTC)
+    # Monday Nov 30 00:00 Manila starts the next one
+    assert cycle_start(datetime(2026, 11, 29, 16, 0, tzinfo=UTC)) == datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+
+
+def test_an_approval_made_on_the_weekend_counts_for_the_next_week():
+    from app.domain.cycle import approval_counts
+
+    week = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)  # Monday Nov 30 00:00 Manila
+    assert approval_counts(datetime(2026, 11, 28, 2, 0, tzinfo=UTC), week)  # Saturday Nov 28 10:00 Manila
+    assert approval_counts(datetime(2026, 11, 27, 16, 0, tzinfo=UTC), week)  # Saturday 00:00 Manila
+    assert not approval_counts(datetime(2026, 11, 27, 15, 59, tzinfo=UTC), week)  # Friday 23:59 Manila
+    assert approval_counts(datetime(2026, 12, 1, 2, 0, tzinfo=UTC), week)  # during the week
 
 
 def test_json_text_matches_javascript_whole_numbers_have_no_decimal_point():

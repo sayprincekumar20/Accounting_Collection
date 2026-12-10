@@ -1,5 +1,6 @@
 // AI assistant: the registered actions (Phase 1: read-only data tools + dashboard navigation).
 // Every tool reads the same n8n data tables as the dashboard pages and returns compact results.
+import { approvalCounts } from "@/lib/cycle";
 import { z } from "zod";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
@@ -87,7 +88,7 @@ async function loadCore() {
   for (const a of approvals)
     if (
       (a["approved"] === true || s(a["approved"]) === "true") &&
-      (new Date(s(a["approved_at"])).getTime() || 0) >= cycle
+      approvalCounts(new Date(s(a["approved_at"])).getTime() || 0, cycle)
     )
       approved.set(s(a["company_key"]).toLowerCase(), a);
   const pk = (c: Row) =>
@@ -846,7 +847,7 @@ async function resolveClients(
 registerAction({
   id: "approve_clients",
   description:
-    "Approve (or remove the approval of) clients on Contact Approvals for THIS cycle (Wednesday to Tuesday), by name or the working set. Approval only allows contact; it does not contact anyone. Clients whose account owner is not in the Sales Team cannot be approved.",
+    "Approve (or remove the approval of) clients on Contact Approvals for THIS week (Monday to Sunday; a weekend approval counts for the next week), by name or the working set. Approval only allows contact; it does not contact anyone. Clients whose account owner is not in the Sales Team cannot be approved.",
   kind: "write",
   permission: "ar",
   needsConfirmation: true,

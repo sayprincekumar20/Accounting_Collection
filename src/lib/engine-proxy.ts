@@ -16,6 +16,7 @@ const VIEWS: Record<string, string> = {
   "shadow-compare": "/v1/engine/shadow-compare",
   weekly: "/v1/engine/reports/weekly",
   "weekly.csv": "/v1/engine/reports/weekly.csv",
+  plan: "/v1/engine/plan",
 };
 const KILL_KEYS = ["all", "voice", "sms", "viber", "whatsapp", "email"];
 const SAFE = /^[\w .@+-]{0,80}$/;
