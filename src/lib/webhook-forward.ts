@@ -11,6 +11,7 @@ const PATHS = new Set([
   "/v1/webhooks/voice/tool/record-promise",
   "/v1/webhooks/voice/tool/notify-ar",
   "/v1/webhooks/voice/tool/flag-account",
+  "/v1/webhooks/voice/tool/send-statement-email",
 ]);
 const FORWARDED_HEADERS = ["content-type", "x-twilio-signature", "x-vapi-secret"];
 const MAX_BYTES = 2_000_000;

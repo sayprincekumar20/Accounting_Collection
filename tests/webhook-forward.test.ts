@@ -54,6 +54,7 @@ describe("webhook paths", () => {
       "/v1/webhooks/voice/tool/record-promise",
       "/v1/webhooks/voice/tool/notify-ar",
       "/v1/webhooks/voice/tool/flag-account",
+      "/v1/webhooks/voice/tool/send-statement-email",
     ])
       expect(isForwardablePath(p), p).toBe(true);
     for (const p of [

@@ -234,6 +234,51 @@ async def voice_flag_account(
     )
 
 
+def _latest_statement(session: Session, settings: Settings, client_id: str) -> tuple[str, bytes] | None:
+    """The newest confirmed statement PDF of this client (as the call knows it: old client id or group key)."""
+    from sqlalchemy import or_, select
+
+    from app.models import ReminderQueue, Statement
+    from app.services.statement_pdf import statement_filename
+    from app.storage import LocalStatementStore
+
+    sid = session.scalar(
+        select(ReminderQueue.statement_id)
+        .where(or_(ReminderQueue.old_client_id == client_id, ReminderQueue.group_key == client_id))
+        .where(ReminderQueue.statement_id.is_not(None))
+        .order_by(ReminderQueue.id.desc())
+        .limit(1)
+    )
+    st = session.get(Statement, sid) if sid else None
+    if st is None:
+        st = session.scalar(
+            select(Statement).where(Statement.client_id == client_id).order_by(Statement.id.desc()).limit(1)
+        )
+    if st is None:
+        return None
+    return statement_filename(st.client_name, st.as_of), LocalStatementStore(settings.statements_dir).read(
+        st.file_key
+    )
+
+
+@router.post("/voice/tool/send-statement-email")
+async def voice_send_statement_email(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    from app.senders.gmail_send import send_email
+
+    tc, client_id, _ = await _tool_request(request, settings)
+    return voice.send_statement_tool(
+        session, client_id=client_id, tc=tc,
+        load=lambda cid: _latest_statement(session, settings, cid),
+        send=lambda to, name, data: send_email(
+            settings, to=to, subject="Statement of account - Rare Global Food",
+            text="Good day. As requested on our call, attached is your statement of account. Thank you.",
+            attachment=(name, data), reply=False,
+        ),
+    )  # fmt: skip
+
+
 @router.post("/voice/end-of-call")
 async def voice_end_of_call(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings),

@@ -1,7 +1,11 @@
 """Grace (the voice agent) lives at the voice provider. This is what the provider calls on the backend: live tools
-during a call and the end-of-call report. Nothing here places a call or sends a message."""
+during a call and the end-of-call report. Nothing here places a call; the only send is the statement email the caller
+asks for, and it goes through the outbound lock."""
 
 import json
+import logging
+import re
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -12,6 +16,7 @@ from app.domain.cycle import manila_today
 from app.models import ClientFlag, Escalation, Promise
 from app.services import context as svc
 
+log = logging.getLogger(__name__)
 REASONS = {"payment_promise", "investigation_hold", "client_unavailable", "business_closed_pending_review"}
 WINDOW_DAYS = 10
 CLOSED_WINDOW_DAYS = 30  # a closed business may reopen later: AR reviews it, so the date may be further out
@@ -37,6 +42,38 @@ def result(tool_call_id: str, text: str) -> dict[str, Any]:
 
 def spoken(d: date) -> str:
     return d.strftime("%A, %B ") + str(d.day)
+
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
+NOT_SENT = (
+    "The statement could not be sent right now. Tell the customer our accounts team will send it, "
+    "then call notify_ar_team."
+)
+
+
+def send_statement_tool(
+    session: Session,
+    *,
+    client_id: str,
+    tc: dict[str, Any],
+    load: Callable[[str], tuple[str, bytes] | None],
+    send: Callable[[str, str, bytes], Any],
+) -> dict[str, Any]:
+    """Grace's 'send statement by email': the client's latest statement PDF as a file, to the address the caller
+    confirmed out loud. Any failure (no statement, outbound locked, provider error) hands over to the AR team."""
+    tid = tc["toolCallId"]
+    email = str(tc["args"].get("confirmed_email") or "").strip().lower()
+    if not EMAIL.match(email):
+        return result(tid, "That email address is not clear. Ask the customer to spell it once more, slowly.")
+    try:
+        file = load(client_id)
+        if file is None:
+            return result(tid, NOT_SENT)
+        send(email, file[0], file[1])
+    except Exception:  # noqa: BLE001 - locked outbound, provider errors: the caller is told AR will send it
+        log.warning("voice send-statement failed for one client", exc_info=True)
+        return result(tid, NOT_SENT)
+    return result(tid, f"The statement was emailed to {email}. Tell the customer it has been sent.")
 
 
 def record_promise_tool(
