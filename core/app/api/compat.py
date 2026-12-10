@@ -1,5 +1,6 @@
 """Read-only: the old table shapes the Messages page and its badges read. Never writes, never sends."""
 
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +18,7 @@ from app.domain.compat_rows import (
     promise_row,
     retry_attempt_ids,
 )
+from app.engine.delivery import FALLBACKS
 from app.models import (
     ApprovalBatch,
     ClientMessage,
@@ -98,16 +100,52 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
     raise HTTPException(status_code=404, detail=f"No compat table '{name}'")
 
 
+def _first_attempt_channels(session: Session, ids: list[int]) -> dict[int, str]:
+    """The channel each row was first tried on: a fallback changes the row's channel, the first attempt keeps it."""
+    first: dict[int, str] = {}
+    if ids:
+        for qid, channel in session.execute(
+            select(ReminderAttempt.queue_id, ReminderAttempt.channel)
+            .where(ReminderAttempt.queue_id.in_(ids))
+            .order_by(ReminderAttempt.id)
+        ):
+            first.setdefault(qid, channel)
+    return first
+
+
+def _channels(r: ReminderQueue, first: str | None) -> dict[str, str]:
+    """Preferred = the channel the row started on. Fallback = the channel now in use after a fallback, with the
+    row's status, or else the next channel the engine would switch to if the preferred one fails (STANDBY)."""
+    preferred = (first or r.channel or "").lower()
+    if r.kind == "TEXT" and r.channel and r.channel.lower() != preferred:
+        return {
+            "preferred_channel": preferred.upper(),
+            "fallback_channel": r.channel.upper(),
+            "fallback_status": r.status,
+        }
+    has_mobile = len(re.sub(r"\D", "", r.contact_number or "")) >= 10
+    nxt = next((c for c in FALLBACKS.get(preferred, ()) if has_mobile), "") if r.kind == "TEXT" else ""
+    return {
+        "preferred_channel": preferred.upper(),
+        "fallback_channel": nxt.upper(),
+        "fallback_status": "STANDBY" if nxt else "",
+    }
+
+
 @router.get("/queue")
 def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
     """This cycle's queue in the shape the Queue page reads (the old n8n 'Reminder Queue' rows). Read-only."""
     cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
     if cycle is None:
         return {"queue": []}
+    queue = list(
+        session.scalars(
+            select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+        )
+    )
+    first_channel = _first_attempt_channels(session, [r.id for r in queue])
     rows = []
-    for r in session.scalars(
-        select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
-    ):
+    for r in queue:
         snap = r.invoice_snapshot or {}
         invoices = snap.get("invoices") or []
         dues = sorted(str(i["due_date"]) for i in invoices if i.get("due_date"))
@@ -115,8 +153,8 @@ def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
             {
                 "queue_id": str(r.id), "client_id": r.group_key,
                 "client_name": snap.get("payer") or r.parent_key or r.group_key,
-                "contact_person": snap.get("person") or "", "preferred_channel": (r.channel or "").upper(),
-                "kind": r.kind, "queue_status": r.status, "fallback_channel": "", "fallback_status": "",
+                "contact_person": snap.get("person") or "",
+                "kind": r.kind, "queue_status": r.status, **_channels(r, first_channel.get(r.id)),
                 "collection_amount": float(snap.get("total") or r.overdue_total or 0),
                 "due_date": dues[0] if dues else "",
                 "invoice_numbers": ", ".join(str(i.get("number")) for i in invoices),

@@ -131,3 +131,46 @@ describe("engine statuses on the Queue page", () => {
     expect(matchesQueueFilter("q_PENDING", "SENT")).toBe(false);
   });
 });
+
+describe("byClient: one Queue Entries row per client", () => {
+  const row = (id: string, client: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    queue_id: id,
+    client_id: client,
+    kind,
+    queue_status: "PENDING",
+    sent_date: "",
+    ...extra,
+  });
+
+  it("puts a client's text row and call row on one line, in queue order", async () => {
+    const { byClient } = await import("../src/lib/queue-waiting");
+    const out = byClient([row("1", "A", "TEXT"), row("2", "B", "TEXT"), row("3", "A", "CALL")]);
+    expect(out.map((c) => [c.key, c.text?.queue_id, c.call?.queue_id])).toEqual([
+      ["A", "1", "3"],
+      ["B", "2", undefined],
+    ]);
+  });
+
+  it("treats a row without a kind (n8n) as the text row, and a call-only client has no text", async () => {
+    const { byClient } = await import("../src/lib/queue-waiting");
+    const out = byClient([row("1", "A", ""), row("2", "C", "CALL")]);
+    expect(out[0].text?.queue_id).toBe("1");
+    expect(out[1].text).toBeUndefined();
+    expect(out[1].call?.queue_id).toBe("2");
+  });
+
+  it("keeps a second text row of the same client on its own line rather than dropping it", async () => {
+    const { byClient } = await import("../src/lib/queue-waiting");
+    const out = byClient([row("1", "A", "TEXT"), row("2", "A", "TEXT")]);
+    expect(out.map((c) => c.text?.queue_id)).toEqual(["1", "2"]);
+  });
+
+  it("the client's last sent date is the latest of its rows", async () => {
+    const { byClient } = await import("../src/lib/queue-waiting");
+    const [c] = byClient([
+      row("1", "A", "TEXT", { sent_date: "2026-12-09T02:00:00Z" }),
+      row("2", "A", "CALL", { sent_date: "2026-12-10T05:00:00Z" }),
+    ]);
+    expect(c.sentDate).toBe("2026-12-10T05:00:00Z");
+  });
+});

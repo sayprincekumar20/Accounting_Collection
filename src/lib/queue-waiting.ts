@@ -121,3 +121,38 @@ export function amountOnce(
   for (const v of seen.values()) total += v;
   return Math.round(total * 100) / 100;
 }
+
+export interface ClientEntry<T> {
+  key: string;
+  text?: T;
+  call?: T;
+  rows: T[];
+  sentDate: string;
+}
+
+/** One Queue Entries line per client: the engine keeps a text row and a call row, the page shows them together.
+ *  A row without a kind (n8n) is a text row. A second row of the same kind starts a new line, so nothing is lost. */
+export function byClient<
+  T extends {
+    queue_id: string;
+    client_id: string;
+    kind?: string | null;
+    sent_date?: string | null;
+  },
+>(rows: T[]): ClientEntry<T>[] {
+  const out: ClientEntry<T>[] = [];
+  const open = new Map<string, ClientEntry<T>>();
+  for (const r of rows) {
+    const slot = String(r.kind ?? "").toUpperCase() === "CALL" ? "call" : "text";
+    let entry = open.get(r.client_id);
+    if (!entry || entry[slot]) {
+      entry = { key: r.client_id, rows: [], sentDate: "" };
+      open.set(r.client_id, entry);
+      out.push(entry);
+    }
+    entry[slot] = r;
+    entry.rows.push(r);
+    if (r.sent_date && r.sent_date > entry.sentDate) entry.sentDate = r.sent_date;
+  }
+  return out;
+}
