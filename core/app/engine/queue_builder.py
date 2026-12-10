@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.domain.cycle import approval_counts, cycle_start
+from app.domain.cycle import WEEKEND, approval_counts, cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.fix_help import help_for
 from app.domain.planning import planned_day
@@ -20,7 +20,15 @@ from app.engine.bounces import bounced_addresses
 from app.engine.composer import choose_channel
 from app.engine.escalation_pause import REASON, escalated_keys
 from app.engine.source import load_inputs
-from app.models import Approval, EngineCycle, Promise, ReminderEvent, ReminderQueue, SalesTeamMember
+from app.models import (
+    Approval,
+    EngineCycle,
+    Promise,
+    ReminderEvent,
+    ReminderQueue,
+    SalesTeamMember,
+    Statement,
+)
 
 MIN_BRANCHES = 5
 ALL = {"pdf": True, "text": True, "call": True}
@@ -40,6 +48,14 @@ def _approved(
         plan = {k: bool(v) for k, v in ((a.invoice_plan or {}).get(i.number) or {}).items() if k in ALL}
         out.append((i, ALL | plan))
     return out
+
+
+def _statement_for(
+    approved: list[tuple[InvoiceIn, dict[str, bool]]], statements: dict[str, Statement]
+) -> int | None:
+    """The newest statement made this week for one of the group's approved companies."""
+    found = [st for i, _ in approved if (st := statements.get(i.old_company_key))]
+    return max(found, key=lambda st: st.confirmed_at).id if found else None
 
 
 def _plan(
@@ -132,6 +148,7 @@ def _desired(
     decision: tuple[str, str, str],
     today: str,
     plan: tuple[date | None, str] = (None, ""),
+    statement_id: int | None = None,
 ) -> list[dict[str, Any]]:
     status, code, reason = decision
     live = status in ("PENDING", "WAITING_SCHEDULE", "SUPPRESSED")  # approved path
@@ -152,6 +169,7 @@ def _desired(
         "status": status, "reason_code": code or None, "reason": reason or None,
         "invoice_snapshot": snap, "overdue_total": g.overdue_total(today),
         "planned_day": plan[0] if live else None, "planned_by": (plan[1] or None) if live else None,
+        "statement_id": statement_id if live else None,
     }  # fmt: skip
     return [base | {"kind": k, "channel": "voice" if k == "CALL" else text_channel} for k in kinds]
 
@@ -179,6 +197,13 @@ def build_cycle(
         if str(p.promise_date) >= today
     }
     escalated = escalated_keys(session, now)
+    # The statement PDF made when Accounting approved the client this week goes with its reminders (email, Viber and
+    # WhatsApp send it as a file; without one they are blocked). Latest per company.
+    statements: dict[str, Statement] = {}
+    for st in session.scalars(
+        select(Statement).where(Statement.confirmed_at >= start - WEEKEND).order_by(Statement.confirmed_at)
+    ):
+        statements[st.company_key] = st
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
     if cycle is None:
         # A cycle opened inside this week under the old Wednesday rule (deployed mid-week) becomes this week's cycle.
@@ -224,6 +249,7 @@ def build_cycle(
             ),
             today,
             plan,
+            _statement_for(approved, statements),
         ):
             key = (want["group_key"], want["kind"])
             seen.add(key)

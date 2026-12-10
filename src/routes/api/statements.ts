@@ -73,7 +73,17 @@ export const Route = createFileRoute("/api/statements")({
           });
           if (!res.ok) throw new Error(`backend ${res.status}`);
           const out = (await res.json()) as { items?: unknown[] };
-          return json({ mode, latest: out.items ?? [] });
+          // What each customer really received (attached to a sent reminder); a failure here only hides that line.
+          const got = await coreFetch("/v1/statements/received", {
+            method: "GET",
+            actor: "dashboard",
+            timeoutMs: 8_000,
+          })
+            .then(async (r) =>
+              r.ok ? (((await r.json()) as { items?: unknown[] }).items ?? []) : [],
+            )
+            .catch(() => [] as unknown[]);
+          return json({ mode, latest: out.items ?? [], received: got });
         } catch (err) {
           console.warn(
             "[statements] backend unreadable, hiding the buttons:",

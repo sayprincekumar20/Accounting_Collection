@@ -430,3 +430,31 @@ def test_the_week_already_open_since_wednesday_is_reused_and_moved_to_monday(db)
     assert cycles[0].end_at == datetime(2026, 12, 13, 16, 0, tzinfo=UTC)
     build(db)
     assert len(db.scalars(select(ReminderQueue)).all()) == 2  # one text and one call, still
+
+
+def _statement(db, at, version=1):
+    from app.models import Statement
+
+    st = Statement(client_id="FAMOUS GROUP___x", company_key="famous group", client_name="Famous Group", version=version,
+                   content_hash="h", file_key=f"k{version}", size_bytes=10, invoice_numbers=["INV-0"], overdue="1",
+                   current="0", total="1", as_of="2026-12-09", confirmed_by="AR", confirmed_at=at, source="approval")  # fmt: skip
+    db.add(st)
+    db.commit()
+    return st.id
+
+
+def test_the_reminder_carries_the_statement_made_at_this_weeks_approval(db):
+    seed(db)
+    _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC), version=1)  # last week's
+    this_week = _statement(db, datetime(2026, 12, 9, 1, 5, tzinfo=UTC), version=2)
+    build(db)
+    got = rows(db)
+    assert got[("TEXT", "PENDING")].statement_id == this_week
+    assert got[("CALL", "PENDING")].statement_id == this_week
+
+
+def test_without_a_statement_this_week_the_reminder_has_none(db):
+    seed(db)
+    _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))  # last week's only
+    build(db)
+    assert rows(db)[("TEXT", "PENDING")].statement_id is None

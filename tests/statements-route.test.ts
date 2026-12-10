@@ -98,12 +98,16 @@ describe("Statement preview and confirmation: the route", () => {
     expect((await post(REQ)).status).toBe(409);
   });
 
-  it("in shadow and core the screen gets the mode and the latest confirmed statements", async () => {
+  it("in shadow and core the screen gets the mode, the latest statements and what each customer received", async () => {
     mode = "shadow";
-    backend = () => Response.json({ items: [{ client_id: "A___x", version: 2 }] });
+    backend = (u) =>
+      u.endsWith("/v1/statements/received")
+        ? Response.json({ items: [{ client_id: "A___x", version: 1, channel: "email" }] })
+        : Response.json({ items: [{ client_id: "A___x", version: 2 }] });
     expect(await (await get()).json()).toEqual({
       mode: "shadow",
       latest: [{ client_id: "A___x", version: 2 }],
+      received: [{ client_id: "A___x", version: 1, channel: "email" }],
     });
     expect(headersOf(by("/v1/statements/latest")[0]!)["X-API-Key"]).toBe("core-key");
   });
