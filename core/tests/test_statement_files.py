@@ -124,3 +124,19 @@ def test_release_attaches_the_confirmed_statement_to_file_channels(db, tmp_path)
                   datetime(2026, 12, 9, 5, tzinfo=UTC), real_sender=f)  # fmt: skip
     assert f.calls and f.calls[0]["statement"].content == PDF
     assert f.calls[0]["statement"].filename.endswith(".pdf") and f.calls[0]["statement"].statement_id == st.id
+
+
+def test_gateway_sends_ask_for_delivery_receipts_at_the_public_webhook():
+    s = S.model_copy(update={"sms_webhook_secrets": "first-secret,other"})
+    http = Http()
+    send_text(s, channel="sms", phone="639171234567", text="hi", http=http)
+    body = http.posts[0][1]["json"]
+    assert body["status_url"] == "https://core.example.com/v1/webhooks/sms"
+    assert body["status_secret"] == "first-secret"
+
+
+def test_no_receipt_address_without_a_public_base_url():
+    s = S.model_copy(update={"public_base_url": "", "sms_webhook_secrets": "x"})
+    http = Http()
+    send_text(s, channel="sms", phone="639171234567", text="hi", http=http)
+    assert "status_url" not in http.posts[0][1]["json"]

@@ -31,6 +31,12 @@ def send_text(
         raise RuntimeError(f"{channel}: TELERIVET_API_KEY, the project id and the route id must all be set")
     client = http or httpx.Client(timeout=20)
     payload: dict[str, Any] = {"to_number": f"+{phone.lstrip('+')}", "content": text, "route_id": route}
+    secret = next((x.strip() for x in settings.sms_webhook_secrets.split(",") if x.strip()), "")
+    if (
+        settings.public_base_url and secret
+    ):  # delivery receipts come back to the same public webhook (send_status)
+        payload["status_url"] = settings.public_base_url.rstrip("/") + "/v1/webhooks/sms"
+        payload["status_secret"] = secret
     if file:  # the PDF travels inside the request (a data URI), so no link is ever sent; Telerivet allows up to 5 MB
         name, data = file
         payload["media"] = [
