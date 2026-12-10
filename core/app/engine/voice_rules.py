@@ -1,6 +1,6 @@
 """Grace's call rules, pure: which moments a call may be placed, when the second call is, which outcomes count as 'not reached'.
 
-Windows (Prince, 7 Dec): first calls 12:00-18:00 Wed-Fri Manila; a missed call is retried about 2 hours later the same day, up
+Windows (Prince, 7 Dec; Monday-Friday since 10 Dec for preferred days): first calls 12:00-18:00 Mon-Fri Manila; a missed call is retried about 2 hours later the same day, up
 to 19:00; otherwise the next working day from 12:00; on Friday there is no next day. The not-reached list of outcomes is copied
 from n8n 'Voice Call End Webhook'."""
 
@@ -8,7 +8,7 @@ from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 MNL = ZoneInfo("Asia/Manila")
-CALL_DAYS = (2, 3, 4)  # Wed, Thu, Fri
+CALL_DAYS = (0, 1, 2, 3, 4)  # Monday to Friday (a client is called on its planned day)
 FIRST_FROM, FIRST_TO, SECOND_TO = time(12, 0), time(18, 0), time(19, 0)
 RETRY_GAP = timedelta(hours=2)
 RETRYABLE = {

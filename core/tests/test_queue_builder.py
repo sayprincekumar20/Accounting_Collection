@@ -387,3 +387,26 @@ def test_a_dry_run_never_changes_shadow(db):
     build(db)
     build(db, shadow=False, dry_run=True)
     assert all(r.shadow is True for r in db.scalars(select(ReminderQueue)))
+
+
+def test_each_row_carries_its_planned_day_and_waits_for_it(db):
+    seed(db, schedule=["Thursday"])  # approved Wednesday 09:00 Manila
+    build(db)
+    got = rows(db)
+    assert {k[1] for k in got} == {"WAITING_SCHEDULE"}
+    r = got[("TEXT", "WAITING_SCHEDULE")]
+    assert (str(r.planned_day), r.planned_by) == ("2026-12-10", "preference")
+    assert "Thursday" in r.reason
+
+
+def test_a_preferred_day_already_passed_falls_back_to_wednesday_to_friday(db):
+    seed(db, schedule=["Monday"])  # approved Wednesday: Monday is gone, so today (Wednesday) by default
+    build(db)
+    r = rows(db)[("TEXT", "PENDING")]
+    assert (str(r.planned_day), r.planned_by) == ("2026-12-09", "default")
+
+
+def test_a_client_waiting_for_approval_has_no_planned_day(db):
+    seed(db, approve=False)
+    build(db)
+    assert rows(db)[("TEXT", "WAITING_APPROVAL")].planned_day is None

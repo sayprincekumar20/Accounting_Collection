@@ -545,6 +545,10 @@ class ReminderQueue(Base):
     overdue_total: Mapped[float | None] = mapped_column(Numeric(20, 2))
     priority: Mapped[int] = mapped_column(Integer, default=0)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The day this client is to be texted and called this week, and why ("preference" = its Collection Schedule,
+    # "default" = Wednesday to Friday, "no_day_left"). Prince, 10 Dec 2026.
+    planned_day: Mapped[Any] = mapped_column(Date, nullable=True)
+    planned_by: Mapped[str | None] = mapped_column(String(20), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
