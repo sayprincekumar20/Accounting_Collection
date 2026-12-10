@@ -57,14 +57,26 @@ def receive_event(body: dict[str, Any], session: Session = Depends(get_session))
         r = ev["record"]
         name = str(r.get("Account_Name") or "")
         if name and ev["action"] != "delete":
+            # Only the fields the event carries (and Zoho filled in) change: a rule that does not send the parent,
+            # Bill to parent or schedule must not blank what the refresh stored.
+            acc = session.get(CrmAccount, ev["record_id"]) or CrmAccount(zoho_id=ev["record_id"], name=name,
+                                                                         name_key=name_key(name))  # fmt: skip
+            acc.name, acc.name_key = name, name_key(name)
+            for src, attr in (("Customer_Status", "customer_status"), ("Channel", "channel"),
+                              ("Sub_Channel", "sub_channel"), ("Account_Level", "account_level"),
+                              ("Modified_Time", "modified_time")):  # fmt: skip
+                if r.get(src) not in (None, ""):
+                    setattr(acc, attr, r.get(src))
+            if isinstance(r.get("Bill_to_parent"), bool):
+                acc.bill_to_parent = r.get("Bill_to_parent")
             parent = r.get("Parent_Account")
-            session.merge(CrmAccount(
-                zoho_id=ev["record_id"], name=name, name_key=name_key(name), customer_status=r.get("Customer_Status"),
-                channel=r.get("Channel"), sub_channel=r.get("Sub_Channel"), account_level=r.get("Account_Level"),
-                bill_to_parent=r.get("Bill_to_parent") if isinstance(r.get("Bill_to_parent"), bool) else None,
-                parent_account=parent.get("name") if isinstance(parent, dict) else parent,
-                collection_schedule=r.get("Collection_Schedule") or [], modified_time=r.get("Modified_Time"),
-            ))  # fmt: skip
+            if isinstance(parent, dict) and parent.get("name"):
+                acc.parent_account = parent.get("name")
+            elif isinstance(parent, str) and parent:
+                acc.parent_account = parent
+            if r.get("Collection_Schedule"):
+                acc.collection_schedule = r.get("Collection_Schedule")
+            session.add(acc)
             applied = True
         elif ev["action"] == "delete":
             gone = session.get(CrmAccount, ev["record_id"])
