@@ -1,3 +1,4 @@
+import { getHandlerName } from "@/lib/handler-name";
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { createPortal } from "react-dom";
@@ -473,6 +474,8 @@ export function ReplyComposer({
   subject,
   conversationContext,
   onSent,
+  clientId,
+  draftId,
 }: {
   channel: ReplyComposerChannel;
   draftKey?: string;
@@ -487,6 +490,10 @@ export function ReplyComposer({
   subject?: string;
   conversationContext?: { role: "assistant" | "user"; content: string }[];
   onSent?: () => void;
+  /** The client this reply belongs to: the send is checked against its contacts and recorded in its conversation. */
+  clientId?: string;
+  /** The AI draft this reply was started from; it is marked sent with the reply. */
+  draftId?: number;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -876,7 +883,10 @@ export function ReplyComposer({
       message: message.trim(),
       attachments: attachments.map((attachment) => attachment.id),
       clientName: clientName || "",
+      sent_by: getHandlerName(),
     };
+    if (clientId) payload["clientId"] = clientId;
+    if (draftId) payload["draft_id"] = draftId;
 
     if (formattedChannel && formattedHtml.trim()) payload["formattedHtml"] = formattedHtml;
     if (channel === "email") {
@@ -893,6 +903,7 @@ export function ReplyComposer({
       );
       payload["formattedHtml"] = composed.html;
       payload["message"] = composed.text;
+      payload["plain"] = message.trim();
       payload["to"] = emailTo;
       payload["cc"] = emailCc;
       payload["bcc"] = emailBcc;

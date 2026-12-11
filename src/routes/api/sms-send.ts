@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { findRecipientClient, forbidden, recordArReply, replyMeta } from "@/lib/reply-record";
 import { getEnv } from "@/lib/env";
 import { sendTelerivetMessage } from "@/lib/telerivet-server";
 
@@ -33,10 +34,22 @@ export const Route = createFileRoute("/api/sms-send")({
             );
           }
 
+          const meta = replyMeta(body as Record<string, unknown>);
+          const recipient = await findRecipientClient({ clientId: meta.clientId, phone });
+          if ("error" in recipient) return forbidden(recipient.error);
+
           const sent = await sendTelerivetMessage({
             toNumber: phone,
             content: message,
             phoneId,
+          });
+
+          await recordArReply({
+            client_id: recipient.client_id,
+            channel: "sms",
+            text: message,
+            sent_by: meta.sentBy,
+            draft_id: meta.draftId,
           });
 
           return new Response(JSON.stringify({ ok: true, result: sent }), {

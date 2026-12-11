@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { findRecipientClient, forbidden, recordArReply, replyMeta } from "@/lib/reply-record";
 import { getEnv } from "@/lib/env";
 import { sendTelerivetMessage } from "@/lib/telerivet-server";
 import { replyMediaUrl, validateReplyMediaAttachments } from "@/lib/reply-media";
@@ -59,12 +60,25 @@ export const Route = createFileRoute("/api/viber-send")({
 
           const viberProjectId = "PJ0c188306515689f8";
           const viberRouteId = "PN29eeae699190f39e";
+          const meta = replyMeta(body as Record<string, unknown>);
+          const recipient = await findRecipientClient({ clientId: meta.clientId, phone });
+          if ("error" in recipient) return forbidden(recipient.error);
+
           const sent = await sendTelerivetMessage({
             projectId: viberProjectId,
             toNumber: phone,
             content: message,
             phoneId: viberRouteId,
             mediaUrls: attachmentIds.map((id) => replyMediaUrl(new URL(request.url).origin, id)),
+          });
+
+          await recordArReply({
+            client_id: recipient.client_id,
+            channel: "viber",
+            text: message,
+            files: attachmentIds,
+            sent_by: meta.sentBy,
+            draft_id: meta.draftId,
           });
 
           return new Response(JSON.stringify({ ok: true, result: sent }), {
