@@ -1,7 +1,7 @@
 // One client's conversation as the backend builds it (GET /v1/clients/{id}/timeline), and how each entry is labelled.
 
 export type EventKind =
-  "reminder" | "client" | "ai" | "ai_draft" | "ar" | "call" | "escalation" | "promise";
+  "reminder" | "client" | "ai" | "ai_draft" | "ar" | "call" | "escalation" | "promise" | "alert";
 export type ConvChannel = "email" | "sms" | "viber" | "whatsapp" | "voice";
 
 export interface ConvEvent {
@@ -37,6 +37,7 @@ const KIND_LABEL: Record<EventKind, string> = {
   call: "Grace",
   escalation: "Escalation",
   promise: "Promise",
+  alert: "Not reached",
 };
 
 /** Who wrote it, e.g. "AR · Joanna". A call the client made is still under Grace (she took it). */

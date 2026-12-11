@@ -190,4 +190,23 @@ describe("ConversationView", () => {
       "t-9|Re: Statement of account",
     );
   });
+  it("an automatic Not reached alert is a note, not an escalation", async () => {
+    const alert = ev({
+      kind: "alert",
+      author: "system",
+      channel: "voice",
+      text: "Not reached by phone (call and retry unanswered)",
+      status: "open",
+      ref: "R2",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...timeline, events: [alert] })),
+    );
+    show();
+    await screen.findByText(/call and retry unanswered/);
+    expect(screen.getByText("Not reached")).toBeTruthy();
+    expect(screen.queryByText("Escalation")).toBeNull();
+    expect(screen.queryByText("Open")).toBeNull();
+  });
 });
