@@ -605,3 +605,19 @@ def test_an_unknown_tool_at_the_server_url_gets_a_safe_answer(hooks, db):
 def test_tool_calls_at_the_server_url_still_need_the_secret(hooks, db):
     r = hooks.post("/v1/webhooks/voice/end-of-call", json=_tool_calls("flag_account", {"flag_note": "x"}))
     assert r.status_code == 403
+
+
+def test_a_voicemail_never_becomes_an_escalation(hooks, db):
+    class Stub:
+        def invoke(self, _):
+            return type("M", (), {"content": '{"needs_ar": true, "summary": "Left a voicemail"}'})()
+
+    greeting = (
+        "AI: hello\nUser: The person you are calling is not available, please leave a message " + "x" * 150
+    )
+    hooks.app.dependency_overrides[webhooks.get_voice_model] = lambda: Stub()
+    r = hooks.post(
+        "/v1/webhooks/voice/end-of-call", json=report(greeting, endedReason="voicemail"), headers=H
+    )
+    assert r.json()["safety_escalation"] is False
+    assert db.scalar(select(func.count()).select_from(Escalation)) == 0

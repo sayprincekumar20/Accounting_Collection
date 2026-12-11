@@ -47,6 +47,15 @@ const items = [
   row("ALPHA TRADING INC.", { waiting_since: "2026-12-10T01:00:00+00:00", open_escalations: 1 }),
   row("Charlie", { drafts_waiting: 2, last: last("ai_draft", "a draft", "email") }),
   row("Delta", { match: "…invoice 29092, we paid", last: last("client", "older words") }),
+  row("Echo", {
+    last: last("followup", "Grace tried calling this customer twice", "voice"),
+    call_followup: {
+      queue_id: 9,
+      since: "2026-12-11T01:00:00+00:00",
+      attempts: [],
+      contact_number: "",
+    },
+  }),
 ];
 let urls: string[] = [];
 
@@ -62,7 +71,7 @@ beforeEach(() => {
         q === "zzqx" ? [] : state === "drafts" ? items.filter((i) => i.drafts_waiting) : items;
       return Response.json({
         items: shown,
-        counts: { waiting: 1, escalated: 1, drafts: 1, promised: 0, failed: 0 },
+        counts: { waiting: 1, escalated: 1, drafts: 1, promised: 0, failed: 0, followup: 1 },
         total: shown.length,
       });
     }),
@@ -98,7 +107,7 @@ describe("Messages: all clients", () => {
     const names = screen
       .getAllByTestId("conv-row")
       .map((r) => within(r).getByTestId("name").textContent);
-    expect(names).toEqual(["Alpha Trading Inc.", "Bravo", "Charlie", "Delta"]);
+    expect(names).toEqual(["Alpha Trading Inc.", "Bravo", "Charlie", "Delta", "Echo"]);
   });
   it("each row shows a date, with the full date on hover", async () => {
     show();
@@ -154,5 +163,13 @@ describe("Messages: all clients", () => {
     expect(within(delta()).getByLabelText("Unread")).toBeTruthy();
     fireEvent.click(within(delta()).getByRole("button"));
     expect(within(delta()).queryByLabelText("Unread")).toBeNull();
+  });
+  it("a call follow-up is a calm tag and its own chip, not an escalation", async () => {
+    show();
+    await screen.findByText("Echo");
+    const echo = screen.getAllByTestId("conv-row")[4]!;
+    expect(within(echo).getByText("Couldn't reach by phone")).toBeTruthy();
+    expect(within(echo).queryByText("Escalated")).toBeNull();
+    expect(screen.getByRole("button", { name: "1 Call follow-up" })).toBeTruthy();
   });
 });

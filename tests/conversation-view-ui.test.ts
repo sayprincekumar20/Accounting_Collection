@@ -209,4 +209,73 @@ describe("ConversationView", () => {
     expect(screen.queryByText("Escalation")).toBeNull();
     expect(screen.queryByText("Open")).toBeNull();
   });
+  it("two unanswered calls: a friendly follow-up with Call manually, Call again and the call history", async () => {
+    const attempts = [
+      { at: "2026-12-10T04:00:00+00:00", outcome: "NOT_REACHED", why: "customer-did-not-answer" },
+      { at: "2026-12-10T06:00:00+00:00", outcome: "NOT_REACHED", why: "voicemail" },
+    ];
+    const follow = ev({
+      kind: "followup",
+      author: "system",
+      channel: "voice",
+      status: "open",
+      text: "Grace tried calling this customer twice, but there was no answer. You can try contacting the customer manually.",
+      detail: { queue_id: 42, attempts, contact_number: "09171234567" },
+    });
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+        return Response.json({
+          ...timeline,
+          events: [follow],
+          now: {
+            ...timeline.now,
+            call_followup: {
+              queue_id: 42,
+              since: follow.at,
+              attempts,
+              contact_number: "09171234567",
+            },
+          },
+        });
+      }),
+    );
+    sessionStorage.setItem("rgf-handler-name", "Joanna");
+    show();
+    await screen.findByText(/Grace tried calling this customer twice/);
+    expect(screen.queryByText("Escalation")).toBeNull();
+    expect(screen.getByRole("link", { name: "Call manually" }).getAttribute("href")).toBe(
+      "tel:09171234567",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Call history" }));
+    expect(screen.getByText(/voicemail/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ask Grace to call again" }));
+    await waitFor(() =>
+      expect(calls[0]).toEqual({
+        url: "/api/engine",
+        body: { action: "call-again", id: 42, who: "Joanna" },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Log a manual call" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Promised to pay" }));
+    fireEvent.change(screen.getByLabelText("Promised date"), { target: { value: "2026-12-18" } });
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Will pay Friday" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save call" }));
+    await waitFor(() =>
+      expect(calls[1]).toEqual({
+        url: "/api/client-conversation",
+        body: {
+          action: "manual-call",
+          client_id: "ZOHO FORM TEST ACCOUNT___1",
+          outcome: "promised",
+          promise_date: "2026-12-18",
+          note: "Will pay Friday",
+          by: "Joanna",
+        },
+      }),
+    );
+  });
 });

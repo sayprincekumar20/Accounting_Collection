@@ -32,7 +32,7 @@ interface Item extends ConvNow {
   last: ConvEvent;
   match?: string;
 }
-type State = "" | "waiting" | "escalated" | "drafts" | "promised" | "failed";
+type State = "" | "waiting" | "escalated" | "drafts" | "promised" | "failed" | "followup";
 type Sort = "waiting" | "newest";
 
 const STATS: [Exclude<State, "">, string, string][] = [
@@ -41,6 +41,7 @@ const STATS: [Exclude<State, "">, string, string][] = [
   ["drafts", "AI draft to review", "bg-ai-soft text-ai-strong"],
   ["promised", "Promised to pay", "bg-success/12 text-success"],
   ["failed", "Failed send", "bg-danger-soft text-danger-strong"],
+  ["followup", "Call follow-up", "bg-muted text-foreground"],
 ];
 const CHANNELS = [
   ["", "All"],
@@ -75,6 +76,7 @@ function ConversationsPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["conversations", state, channel, query],
     refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const p = new URLSearchParams();
       if (state) p.set("state", state);
@@ -378,7 +380,8 @@ function Row({
         i.drafts_waiting ||
         i.active_promise ||
         i.holds ||
-        i.last_failed_send ? (
+        i.last_failed_send ||
+        i.call_followup ? (
           <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-semibold">
             {wait ? (
               <Badge
@@ -401,6 +404,9 @@ function Row({
               <Badge tone="bg-success/12 text-success">Promise {i.active_promise.date}</Badge>
             ) : null}
             {i.holds ? <Badge tone="bg-muted text-muted-foreground">On hold</Badge> : null}
+            {i.call_followup ? (
+              <Badge tone="bg-muted text-foreground">Couldn&apos;t reach by phone</Badge>
+            ) : null}
             {i.last_failed_send ? (
               <Badge tone="bg-danger-soft text-danger-strong">Send failed</Badge>
             ) : null}

@@ -26,7 +26,7 @@ def _upper(value: Any) -> Any:
 
 class StatusChange(BaseModel):
     entry_id: str = Field(min_length=1, max_length=300)
-    status: Literal["OPEN", "IN_PROGRESS", "DONE"]
+    status: Literal["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "RESOLVED", "DONE"]
     note: str = Field(default="", max_length=2000)
     dry_run: bool = False
 

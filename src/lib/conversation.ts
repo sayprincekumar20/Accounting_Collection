@@ -1,7 +1,16 @@
 // One client's conversation as the backend builds it (GET /v1/clients/{id}/timeline), and how each entry is labelled.
 
 export type EventKind =
-  "reminder" | "client" | "ai" | "ai_draft" | "ar" | "call" | "escalation" | "promise" | "alert";
+  | "reminder"
+  | "client"
+  | "ai"
+  | "ai_draft"
+  | "ar"
+  | "call"
+  | "escalation"
+  | "promise"
+  | "alert"
+  | "followup";
 export type ConvChannel = "email" | "sms" | "viber" | "whatsapp" | "voice";
 
 export interface ConvEvent {
@@ -21,6 +30,13 @@ export interface ConvNow {
   drafts_waiting: number;
   waiting_since: string | null;
   last_failed_send: string | null;
+  /** Grace's call and its retry went unanswered: AR may call by hand. Not an escalation. */
+  call_followup?: {
+    queue_id: number;
+    since: string;
+    contact_number: string;
+    attempts: { at: string; outcome: string; why: string }[];
+  } | null;
 }
 export interface Conversation {
   client_id: string;
@@ -38,6 +54,7 @@ const KIND_LABEL: Record<EventKind, string> = {
   escalation: "Escalation",
   promise: "Promise",
   alert: "Not reached",
+  followup: "Call follow-up",
 };
 
 /** Who wrote it, e.g. "AR · Joanna". A call the client made is still under Grace (she took it). */

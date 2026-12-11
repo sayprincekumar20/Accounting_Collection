@@ -1,3 +1,5 @@
+import { ClientInvoices } from "@/components/collections/ClientInvoices";
+import { ConversationView } from "@/components/conversation/ConversationView";
 import { useEffect, useState } from "react";
 import { escalationAgeHours, escalationType } from "@/lib/escalation-type";
 import { createFileRoute, redirect } from "@tanstack/react-router";
@@ -40,7 +42,8 @@ interface Item {
   reason: string;
   ref: string;
   recorded_at: string;
-  status: "OPEN" | "IN_PROGRESS" | "DONE";
+  status: "OPEN" | "IN_PROGRESS" | "WAITING_FOR_CUSTOMER" | "DONE";
+  resolved_by?: string;
   handled_by: string;
   handled_at: string;
   ar_note: string;
@@ -61,11 +64,13 @@ const when = (v: string) =>
 const STATUS_LABEL: Record<string, string> = {
   OPEN: "Open",
   IN_PROGRESS: "In progress",
-  DONE: "Done",
+  WAITING_FOR_CUSTOMER: "Waiting for customer",
+  DONE: "Resolved",
 };
 const STATUS_TONE: Record<string, string> = {
-  OPEN: "bg-destructive/12 text-destructive",
-  IN_PROGRESS: "bg-warning/15 text-warning",
+  OPEN: "bg-danger-soft text-danger-strong",
+  IN_PROGRESS: "bg-warning-soft text-warning-strong",
+  WAITING_FOR_CUSTOMER: "bg-muted text-foreground",
   DONE: "bg-success/12 text-success",
 };
 
@@ -79,12 +84,15 @@ export function WorklistContent() {
       return ((await r.json()).items ?? []) as Item[];
     },
     refetchInterval: 300000,
+    refetchOnWindowFocus: true,
   });
   const items = data ?? [];
   // Opened from an 'Escalated' badge: /worklist?q=<Ref> pre-fills the search and shows every status.
   const linkQ =
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") || "" : "";
-  const [status, setStatus] = useState<"ALL" | Item["status"]>(linkQ ? "ALL" : "OPEN");
+  // Default: every case not yet resolved. Resolved cases stay in history under "Resolved".
+  const [status, setStatus] = useState<"ALL" | "ACTIVE" | Item["status"]>(linkQ ? "ALL" : "ACTIVE");
+  const [openDetail, setOpenDetail] = useState<string | null>(null);
   const [q, setQ] = useState(linkQ);
   const [channel, setChannel] = useState("ALL");
   const [name, setName] = useState("");
@@ -109,7 +117,7 @@ export function WorklistContent() {
   const count = (st: Item["status"]) => items.filter((i) => i.status === st).length;
   const visible = items.filter(
     (i) =>
-      (status === "ALL" || i.status === status) &&
+      (status === "ALL" || (status === "ACTIVE" ? i.status !== "DONE" : i.status === status)) &&
       // "Voice" includes callback requests (channel VOICE_CALLBACK)
       (channel === "ALL" ||
         i.channel === channel ||
@@ -157,7 +165,8 @@ export function WorklistContent() {
         const b = (await r.json().catch(() => ({}))) as { detail?: string; error?: string };
         throw new Error(b.detail || b.error || "Update failed");
       }
-      await qc.invalidateQueries({ queryKey: ["worklist"] });
+      // Every page that shows escalations (badge, Overview, Clients, Messages, channel pages) refreshes now.
+      await qc.invalidateQueries();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Update failed");
     } finally {
@@ -173,8 +182,8 @@ export function WorklistContent() {
       <div className="mb-4 flex justify-end">
         <RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {(["OPEN", "IN_PROGRESS", "DONE"] as const).map((st) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {(["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "DONE"] as const).map((st) => (
           <StatCard
             key={st}
             label={STATUS_LABEL[st] ?? st}
@@ -199,10 +208,12 @@ export function WorklistContent() {
           className={select}
           aria-label="Status"
         >
-          <option value="ALL">All statuses</option>
+          <option value="ACTIVE">All unresolved</option>
           <option value="OPEN">Open</option>
           <option value="IN_PROGRESS">In progress</option>
-          <option value="DONE">Done</option>
+          <option value="WAITING_FOR_CUSTOMER">Waiting for customer</option>
+          <option value="DONE">Resolved</option>
+          <option value="ALL">All, including resolved</option>
         </select>
         <select
           value={channel}
@@ -300,7 +311,8 @@ export function WorklistContent() {
                     </span>
                     {(() => {
                       const h = escalationAgeHours(i.recorded_at, i.status, i.handled_at);
-                      const late = i.status !== "DONE" && h >= 48;
+                      const late =
+                        i.status !== "DONE" && i.status !== "WAITING_FOR_CUSTOMER" && h >= 48;
                       const txt =
                         h < 48 ? `${Math.max(1, Math.round(h))} h` : `${Math.round(h / 24)} days`;
                       return (
@@ -330,6 +342,16 @@ export function WorklistContent() {
                     <p className="mt-1 text-xs text-muted-foreground">AR note: {i.ar_note}</p>
                   ) : null}
                   <IssueTools issueId={i.entry_id} issueRef={i.ref} kind="ESCALATION" />
+                  <button
+                    type="button"
+                    aria-expanded={openDetail === i.entry_id}
+                    onClick={() => setOpenDetail(openDetail === i.entry_id ? null : i.entry_id)}
+                    className="mt-1 text-xs font-semibold text-primary underline"
+                  >
+                    {openDetail === i.entry_id
+                      ? "Hide conversation and invoices"
+                      : "Conversation and invoices"}
+                  </button>
                 </div>
                 <div className="flex flex-col items-start gap-1.5">
                   <span
@@ -337,10 +359,12 @@ export function WorklistContent() {
                   >
                     {STATUS_LABEL[i.status]}
                   </span>
-                  {i.handled_by ? (
+                  {i.status === "DONE" && (i.resolved_by || i.handled_by) ? (
                     <span className="text-[11px] text-muted-foreground">
-                      {i.handled_by} · {when(i.handled_at)}
+                      Resolved by {i.resolved_by || i.handled_by} · {when(i.handled_at)}
                     </span>
+                  ) : i.handled_by ? (
+                    <span className="text-[11px] text-muted-foreground">With {i.handled_by}</span>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5">
                     {i.status === "OPEN" ? (
@@ -353,6 +377,16 @@ export function WorklistContent() {
                         Start
                       </button>
                     ) : null}
+                    {i.status === "OPEN" || i.status === "IN_PROGRESS" ? (
+                      <button
+                        type="button"
+                        disabled={busy === i.entry_id}
+                        onClick={() => update(i, "WAITING_FOR_CUSTOMER")}
+                        className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+                      >
+                        Waiting for customer
+                      </button>
+                    ) : null}
                     {i.status !== "DONE" ? (
                       <button
                         type="button"
@@ -360,7 +394,7 @@ export function WorklistContent() {
                         onClick={() => update(i, "DONE")}
                         className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                       >
-                        Done
+                        Resolve
                       </button>
                     ) : (
                       <button
@@ -374,6 +408,14 @@ export function WorklistContent() {
                     )}
                   </div>
                 </div>
+                {openDetail === i.entry_id && i.client_id ? (
+                  <div className="space-y-4 lg:col-span-3">
+                    <ClientInvoices clientId={i.client_id} />
+                    <div className="surface-card overflow-hidden">
+                      <ConversationView clientId={i.client_id} clientName={i.client_name} />
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
             {!isLoading && visible.length === 0 ? (

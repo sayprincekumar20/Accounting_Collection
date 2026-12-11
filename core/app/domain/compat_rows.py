@@ -31,7 +31,12 @@ def conversation_row(m: ClientMessage) -> dict[str, Any]:
     }
 
 
-WORKLIST_STATUS = {"open": "OPEN", "in_progress": "IN_PROGRESS", "resolved": "DONE"}
+WORKLIST_STATUS = {
+    "open": "OPEN",
+    "in_progress": "IN_PROGRESS",
+    "waiting_customer": "WAITING_FOR_CUSTOMER",
+    "resolved": "DONE",
+}
 
 
 def escalation_row(e: Escalation) -> dict[str, Any]:
@@ -39,6 +44,7 @@ def escalation_row(e: Escalation) -> dict[str, Any]:
         "entry_id": e.ref,
         "ref": e.ref,
         "handled_by": e.assigned_to or "",
+        "resolved_by": e.resolved_by or "",
         "handled_at": _iso(e.resolved_at),
         "ar_note": e.ar_note or "",
         "client_id": e.client_id,

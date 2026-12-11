@@ -379,7 +379,9 @@ class Escalation(Base):
 
     __tablename__ = "escalations"
     __table_args__ = (
-        CheckConstraint("status in ('open','in_progress','resolved')", name="ck_escalations_status"),
+        CheckConstraint(
+            "status in ('open','in_progress','waiting_customer','resolved')", name="ck_escalations_status"
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -390,8 +392,9 @@ class Escalation(Base):
     channel: Mapped[str] = mapped_column(String(30), default="")
     reason: Mapped[str] = mapped_column(String(300), default="")
     summary: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(12), default="open")
+    status: Mapped[str] = mapped_column(String(20), default="open")
     assigned_to: Mapped[str] = mapped_column(String(120), default="")
+    resolved_by: Mapped[str] = mapped_column(String(120), default="", server_default="")
     ar_note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.domain.groups import company_key
 from app.models import (
     ClientMessage,
+    EngineCycle,
     Escalation,
     Promise,
     ReminderAttempt,
@@ -49,7 +50,9 @@ ANSWERS = {"ai", "ar", "reminder"}  # an outgoing message that answers a waiting
 _SEND_STATUS = {"SENT": "sent", "DELIVERED": "delivered", "UNKNOWN": "sent", "FAILED": "failed"}
 _DRAFT_STATUS = {"draft": "waiting", "approved": "waiting", "sent": "sent", "rejected": "dismissed",
                  "suppressed": "held"}  # fmt: skip
-STATES = ("waiting", "escalated", "drafts", "promised", "failed")
+STATES = ("waiting", "escalated", "drafts", "promised", "failed", "followup")
+ACTIVE_ESCALATION = ("open", "in_progress", "waiting_customer")
+FOLLOWUP_TEXT = "Grace tried calling this customer twice, but there was no answer. You can try contacting the customer manually."
 
 
 def author_of(m: ClientMessage) -> str:
@@ -174,11 +177,78 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
                 client_id=q.group_key,
             )  # fmt: skip
         )
+    _load_followups(session, by, want)
     for k in by:
         by[k].sort(key=lambda ev: (ev["at"], ev["ref"]))
         if k in names:
             by[k][0]["detail"].setdefault("client_name", names[k])
     return by
+
+
+def _load_followups(session: Session, by: dict[str, list[dict[str, Any]]], want: Any) -> None:
+    """Calls Grace could not get through (the call and the retry unanswered): a call follow-up for AR, not an escalation.
+    Only the latest cycle's can still be open; one is done once AR logs a call or the client is reached by phone."""
+    latest = session.scalar(select(EngineCycle.id).order_by(EngineCycle.start_at.desc()).limit(1))
+    queues = list(
+        session.scalars(
+            select(ReminderQueue).where(
+                ReminderQueue.kind == "CALL", ReminderQueue.status == "CALL_NOT_REACHED"
+            )
+        )
+    )
+    for q in queues:
+        key = company_key(q.group_key)
+        if not want(key):
+            continue
+        attempts = list(
+            session.scalars(
+                select(ReminderAttempt)
+                .where(ReminderAttempt.queue_id == q.id, ReminderAttempt.channel == "voice")
+                .order_by(ReminderAttempt.started_at)
+            )
+        )
+        if not attempts:
+            continue
+        at = attempts[-1].finished_at or attempts[-1].started_at
+        by[key].append(
+            _event(
+                at,
+                "followup",
+                "voice",
+                "system",
+                FOLLOWUP_TEXT,
+                "open" if q.cycle_id == latest else "closed",
+                f"f{q.id}",
+                queue_id=q.id,
+                client_id=q.group_key,
+                contact_number=q.contact_number or "",
+                attempts=[
+                    {
+                        "at": _iso(a.started_at),
+                        "outcome": a.outcome or "",
+                        "why": a.error_code or a.error_text or "",
+                    }
+                    for a in attempts
+                ],
+            )  # fmt: skip
+        )
+
+
+def _call_followup(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The open call follow-up, unless AR or Grace has talked to the client by phone since."""
+    open_ = next((e for e in reversed(events) if e["kind"] == "followup" and e["status"] == "open"), None)
+    if open_ is None:
+        return None
+    reached = any(
+        e["at"] > open_["at"] and (e["kind"] == "call" or (e["kind"] == "ar" and e["channel"] == "voice"))
+        for e in events
+    )
+    if reached:
+        open_["status"] = "done"
+        return None
+    d = open_["detail"]
+    return {"queue_id": d["queue_id"], "since": _iso(open_["at"]), "attempts": d["attempts"],
+            "contact_number": d["contact_number"]}  # fmt: skip
 
 
 def _now(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -197,8 +267,9 @@ def _now(events: list[dict[str, Any]]) -> dict[str, Any]:
         else None,
         "holds": sum(1 for e in promises if e["status"] == "hold"),
         "open_escalations": sum(
-            1 for e in events if e["kind"] == "escalation" and e["status"] in ("open", "in_progress")
+            1 for e in events if e["kind"] == "escalation" and e["status"] in ACTIVE_ESCALATION
         ),
+        "call_followup": _call_followup(events),
         "drafts_waiting": sum(1 for e in events if e["kind"] == "ai_draft" and e["status"] == "waiting"),
         "waiting_since": _iso(waiting),
         "last_failed_send": _iso(failed["at"]) if failed else None,
@@ -231,7 +302,11 @@ def conversations(
     items = []
     events_of = _load(session, None)
     for key, events in events_of.items():
-        talk = [e for e in events if e["kind"] in ("client", "ai", "ar", "reminder", "call", "ai_draft")]
+        talk = [
+            e
+            for e in events
+            if e["kind"] in ("client", "ai", "ar", "reminder", "call", "ai_draft", "followup")
+        ]
         if not talk:
             continue
         now = _now(events)
@@ -243,6 +318,7 @@ def conversations(
         items.append({"company_key": key, "client_id": client_id, "client_name": name, "last": _out(last), **now,
                       "last_at": last["at"], "match": ""})  # fmt: skip
     flags = {
+        "followup": lambda i: i["call_followup"] is not None,
         "waiting": lambda i: i["waiting_since"] is not None,
         "escalated": lambda i: i["open_escalations"] > 0,
         "drafts": lambda i: i["drafts_waiting"] > 0,
