@@ -189,3 +189,20 @@ describe("GET /api/client-snapshot", () => {
     expect(body.invoices[0]).toMatchObject({ number: "9", counter: "2026-09-01" });
   });
 });
+
+describe("contact funnel: the approval week", () => {
+  it("an approval made on the weekend before this Monday counts for this week", async () => {
+    const { computeInsights } = await import("../src/routes/api/insights");
+    const now = new Date("2026-12-09T04:00:00Z").getTime(); // Wednesday Dec 9, Manila
+    const r = computeInsights(
+      [],
+      [],
+      [],
+      [{ company_key: "a co", approved: true, approved_at: "2026-12-05T03:00:00Z" }], // Saturday Dec 5
+      [],
+      [],
+      now,
+    );
+    expect(r.funnel[0]).toEqual({ step: "Approved", clients: 1 });
+  });
+});

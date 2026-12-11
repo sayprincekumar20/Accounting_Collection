@@ -1,4 +1,4 @@
-import { queueBreakdown } from "@/lib/overview-calc";
+import { weekFigures, weekQueue } from "@/lib/overview-calc";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonCards } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
@@ -76,7 +76,30 @@ function reasonLabel(reason: string) {
   return map[reason] ?? reason;
 }
 
-// Fast core data (n8n tables): shown as soon as it arrives.
+// The Overview's sources, each loaded on its own: one that fails leaves only its own figures blank (and is named),
+// never the whole page.
+const SOURCES = {
+  clients: "the client list",
+  queue: "the reminder queue",
+  counters: "today's channel counters",
+  week: "this week's report",
+  status: "the sending status",
+  plan: "today's contact plan",
+  promises: "the promises",
+} as const;
+type SourceKey = keyof typeof SOURCES;
+// Rows as the list routes send them (each page types the fields it reads).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRow = any;
+
+const manilaToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+
+async function getJson(url: string): Promise<Record<string, unknown>> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} answered ${r.status}`);
+  return (await r.json()) as Record<string, unknown>;
+}
+
 function useOverviewData() {
   const freshRequest = useRef(false);
   const query = useQuery({
@@ -84,19 +107,33 @@ function useOverviewData() {
     queryFn: async () => {
       const suffix = freshRequest.current ? "?fresh=1" : "";
       try {
-        const [clientsRes, queueRes, countersRes, runsRes, promisesRes] = await Promise.all([
-          fetch("/api/clients-list").then((r) => r.json()),
-          fetch(`/api/reminder-queue-list${suffix}`).then((r) => r.json()),
-          fetch(`/api/channel-counters${suffix}`).then((r) => r.json()),
-          fetch("/api/daily-run-logs").then((r) => r.json()),
-          fetch("/api/promise-history").then((r) => r.json()),
-        ]);
+        const urls: Record<SourceKey, string> = {
+          clients: "/api/clients-list",
+          queue: `/api/reminder-queue-list${suffix}`,
+          counters: `/api/channel-counters${suffix}`,
+          week: `/api/period-report?kind=weekly&date=${manilaToday()}`,
+          status: "/api/engine?view=status",
+          plan: "/api/engine?view=plan",
+          promises: "/api/promise-history",
+        };
+        const keys = Object.keys(urls) as SourceKey[];
+        const settled = await Promise.allSettled(keys.map((k) => getJson(urls[k])));
+        const got: Partial<Record<SourceKey, Record<string, unknown>>> = {};
+        const failed: string[] = [];
+        settled.forEach((r, i) => {
+          if (r.status === "fulfilled") got[keys[i]!] = r.value;
+          else failed.push(SOURCES[keys[i]!]);
+        });
         return {
-          clients: clientsRes.clients || [],
-          queue: queueRes.queue || [],
-          counters: countersRes.counters || [],
-          latestRun: (runsRes.runs || [])[0],
-          promises: promisesRes.promises || [],
+          clients: (got.clients?.["clients"] as AnyRow[]) ?? [],
+          queue: (got.queue?.["queue"] as AnyRow[]) ?? [],
+          counters: (got.counters?.["counters"] as unknown[]) ?? [],
+          week: (got.week as Parameters<typeof weekFigures>[0]) ?? null,
+          status: (got.status as { blocked?: boolean; blocked_by?: string[] } | undefined) ?? null,
+          plan:
+            (got.plan as { days?: { date: string; clients?: PlanClient[] }[] } | undefined) ?? null,
+          promises: (got.promises?.["promises"] as AnyRow[]) ?? [],
+          failed,
         };
       } finally {
         freshRequest.current = false;
@@ -112,6 +149,28 @@ function useOverviewData() {
     },
   };
 }
+
+interface PlanClient {
+  client: string;
+  planned_by: string;
+  text: string;
+  call: string;
+}
+const STATUS_WORD: Record<string, string> = {
+  PENDING: "ready",
+  WAITING_SCHEDULE: "waiting",
+  WAITING_QUOTA: "daily limit",
+  SENT: "sent",
+  DELIVERED: "delivered",
+  LOCKED: "answered",
+  CALLING: "calling",
+  CALL_NOT_REACHED: "not reached",
+  FAILED: "failed",
+  SUPPRESSED: "paused",
+};
+const word = (st: string) => (st ? (STATUS_WORD[st] ?? st.toLowerCase()) : "—");
+const vsLastWeek = (before: number | null | undefined, fmt: (n: number) => string = String) =>
+  before == null ? "" : ` · last week ${fmt(before)}`;
 
 interface RecentItem {
   channel: string;
@@ -230,8 +289,17 @@ function Overview() {
     () => (data?.queue ?? []).filter((q: { client_id: string }) => allowByAccount(q.client_id)),
     [data, allowByAccount],
   );
-  const counters = data?.counters ?? [];
-  const latestRun = data?.latestRun;
+  const counters = (data?.counters ?? []) as {
+    channel: string;
+    sent_count: number;
+    daily_limit: number;
+  }[];
+  const week = weekFigures(data?.week ?? null);
+  const locked = data?.status ? data.status.blocked === true : null;
+  const today = manilaToday();
+  const dueToday = data?.plan
+    ? (data.plan.days?.find((d) => d.date === today)?.clients ?? [])
+    : null;
   // Shared filters (search, channel, period) narrow every card and list on this page.
   const [filters, setFilters, clearFilters] = useLogFilters("overview");
   const OVERVIEW_CHANNELS = [
@@ -310,32 +378,15 @@ function Overview() {
   const outstanding = visibleClients.reduce((sum, c) => sum + Number(c.collection_amount), 0);
   const overdueSum = visibleClients.reduce((sum, c) => sum + Number(c.overdue_total || 0), 0);
   const overdueAccounts = visibleClients.filter((c) => Number(c.overdue_total || 0) > 0).length;
-  // "In the queue" = still to be sent; already sent and skipped (by a rule) are shown apart.
-  const qb = queueBreakdown(visibleQueue as unknown as Record<string, unknown>[]);
-  const replies = recentAll.filter((m) => m.direction === "inbound").length;
-  // Clients contacted today through /call in #Sales (their queue row was sent today by /call).
-  const todayManila = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const callCmdToday = (
-    queue as { trigger_source?: string; sent_date?: string; collection_amount?: number }[]
-  ).filter(
-    (q) =>
-      String(q.trigger_source || "").toUpperCase() === "CLIQ_CALL" &&
-      !!q.sent_date &&
-      new Date(new Date(q.sent_date).getTime() + 8 * 3600000).toISOString().slice(0, 10) ===
-        todayManila,
-  );
-  // Without filters, use the same this-cycle numbers as Reports so both pages agree.
-  const filtersActive = !!(filters.q || channelFilter || filters.range !== "all");
-  const cycle = (
-    latestRun as
-      | { results?: { client_replies: number; clients_replied: number; promises: number } }
-      | undefined
-  )?.results;
+  const overduePct = outstanding > 0 ? Math.round((overdueSum / outstanding) * 100) : 0;
+  // This week's queue by client (approved clients only): contacted, waiting, paused, needs attention.
+  const wq = weekQueue(visibleQueue as unknown as Record<string, unknown>[]);
+  const pesoShort = (v: number) => peso(v).replace(/\.00$/, "");
 
   return (
     <AppShell
       title="Collections Overview"
-      subtitle={`Daily overdue run · ${latestRun ? shortDate(latestRun.run_date) : "no runs yet"} · live`}
+      subtitle={`${week ? `Week of ${week.week}` : "This week"} · Monday to Sunday · live`}
       actions={
         <RefreshButton
           isFetching={isFetching || recentQ.isFetching}
@@ -361,51 +412,68 @@ function Overview() {
       </div>
       {isLoading ? <SkeletonCards /> : null}
       {error ? <p className="text-sm text-destructive">Could not load overview data.</p> : null}
+      {data?.failed.length ? (
+        <p className="mb-3 text-xs text-muted-foreground">
+          Some figures could not be loaded: {data.failed.join(", ")}. The rest is up to date.
+        </p>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total outstanding"
           value={peso(outstanding)}
-          hint={`${visibleClients.length} accounts, internal accounts included · ${peso(overdueSum)} overdue (${overdueAccounts} accounts)`}
+          hint={`${visibleClients.length} accounts with unpaid invoices, internal accounts included`}
           tone="primary"
         />
         <StatCard
-          label="Conversations"
-          value={String(recentAll.length)}
+          label="Overdue"
+          value={peso(overdueSum)}
+          hint={`${overduePct}% of outstanding · ${overdueAccounts} accounts`}
+        />
+        <StatCard
+          label="Approved this week"
+          value={week ? String(week.approved.now) : "—"}
           hint={
-            channelFilter
-              ? channelFilter.toUpperCase()
-              : "Email threads, SMS / Viber / WhatsApp chats and calls"
+            week
+              ? `clients · ${pesoShort(week.approvedAmount)} approved${vsLastWeek(week.approved.before)}`
+              : "not available"
           }
         />
         <StatCard
-          label="Client replies"
-          value={String(filtersActive ? replies : (cycle?.client_replies ?? replies))}
+          label="Collected this week"
+          value={week ? peso(week.collected.now) : "—"}
           hint={
-            filtersActive
-              ? "Matching filters"
-              : `This cycle · ${cycle?.clients_replied ?? 0} clients (as of the last run)`
+            week
+              ? `on approved invoices${vsLastWeek(week.collected.before, peso)}`
+              : "not available"
           }
         />
         <StatCard
-          label="Payment promises"
-          value={String(
-            filtersActive ? promisesAll.length : (cycle?.promises ?? promisesAll.length),
-          )}
-          hint={filtersActive ? "Matching filters" : "This cycle · recorded by the AI agents"}
+          label="Contacted this week"
+          value={String(wq.contacted)}
+          hint={`of ${wq.approved} approved clients${week ? ` · ${week.texts.now} texts sent · ${week.callsAnswered.now} calls answered` : ""}`}
         />
         <StatCard
-          label="In the queue"
-          value={String(qb.waiting)}
-          hint={`n8n queue · ${peso(qb.waitingAmount)} waiting · ${qb.sent} sent · ${qb.skipped} skipped this cycle`}
+          label="Waiting to be contacted"
+          value={String(wq.waiting)}
+          hint={`${pesoShort(wq.waitingAmount)} · ${wq.paused} paused (promise / escalation) · ${wq.needsAttention} failed or not reached`}
         />
         <StatCard
-          label="Contacted manually today"
-          value={String(callCmdToday.length)}
+          label="Promises this week"
+          value={week ? String(week.promises.now) : "—"}
           hint={
-            callCmdToday.length
-              ? `clients contacted from the dashboard · ${peso(callCmdToday.reduce((t, q) => t + Number(q.collection_amount || 0), 0))}`
-              : "No manual contact yet today"
+            week
+              ? `${week.replies.now} client replies${week.promises.before == null ? "" : ` · last week ${week.promises.before} promises`}`
+              : "not available"
+          }
+        />
+        <StatCard
+          label="Sending"
+          value={locked == null ? "—" : locked ? "Locked" : "On"}
+          hint={
+            locked
+              ? "Nothing goes out until sending is unlocked"
+              : `Texts Mon–Fri 9:00–17:00, calls 12:00–18:00${dueToday ? ` · ${dueToday.length} due today` : ""}`
           }
         />
       </div>
@@ -478,52 +546,35 @@ function Overview() {
         </div>
 
         <div className="space-y-5">
-          <Panel title="Today's queue" description="From the n8n daily overdue run">
+          <Panel
+            title="Due today"
+            description="Approved clients planned for today: their text and call"
+          >
             <ul className="divide-y divide-border">
-              {(visibleQueue as typeof queue)
-                .slice(0, 6)
-                .map(
-                  (q: {
-                    queue_id: string;
-                    client_name: string;
-                    queue_status: string;
-                    collection_amount: number;
-                    due_date: string;
-                    preferred_channel: string;
-                    fallback_channel: string;
-                  }) => (
-                    <li key={q.queue_id} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold">{q.client_name}</span>
-                        <StatusPill status={q.queue_status.toLowerCase()} />
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {peso(q.collection_amount)} · due {shortDate(q.due_date)}
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        {q.preferred_channel ? (
-                          <ChannelBadge channel={q.preferred_channel.toLowerCase()} />
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            No channel on file
-                          </span>
-                        )}
-                        {q.fallback_channel ? (
-                          <>
-                            <span className="text-[11px] text-muted-foreground">fallback →</span>
-                            <ChannelBadge channel={q.fallback_channel.toLowerCase()} />
-                          </>
-                        ) : null}
-                      </div>
-                    </li>
-                  ),
-                )}
-              {!isLoading && queue.length === 0 ? (
+              {(dueToday ?? []).slice(0, 8).map((c, i) => (
+                <li key={i} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                  <span className="truncate text-sm font-semibold">{c.client}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    text {word(c.text)} · call {word(c.call)}
+                  </span>
+                </li>
+              ))}
+              {dueToday && dueToday.length > 8 ? (
+                <li className="px-4 py-2 text-xs text-muted-foreground">
+                  and {dueToday.length - 8} more
+                </li>
+              ) : null}
+              {!isLoading && (dueToday ?? []).length === 0 ? (
                 <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                  Nothing queued yet.
+                  {dueToday ? "No client is planned for today." : "The plan could not be loaded."}
                 </li>
               ) : null}
             </ul>
+            <div className="border-t border-border px-4 py-2 text-right">
+              <Link to="/queue" className="text-xs font-semibold text-primary hover:underline">
+                Open the queue
+              </Link>
+            </div>
           </Panel>
 
           <Panel title="Recent payment promises" description="Recorded by the AI reply agent">
@@ -558,34 +609,46 @@ function Overview() {
             )}
           </Panel>
 
-          {latestRun ? (
+          {week ? (
             <Panel
-              title="Daily run summary"
-              description={`${shortDate(latestRun.run_date)} · n8n weekly run, internal accounts left out`}
+              title="This week vs last week"
+              description={`Week of ${week.week} · approved invoices only`}
             >
-              <dl className="grid grid-cols-2 gap-px bg-border">
-                {[
-                  ["Processed", String(latestRun.total_processed)],
-                  ["Outstanding", peso(latestRun.total_outstanding)],
-                  ["Viber queued", String(latestRun.viber_queued)],
-                  ["Email queued", String(latestRun.email_queued)],
-                  [
-                    "No contact",
-                    `${latestRun.no_contact_count} · ${peso(latestRun.no_contact_amount)}`,
-                  ],
-                  [
-                    "Email only",
-                    `${latestRun.email_only_count} · ${peso(latestRun.email_only_amount)}`,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label} className="bg-card px-4 py-3">
-                    <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                      {label}
-                    </dt>
-                    <dd className="mt-0.5 text-sm font-semibold">{value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-4 py-2 font-semibold"></th>
+                    <th className="px-4 py-2 text-right font-semibold">This week</th>
+                    <th className="px-4 py-2 text-right font-semibold">Last week</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {(
+                    [
+                      ["Clients approved", week.approved, String],
+                      ["Texts sent", week.texts, String],
+                      ["Calls placed", week.calls, String],
+                      ["Calls answered", week.callsAnswered, String],
+                      ["Client replies", week.replies, String],
+                      ["Promises", week.promises, String],
+                      ["Collected", week.collected, pesoShort],
+                    ] as [string, { now: number; before: number | null }, (n: number) => string][]
+                  ).map(([label, v, fmt]) => (
+                    <tr key={label}>
+                      <td className="px-4 py-2 text-xs text-muted-foreground">{label}</td>
+                      <td className="px-4 py-2 text-right font-semibold">{fmt(v.now)}</td>
+                      <td className="px-4 py-2 text-right text-muted-foreground">
+                        {v.before == null ? "—" : fmt(v.before)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="border-t border-border px-4 py-2 text-right">
+                <Link to="/reports" className="text-xs font-semibold text-primary hover:underline">
+                  Full report and Excel
+                </Link>
+              </div>
             </Panel>
           ) : null}
         </div>

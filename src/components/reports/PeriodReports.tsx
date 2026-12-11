@@ -47,7 +47,7 @@ function Figures({ s, prev }: { s: PeriodSummary; prev?: PeriodSummary | undefin
 }
 
 export function PeriodReports() {
-  const [kind, setKind] = useState<Kind>("daily");
+  const [kind, setKind] = useState<Kind>("weekly"); // an AR manager reads the week first
   const [date, setDate] = useState(manilaToday());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

@@ -187,7 +187,7 @@ export function ArInsights() {
       </Panel>
 
       <Panel
-        title="Contact funnel (this cycle)"
+        title="Contact funnel (this week, Monday to Sunday)"
         description="Since Monday 00:00 · clients at each step"
       >
         <div className="space-y-2 p-4">
