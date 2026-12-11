@@ -266,6 +266,7 @@ export function OtherAccountsContent({
                             excluded={[]}
                             approved={false}
                             pdfWithoutApproval
+                            invoices={i.invoices}
                             getName={getHandlerName}
                           />
                         </p>
