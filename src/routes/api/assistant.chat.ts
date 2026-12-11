@@ -1,18 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getEnv } from "@/lib/env";
 import { runAction, toolDefinitions, type ActionContext } from "@/lib/assistant/registry";
-import "@/lib/assistant/tools";
+import { loadCore } from "@/lib/assistant/tools";
+import { runChatLoop, type Msg, type ToolCall } from "@/lib/assistant/chat-loop";
 
 // AI assistant chat endpoint: OpenAI chat completions with the Action Registry as tools, streamed to the
 // dashboard as server-sent events. Events: text, tool, working_set, ui, confirm, done, error.
-type Msg = {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
-  tool_calls?: ToolCall[];
-  tool_call_id?: string;
-};
-type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
-
 const MAX_STEPS = 6;
 
 function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): string {
@@ -25,6 +18,8 @@ function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): 
     "Rules:",
     "- Always get facts from the tools; never invent clients, amounts, dates or statuses. If a tool returns nothing, say so.",
     "- Follow-up questions about 'them', 'these', 'those clients' or a narrower filter: call the tool with use_working_set=true.",
+    "- 'This client', 'the client', 'he' or 'they' with a working set of ONE client (or the client the user is looking at) means that client: use its name, never ask which client.",
+    "- Call the tool that answers the question directly; do not call the same tool twice with the same arguments, and do not load the client again when its data is already above.",
     "- Present lists as concise markdown tables (amounts as PHP 1,234.56); totals first, then the table; max ~25 rows, then say how many more.",
     "- When the user asks to open / show / go to a page or a client, call navigate.",
     "- For questions about system or workflow problems (SMS phone, credit, stuck queues, failing runs) call workflow_health.",
@@ -44,7 +39,8 @@ async function* openaiStream(
   apiKey: string,
   model: string,
   messages: Msg[],
-  tools: Awaited<ReturnType<typeof toolDefinitions>>,
+  tools: unknown[],
+  toolChoice: "auto" | "none",
 ): AsyncGenerator<{ text?: string; calls?: ToolCall[] }> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -53,7 +49,7 @@ async function* openaiStream(
       model,
       messages,
       tools,
-      tool_choice: "auto",
+      tool_choice: toolChoice,
       stream: true,
       temperature: 0.2,
     }),
@@ -195,62 +191,21 @@ export const Route = createFileRoute("/api/assistant/chat")({
                 content: `[The user confirmed the action ${body.confirm.id}. Result: ${JSON.stringify(r.ok ? r.result?.data : { error: r.error }).slice(0, 8000)}] Report the outcome briefly.`,
               });
             }
+            // Warm the client, approval and queue data while the model reads the question: most tools need it.
+            void loadCore().catch(() => undefined);
             const tools = await toolDefinitions();
-            for (let step = 0; step < MAX_STEPS; step++) {
-              let calls: ToolCall[] = [];
-              let text = "";
-              for await (const chunk of openaiStream(apiKey, model, messages, tools)) {
-                if (chunk.text) {
-                  text += chunk.text;
-                  await send({ type: "text", delta: chunk.text });
-                }
-                if (chunk.calls) calls = chunk.calls;
-              }
-              if (!calls.length) break;
-              messages.push({ role: "assistant", content: text || null, tool_calls: calls });
-              for (const call of calls) {
-                let args: unknown = {};
-                try {
-                  args = JSON.parse(call.function.arguments || "{}");
-                } catch {
-                  args = {};
-                }
-                await send({ type: "tool", id: call.function.name, status: "running" });
-                const r = await runAction(call.function.name, args, ctx);
-                if (r.needsConfirmation) {
-                  await send({ type: "confirm", ...r.needsConfirmation });
-                  messages.push({
-                    role: "tool",
-                    tool_call_id: call.id,
-                    content: JSON.stringify({
-                      status: "awaiting_user_confirmation",
-                      note: "The dashboard is asking the user to confirm. Tell the user what will happen and that they must confirm.",
-                    }),
-                  });
-                  continue;
-                }
-                await send({
-                  type: "tool",
-                  id: call.function.name,
-                  status: r.ok ? "done" : "error",
-                  summary: r.ok ? r.result?.summary : r.error,
-                });
-                if (r.ok && r.result?.workingSet) {
-                  ctx.workingSet = r.result.workingSet.ids;
-                  workingLabel = r.result.workingSet.label;
-                  await send({ type: "working_set", ...r.result.workingSet });
-                }
-                if (r.ok && r.result?.ui) await send({ type: "ui", ...r.result.ui });
-                messages.push({
-                  role: "tool",
-                  tool_call_id: call.id,
-                  content: JSON.stringify(r.ok ? r.result?.data : { error: r.error }).slice(
-                    0,
-                    24000,
-                  ),
-                });
-              }
-            }
+            await runChatLoop({
+              messages,
+              tools,
+              maxSteps: MAX_STEPS,
+              complete: (m, t, choice) => openaiStream(apiKey, model, m, t, choice),
+              runTool: (id, args) => runAction(id, args, ctx),
+              send,
+              onWorkingSet: (w) => {
+                ctx.workingSet = w.ids;
+                workingLabel = w.label;
+              },
+            });
             await send({ type: "done" });
           } catch (e) {
             await send({ type: "error", message: e instanceof Error ? e.message : String(e) });

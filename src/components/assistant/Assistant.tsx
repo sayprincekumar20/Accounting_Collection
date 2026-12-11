@@ -112,6 +112,12 @@ const TOOL_LABEL: Record<string, string> = {
   workflow_health: "Checking workflow health",
   navigate: "Opening the page",
   refresh_data: "Refreshing",
+  contact_plan: "Reading this week's contact plan",
+  period_report: "Building the report",
+  client_statement: "Finding the statement received",
+  why_not_contacted: "Checking why",
+  reply_drafts: "Reading reply drafts",
+  download_report: "Downloading the Excel",
 };
 
 const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
