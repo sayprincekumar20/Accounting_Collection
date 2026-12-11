@@ -170,6 +170,7 @@ export async function runContactList(input: {
         note: `via AI assistant list${input.file ? ": " + input.file : ""}`.slice(0, 300),
         allow_multibranch: false, // 5+ branches: PDF only, never texted or called
       })),
+      { source: "assistant_list", note: input.file ? `List: ${input.file}` : "Uploaded list" },
     );
     clearDataTableCache(APPROVALS_TABLE);
   }

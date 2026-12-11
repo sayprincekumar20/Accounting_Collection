@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The Reports page as an AR manager reads it: this week's report first, batches next, the n8n archive last.
+// The Reports page: three sections only — Approval batch reports, Daily report, Weekly report.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: Record<string, unknown>) => opts,
@@ -13,26 +13,40 @@ vi.mock("@/components/AppShell", () => ({
   AppShell: ({ children, subtitle }: { children: ReactNode; subtitle?: string }) =>
     createElement("div", null, createElement("p", null, subtitle), children),
 }));
-vi.mock("@/components/reports/PeriodReports", () => ({
-  PeriodReports: () => createElement("section", { "data-testid": "period" }, "Daily and weekly reports"),
-})); // prettier-ignore
 vi.mock("@/components/reports/BatchReports", () => ({
-  BatchReports: () => createElement("section", { "data-testid": "batch" }, "Batch reports"),
+  BatchReports: () => createElement("section", null, "BATCHES"),
 }));
 const { Route } = await import("../src/routes/reports");
 const Page = (Route as unknown as { component: () => ReactNode }).component;
 
-let runsFail = false;
+const sum = {
+  approvals: { batches: 1, clients: 2, invoices: 3, amount: 3000 },
+  texts: { sent: 2, failed: 0, fallback: 0, delivered: 1, by_channel: { viber: 2 } },
+  calls: { placed: 2, picked_up: 1, not_reached: 1 },
+  replies: { total: 1, by_channel: {} },
+  promises: 1,
+  escalations: { opened: 0, resolved: 0 },
+  collected: { amount: 500, invoices: 1 },
+}; // prettier-ignore
+const client = (name: string, extra = {}) => ({
+  key: name, client: name, approved: true, texts_sent: 1, texts_failed: 0, fallback: false, calls: 1, picked_up: true,
+  not_reached: false, replies: 0, promise_date: "", escalated: false, collected: 0, test_account: false, ...extra,
+}); // prettier-ignore
+let asked: string[] = [];
 beforeEach(() => {
-  runsFail = false;
+  asked = [];
   globalThis.fetch = (async (url: string) => {
     const u = String(url);
-    if (u === "/api/daily-run-logs")
-      return runsFail
-        ? new Response("{}", { status: 500 })
-        : new Response(JSON.stringify({ runs: [{ run_date: "2026-12-07", total_processed: 5, total_outstanding: 100, email_queued: 1, sms_queued: 0, viber_queued: 1, voice_queued: 1, skipped_cooldown: 0, skipped_multibranch: 0, skipped_salesperson: 0, no_contact_count: 0, no_contact_amount: 0, no_contact_details: [], email_only_count: 0, email_only_amount: 0, email_only_details: [], recorded: { no_contact: true, email_only: true, sms: true, voice: true }, results: { emails_sent: 0, sms_sent: 0, whatsapp_sent: 0, calls_placed: 0, calls_failed: 0, retries: 0, cliq_call_sends: 0, client_replies: 0, clients_replied: 0, ai_replies: 0, promises: 0, escalations: 0 } }] }), { status: 200 }); // prettier-ignore
-    if (u === "/api/call-reports")
-      return new Response(JSON.stringify({ reports: [] }), { status: 200 });
+    asked.push(u);
+    if (u.startsWith("/api/period-report"))
+      return new Response(
+        JSON.stringify({
+          date: "2026-12-11", week_start: "2026-12-07", week_end: "2026-12-13", start: "", end: "",
+          summary: sum, previous: sum, actions: [], days: [],
+          clients: [client("Alpha", { promise_date: "2026-12-18" }), client("Beta", { picked_up: false, not_reached: true })],
+        }),
+        { status: 200 },
+      ); // prettier-ignore
     return new Response("{}", { status: 404 });
   }) as typeof fetch;
 });
@@ -47,24 +61,31 @@ const mount = () =>
   );
 
 describe("Reports page", () => {
-  it("puts the daily / weekly report first and the batch reports next", async () => {
+  it("has three sections: Approval batch reports, Daily report, Weekly report — and no archive", async () => {
     const { container } = mount();
-    const order = [...container.querySelectorAll("section, h2, [data-panel-title]")].map((e) => e.textContent);
-    expect(order[0]).toContain("Daily and weekly reports");
-    expect(order[1]).toContain("Batch reports");
-  }); // prettier-ignore
-  it("drops the old n8n run cards (queued, skipped, cooldown, /call sends)", async () => {
-    mount();
-    await screen.findByText(/Queue builds/);
-    expect(screen.queryByText("Clients processed")).toBeNull();
-    expect(screen.queryByText("What happened in this cycle")).toBeNull();
-    expect(screen.queryByText(/from \/call/)).toBeNull();
+    for (const t of ["Approval batch reports", "Daily report", "Weekly report"])
+      expect(screen.getByRole("tab", { name: t })).toBeTruthy();
+    expect(screen.getByText("BATCHES")).toBeTruthy(); // the batches open first
+    expect(container.textContent).not.toMatch(/archive/i);
+    expect(asked.some((u) => u.includes("daily-run-logs") || u.includes("call-reports"))).toBe(
+      false,
+    );
   });
-  it("an archive that cannot load says so in its own panel; the reports above still show", async () => {
-    runsFail = true;
+  it("Daily report: that day's figures and the clients, with an Excel download", async () => {
     mount();
-    expect(await screen.findByText(/The queue build archive could not be loaded/)).toBeTruthy();
-    expect(screen.getByTestId("period")).toBeTruthy();
-    expect(screen.queryByText("Could not load run logs.")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Daily report" }));
+    expect(await screen.findByText("Alpha")).toBeTruthy();
+    expect(asked.some((u) => u.includes("kind=daily"))).toBe(true);
+    expect(screen.getByRole("button", { name: /Download Excel/ })).toBeTruthy();
+    expect(screen.getByText("Promise 2026-12-18")).toBeTruthy();
+  });
+  it("Weekly report: Monday to Sunday with last week, and a client search", async () => {
+    mount();
+    fireEvent.click(screen.getByRole("tab", { name: "Weekly report" }));
+    expect(await screen.findByText(/Dec 7 – Dec 13/)).toBeTruthy();
+    expect(asked.some((u) => u.includes("kind=weekly"))).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText("Find a client…"), { target: { value: "bet" } });
+    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(screen.getByText("Beta")).toBeTruthy();
   });
 });

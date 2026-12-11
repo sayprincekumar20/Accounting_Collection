@@ -5,7 +5,7 @@
 //    Cliq no longer knows this key.
 //  - sendReminderViaN8n: one reminder from the assistant's reminder composer (25_Dashboard_Reminder).
 import { requireSecret } from "@/lib/env";
-import { saveApprovals, type ApprovalItems } from "@/lib/approvals-engine";
+import { saveApprovals, type ApprovalItems, type ApprovalOrigin } from "@/lib/approvals-engine";
 import { saveIssueEvent, saveIssueStatus, type IssueEventIn } from "@/lib/issues-engine";
 import { coreFetch, switchMode } from "@/lib/core-client";
 
@@ -23,11 +23,13 @@ export interface ApprovalItem {
 export async function approveClients(
   approvedBy: string,
   items: ApprovalItem[],
+  origin: ApprovalOrigin = { source: "assistant" },
 ): Promise<{ ok: boolean; saved: number }> {
   // Same engine and switch as the Contact Approvals screen (n8n, shadow or the backend).
   const out = await saveApprovals(
     items.slice(0, 500) as unknown as ApprovalItems,
     approvedBy.slice(0, 80),
+    origin,
   );
   return { ok: true, saved: out.saved };
 }

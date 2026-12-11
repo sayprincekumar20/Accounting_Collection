@@ -255,3 +255,12 @@ def test_an_unlocked_5_plus_client_is_saved_here_but_never_mirrored_as_unlocked_
     assert stored.allow_multibranch is True and stored.invoice_plan["TEst"]["call"] is True
     assert tables.tables["approvals"][0]["allow_multibranch"] in (False, "false")
     assert client.get("/v1/approvals").json()["approvals"][0]["allow_multibranch"] is True
+
+
+def test_a_batch_records_where_the_approval_came_from_and_its_note(world):
+    client, tables, hooks, db = world
+    go_core(client)
+    payload = body() | {"source": "assistant_list", "note": "List: December follow-ups.xlsx"}
+    assert client.post("/v1/approvals", json=payload, headers=ACTOR).status_code == 200
+    batch = db.scalars(select(ApprovalBatch)).one()
+    assert batch.source == "assistant_list" and batch.note == "List: December follow-ups.xlsx"

@@ -145,6 +145,7 @@ def apply_approvals(
     *,
     actor: str,
     source: str = "dashboard",
+    note: str = "",
     dry_run: bool = False,
     now: datetime | None = None,
     pdf_only_clients: set[str] | None = None,
@@ -155,6 +156,8 @@ def apply_approvals(
     plan = plan_approvals(
         items, rows, approved_by=actor, at=at, source=source, pdf_only_clients=pdf_only_clients
     )
+    if plan.batch and note:
+        plan.batch["note"] = note[:500]
     summary = _summary(plan, actor, source, dry_run)
 
     if dry_run:  # shadow mode: the plan is recorded, nothing is written anywhere

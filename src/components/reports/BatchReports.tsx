@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Loader2 } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
 import type { BatchSummary, Cell, ClientOutcome } from "@/lib/batch-report";
+import { batchOrigin, type Origin } from "@/lib/batch-origin";
 
-// Reports > Approval batch reports: one report per AR approval action, with ONLY the clients approved in it and
-// what happened to them after the approval (channels, fallback, calls, pick-up, replies, promise, escalation,
-// collection). Batches are saved by n8n workflow 28 each time the AR team approves.
+// Reports > Approval batch reports: one report per approval, with ONLY the clients approved in it and what
+// happened to them after the approval (channels, fallback, calls, pick-up, replies, promise, escalation,
+// collection). A batch comes from the Contact Approvals page, the AI assistant chat, or a client list uploaded to
+// the AI assistant.
 
 interface BatchItem {
   batch_id: string;
@@ -39,6 +41,13 @@ const time = (iso: string) =>
   });
 const peso = (n: number) =>
   "PHP " + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const ORIGIN_FILTERS: { value: Origin | "all"; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "dashboard", label: "Contact Approvals" },
+  { value: "assistant", label: "AI Assistant chat" },
+  { value: "assistant_list", label: "Uploaded lists" },
+];
 
 function outcomeTone(o: string) {
   if (o === "Fully paid" || o.startsWith("Partly paid")) return "bg-success/12 text-success";
@@ -93,9 +102,21 @@ export function BatchReports() {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [originFilter, setOriginFilter] = useState<Origin | "all">("all");
+  const [find, setFind] = useState("");
+  const needle = find.trim().toLowerCase();
+  const shown = (data ?? []).filter(
+    (b) =>
+      (originFilter === "all" || batchOrigin(b.source, b.note).kind === originFilter) &&
+      (!needle || b.outcomes.some((o) => o.client_name.toLowerCase().includes(needle))),
+  );
+  const countOf = (k: Origin | "all") =>
+    k === "all"
+      ? (data ?? []).length
+      : (data ?? []).filter((b) => batchOrigin(b.source, b.note).kind === k).length;
 
   const days = new Map<string, BatchItem[]>();
-  for (const b of data ?? []) {
+  for (const b of shown) {
     const k = dayKey(b.approved_at);
     days.set(k, [...(days.get(k) ?? []), b]);
   }
@@ -103,7 +124,7 @@ export function BatchReports() {
   return (
     <Panel
       title="Approval batch reports"
-      description="One report per AR approval: only the clients approved in that batch, and what happened to them after the approval."
+      description="One report per approval (Contact Approvals, the AI assistant chat, or a list uploaded to the AI assistant): only the clients in that batch, and what happened to their texts and calls after it."
     >
       {isLoading ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">Loading the approval batches…</p>
@@ -116,7 +137,28 @@ export function BatchReports() {
         </p>
       ) : (
         <div className="divide-y divide-border">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            {ORIGIN_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setOriginFilter(f.value)}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold ${originFilter === f.value ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}
+              >
+                {f.label} ({countOf(f.value)})
+              </button>
+            ))}
+            <input
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="Find a client in the batches…"
+              className="ml-auto h-8 w-64 rounded-lg border border-border bg-background px-2.5 text-xs"
+            />
+          </div>
           {err ? <p className="px-4 py-2 text-xs text-destructive">{err}</p> : null}
+          {!shown.length ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">No batch matches.</p>
+          ) : null}
           {[...days].map(([day, list]) => (
             <div key={day} className="px-4 py-3">
               <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
@@ -135,8 +177,8 @@ export function BatchReports() {
                             {time(b.approved_at)} · {sm.clients} client{sm.clients === 1 ? "" : "s"}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            Approved by {b.approved_by || "unknown"}
-                            {b.source === "rebuilt" ? " · rebuilt from approval records" : ""}
+                            {batchOrigin(b.source, b.note).label} · approved by{" "}
+                            {b.approved_by || "unknown"}
                           </p>
                         </div>
                         <div className="flex flex-1 flex-wrap gap-1.5 text-[11px]">
@@ -195,7 +237,9 @@ export function BatchReports() {
                           </button>
                         </div>
                       </div>
-                      {b.note && isOpen ? (
+                      {b.note &&
+                      isOpen &&
+                      batchOrigin(b.source, b.note).kind !== "assistant_list" ? (
                         <p className="px-3 pb-2 text-[11px] text-muted-foreground">{b.note}</p>
                       ) : null}
                       {isOpen ? <BatchClients outcomes={b.outcomes} /> : null}
