@@ -899,6 +899,7 @@ registerAction({
         // 5+ branches stay PDF only unless the AR user asked for the unlock (valid for this cycle only)
         allow_multibranch: a.approve && a.allow_multibranch === true,
       })),
+      { source: "assistant", note: "Approved in the AI assistant chat" },
     );
     return {
       data: {

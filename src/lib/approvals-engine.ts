@@ -25,13 +25,24 @@ async function viaN8n(items: ApprovalItems, who: string): Promise<{ saved: numbe
 
 /** The backend does it. Returns null when the backend cannot take it (down, or its switch is not on core): the
  *  caller then uses n8n. An answer that means "partly done" (502) is an error, never a silent second attempt. */
+/** Where an approval came from, shown with its batch report. */
+export interface ApprovalOrigin {
+  source: "dashboard" | "assistant" | "assistant_list";
+  note?: string;
+}
+
 async function viaCore(
   items: ApprovalItems,
   who: string,
+  origin: ApprovalOrigin,
 ): Promise<{ saved: number; warnings: string[] } | null> {
   let res: Response;
   try {
-    res = await coreFetch("/v1/approvals", { method: "POST", actor: who, body: { items } });
+    res = await coreFetch("/v1/approvals", {
+      method: "POST",
+      actor: who,
+      body: { items, source: origin.source, note: (origin.note ?? "").slice(0, 300) },
+    });
   } catch (err) {
     console.warn("[contact-approvals] backend unreachable, using n8n:", String(err).slice(0, 120));
     return null;
@@ -67,10 +78,11 @@ async function shadowCore(items: ApprovalItems, who: string): Promise<void> {
 export async function saveApprovals(
   items: ApprovalItems,
   who: string,
+  origin: ApprovalOrigin = { source: "dashboard" },
 ): Promise<{ saved: number; handledBy: "n8n" | "core"; warnings: string[] }> {
   const mode = await switchMode(SWITCH);
   if (mode === "core") {
-    const done = await viaCore(items, who);
+    const done = await viaCore(items, who, origin);
     if (done) return { saved: done.saved, handledBy: "core", warnings: done.warnings };
   }
   // The live n8n workflows never see an unlock of a 5+ branch client: they stay PDF only.

@@ -40,6 +40,8 @@ class ApprovalItem(BaseModel):
 class ApprovalRequest(BaseModel):
     items: list[ApprovalItem] = Field(min_length=1, max_length=500)
     source: str = Field(default="dashboard", max_length=40)
+    # Shown with the batch report, e.g. the name of the list uploaded to the AI assistant.
+    note: str = Field(default="", max_length=300)
     # Shadow mode: work out and record what would happen, change nothing.
     dry_run: bool = False
 
@@ -89,6 +91,7 @@ def post_approvals(
             items,
             actor=actor,
             source=body.source,
+            note=body.note,
             dry_run=body.dry_run,
             pdf_only_clients=pdf_only,
             make_statements=make,

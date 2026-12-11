@@ -162,8 +162,8 @@ describe("Reports > Approval batch reports", () => {
     expect(text.indexOf("Nov 12, 2026")).toBeLessThan(text.indexOf("Nov 5, 2026"));
     expect(text).toContain("1:00 PM · 1 client");
     expect(text).toContain("11:00 AM · 2 clients");
-    expect(text).toContain("Approved by joanna");
-    expect(text).toContain("rebuilt from approval records");
+    expect(text).toContain("Contact Approvals (AR team) · approved by joanna");
+    expect(text).toContain("Rebuilt from approval records");
     expect(text).toContain("Called 2 (picked up 1)");
   });
   it("shows the clients of ONE batch only", async () => {
@@ -196,4 +196,46 @@ describe("Reports > Approval batch reports", () => {
     expect(downloadedName).toBe("Batch report - Nov 12, 2026 100 PM - joanna.xlsx");
     expect(Object.keys(unzipSync(downloadedBytes!))).toContain("xl/worksheets/sheet1.xml");
   });
+});
+
+describe("Approval batch reports: where each batch came from", () => {
+  const origin = (source: string, note = "") => ({
+    ...batches[0]!,
+    batch_id: `o-${source}`,
+    source,
+    note,
+  });
+  const mountWith = async (list: unknown[]) => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ batches: list }), { status: 200 })) as typeof fetch;
+    const view = render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(BatchReports)));
+    await screen.findAllByRole("button", { name: "Show clients" });
+    return view;
+  }; // prettier-ignore
+
+  it("names the source: AR team on Contact Approvals, the AI assistant chat, or an uploaded list with its file", async () => {
+    const { container } = await mountWith([
+      origin("dashboard"),
+      origin("assistant"),
+      origin("assistant_list", "List: December follow-ups.xlsx"),
+    ]);
+    const text = container.textContent!;
+    expect(text).toContain("Contact Approvals (AR team)");
+    expect(text).toContain("AI Assistant chat");
+    expect(text).toContain("Uploaded list · December follow-ups.xlsx");
+  });
+
+  it("filters by source", async () => {
+    const { container } = await mountWith([origin("dashboard"), origin("assistant_list", "List: Dec.xlsx")]);
+    fireEvent.click(screen.getByRole("button", { name: /^Uploaded lists/ }));
+    expect(container.textContent).toContain("Uploaded list · Dec.xlsx");
+    expect(container.textContent).not.toContain("Contact Approvals (AR team)");
+  }); // prettier-ignore
+
+  it("finds the batches of one client", async () => {
+    const other = { ...origin("assistant"), outcomes: [outcome("Vikings")], summary: { ...batches[0]!.summary } };
+    const { container } = await mountWith([origin("dashboard"), other]);
+    fireEvent.change(screen.getByPlaceholderText("Find a client in the batches…"), { target: { value: "vik" } });
+    expect(container.textContent).toContain("AI Assistant chat");
+    expect(container.textContent).not.toContain("Contact Approvals (AR team)");
+  }); // prettier-ignore
 });
