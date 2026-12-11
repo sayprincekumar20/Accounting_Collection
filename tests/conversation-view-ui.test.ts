@@ -149,7 +149,7 @@ describe("ConversationView", () => {
   it("the channel filter hides other channels", async () => {
     show();
     await screen.findByText("Email from client");
-    fireEvent.click(screen.getByRole("button", { name: "Viber" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Viber" }));
     expect(screen.queryByText("Email from client")).toBeNull();
     expect(screen.getByText("We paid already")).toBeTruthy();
   });

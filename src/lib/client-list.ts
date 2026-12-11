@@ -1,0 +1,243 @@
+import { channelOptions } from "@/lib/contact-channels";
+
+// The Clients list: aging, reminder status in plain words, sorting, totals, channels and search reasons.
+// Pure: tested in tests/client-list.test.ts.
+
+export interface ListClient {
+  client_id: string;
+  client_name: string;
+  parent_name: string;
+  contact_person: string;
+  email: string;
+  phone: string;
+  collection_amount: number;
+  overdue_total?: number;
+  due_date: string;
+  invoice_numbers: string;
+  sales_person?: string;
+  promise_suppressed_until?: string;
+  ar_handoff_until?: string;
+  last_text_at?: string;
+  last_call_at?: string;
+}
+export interface QueueLite {
+  queue_status: string;
+}
+
+/** Today in Manila as YYYY-MM-DD. */
+export const manilaToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+
+const dayNum = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`) / 86400000;
+const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+export type Bucket = "none" | "current" | "1-30" | "31-90" | "90+";
+/** Days overdue (negative = due in the future), said in words, and its aging bucket. */
+export function aging(
+  due: string,
+  today = manilaToday(),
+): { days: number; text: string; bucket: Bucket } {
+  if (!due || Number.isNaN(dayNum(due))) return { days: 0, text: "No due date", bucket: "none" };
+  const days = Math.round(dayNum(today) - dayNum(due));
+  if (days < 0) return { days, text: `Due in ${pl(-days, "day")}`, bucket: "current" };
+  if (days === 0) return { days, text: "Due today", bucket: "current" };
+  return {
+    days,
+    text: `${pl(days, "day")} overdue`,
+    bucket: days <= 30 ? "1-30" : days <= 90 ? "31-90" : "90+",
+  };
+}
+
+export const BUCKET_TONE: Record<Bucket, string> = {
+  none: "bg-muted text-muted-foreground",
+  current: "bg-muted text-foreground",
+  "1-30": "bg-muted text-foreground",
+  "31-90": "bg-warning-soft text-warning-strong",
+  "90+": "bg-danger-soft text-danger-strong",
+};
+
+export const money = (v: number | null | undefined) =>
+  `₱${Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** "25 Dec 2026". */
+export function dayDate(v: string | null | undefined): string {
+  if (!v) return "—";
+  const d = new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(d);
+}
+
+export type StatusKey =
+  | "escalated"
+  | "promise"
+  | "failed"
+  | "awaiting"
+  | "scheduled"
+  | "not_reached"
+  | "reminded"
+  | "paused"
+  | "skipped"
+  | "none";
+export const STATUS_LABEL: Record<StatusKey, string> = {
+  escalated: "Escalated",
+  promise: "Paused · promise",
+  failed: "Send failed",
+  awaiting: "Awaiting approval",
+  scheduled: "Scheduled",
+  not_reached: "Couldn't reach by phone",
+  reminded: "Reminded",
+  paused: "Paused",
+  skipped: "Skipped",
+  none: "Not queued",
+};
+export const STATUS_TONE: Record<StatusKey, string> = {
+  escalated: "bg-danger-soft text-danger-strong",
+  promise: "bg-success/12 text-success",
+  failed: "bg-danger-soft text-danger-strong",
+  awaiting: "bg-warning-soft text-warning-strong",
+  scheduled: "bg-muted text-foreground",
+  not_reached: "bg-muted text-foreground",
+  reminded: "bg-success/12 text-success",
+  paused: "bg-muted text-muted-foreground",
+  skipped: "bg-muted text-muted-foreground",
+  none: "bg-muted text-muted-foreground",
+};
+const QUEUE_KEY: Record<string, StatusKey> = {
+  FAILED: "failed",
+  CALL_START_FAILED: "failed",
+  WAITING_APPROVAL: "awaiting",
+  PENDING: "scheduled",
+  WAITING_SCHEDULE: "scheduled",
+  PROCESSING: "scheduled",
+  CALLING: "scheduled",
+  CALL_STARTED: "scheduled",
+  CALL_NOT_REACHED: "not_reached",
+  SENT: "reminded",
+  DELIVERED: "reminded",
+  DRY_RUN_SENT: "reminded",
+  CALL_CONNECTED: "reminded",
+  SUPPRESSED: "paused",
+  SKIPPED: "skipped",
+};
+// When a client has a text row and a call row, the one AR must act on first wins.
+const PRIORITY: StatusKey[] = [
+  "failed",
+  "awaiting",
+  "scheduled",
+  "not_reached",
+  "reminded",
+  "paused",
+  "skipped",
+];
+
+const activeUntil = (v: string | undefined, today: string) => !!v && v.slice(0, 10) >= today;
+
+/** Where the client stands in this cycle's reminders, in one plain label. */
+export function reminderStatus(
+  c: ListClient,
+  rows: QueueLite[],
+  today = manilaToday(),
+): { key: StatusKey; label: string; tone: string } {
+  const out = (key: StatusKey) => ({ key, label: STATUS_LABEL[key], tone: STATUS_TONE[key] });
+  if (activeUntil(c.ar_handoff_until, today)) return out("escalated");
+  if (activeUntil(c.promise_suppressed_until, today)) return out("promise");
+  const keys = new Set(
+    rows.map((r) => QUEUE_KEY[String(r.queue_status).toUpperCase()]).filter(Boolean),
+  );
+  return out(PRIORITY.find((k) => keys.has(k)) ?? "none");
+}
+
+export type SortKey = "aging" | "amount" | "client" | "last";
+const lastContact = (c: ListClient) =>
+  Math.max(Date.parse(c.last_text_at || "") || 0, Date.parse(c.last_call_at || "") || 0);
+const owed = (c: ListClient) => Number(c.collection_amount || 0);
+
+export function sortClients<T extends ListClient>(
+  list: T[],
+  key: SortKey,
+  dir: "asc" | "desc",
+): T[] {
+  const sign = dir === "asc" ? 1 : -1;
+  const due = (c: ListClient) => (c.due_date ? dayNum(c.due_date) : Number.POSITIVE_INFINITY);
+  const cmp: Record<SortKey, (a: T, b: T) => number> = {
+    // most days overdue = earliest due date; ties by amount, biggest first
+    aging: (a, b) => sign * (due(b) - due(a)) || owed(b) - owed(a),
+    amount: (a, b) => sign * (owed(a) - owed(b)),
+    client: (a, b) =>
+      sign * a.client_name.localeCompare(b.client_name, "en", { sensitivity: "base" }),
+    last: (a, b) => sign * (lastContact(a) - lastContact(b)),
+  };
+  return [...list].sort(cmp[key]);
+}
+
+const reachable = (c: ListClient) => channelOptions(c).some((o) => o.available);
+
+/** Totals for the clients shown. */
+export function clientSummary(
+  list: ListClient[],
+  queue: Map<string, QueueLite[]>,
+  today = manilaToday(),
+): {
+  overdue: number;
+  over90: { amount: number; count: number };
+  noContact: number;
+  awaiting: number;
+} {
+  let overdue = 0;
+  const over90 = { amount: 0, count: 0 };
+  let noContact = 0;
+  let awaiting = 0;
+  for (const c of list) {
+    const o = Number(c.overdue_total || 0);
+    overdue += o;
+    if (aging(c.due_date, today).bucket === "90+") {
+      over90.amount += o;
+      over90.count += 1;
+    }
+    if (!reachable(c)) noContact += 1;
+    if (reminderStatus(c, queue.get(c.client_id) ?? [], today).key === "awaiting") awaiting += 1;
+  }
+  return { overdue, over90, noContact, awaiting };
+}
+
+const CHIP: Record<string, string> = {
+  email: "Email",
+  sms: "SMS",
+  viber: "Viber",
+  whatsapp: "WhatsApp",
+  call: "Call",
+};
+/** The channels the Contact dialog would offer (one rule everywhere). */
+export function channelChips(
+  c: Pick<ListClient, "email" | "phone" | "client_id" | "client_name">,
+): string[] {
+  const ok = new Set(
+    channelOptions({ ...c, contact_person: "" } as Parameters<typeof channelOptions>[0])
+      .filter((o) => o.available)
+      .map((o) => o.channel),
+  );
+  return ["email", "sms", "viber", "whatsapp", "call"]
+    .filter((k) => ok.has(k as never))
+    .map((k) => CHIP[k]!);
+}
+
+/** Why a row matched the search, when it is not the client's name ("" when the name matched or no search). */
+export function matchReason(c: ListClient, q: string): string {
+  const s = q.trim().toLowerCase();
+  if (!s) return "";
+  if (`${c.client_name} ${c.parent_name}`.toLowerCase().includes(s)) return "";
+  const inv = c.invoice_numbers.split(/[,\s]+/).find((n) => n.toLowerCase().includes(s));
+  if (inv) return `Invoice ${inv}`;
+  const fields: [string, string | undefined][] = [
+    ["Contact", c.contact_person],
+    ["Email", c.email],
+    ["Phone", c.phone],
+    ["Sales", c.sales_person],
+  ];
+  const hit = fields.find(([, v]) => (v || "").toLowerCase().includes(s));
+  return hit ? `${hit[0]}: ${hit[1]}` : "";
+}

@@ -21,9 +21,13 @@ import {
 // Live data (Clients + bounces + wrong-contact escalations); the last weekly run's branch lists are a tab.
 export const Route = createFileRoute("/contacts")({
   head: () => ({ meta: [{ title: "Contacts to Fix | Rare Global Food Collections" }] }),
-  validateSearch: (search: Record<string, unknown>): { tab?: ContactTab } => {
+  validateSearch: (search: Record<string, unknown>): { tab?: ContactTab; q?: string } => {
     const t = String(search["tab"] ?? "");
-    return CONTACT_TABS.some((x) => x.id === t) && t !== "all" ? { tab: t as ContactTab } : {};
+    const q = String(search["q"] ?? "").slice(0, 120);
+    return {
+      ...(CONTACT_TABS.some((x) => x.id === t) && t !== "all" ? { tab: t as ContactTab } : {}),
+      ...(q ? { q } : {}),
+    };
   },
   component: ContactsPage,
 });
@@ -79,7 +83,7 @@ const control =
   "h-9 rounded-lg border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
 
 function ContactsPage() {
-  const { tab = "all" } = Route.useSearch();
+  const { tab = "all", q: linkQ = "" } = Route.useSearch();
   const contacts = useQuery({
     queryKey: ["contacts-to-fix"],
     queryFn: async () => {
@@ -134,7 +138,8 @@ function ContactsPage() {
     ];
   }, [run]);
 
-  const [q, setQ] = useState("");
+  // Opened from a client's "Add contact details": the search starts on that client.
+  const [q, setQ] = useState(linkQ);
   const [sort, setSort] = useState<"balance" | "name">("balance");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);

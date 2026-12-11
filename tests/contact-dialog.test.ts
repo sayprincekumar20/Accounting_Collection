@@ -94,7 +94,12 @@ describe("Contact dialog (Clients module)", () => {
     await screen.findByText(/Sent\./);
     expect(posts[0]).toEqual({
       url: "/api/viber-send",
-      body: { phone: "639108278710", message: "Hello from AR", clientId: client.client_id },
+      body: {
+        phone: "639108278710",
+        message: "Hello from AR",
+        clientId: client.client_id,
+        sent_by: "Tester",
+      },
     });
   });
 

@@ -1,128 +1,166 @@
-import { ContactClientButton } from "@/components/collections/ContactClientDialog";
-import { nextAttemptLabel } from "@/lib/retry-schedule";
-import { Pager } from "@/components/collections/Pager";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { SkeletonRows } from "@/components/collections/Skeleton";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useAccountFilter } from "@/components/collections/AccountFilters";
-import { useState, useEffect, useMemo } from "react";
-import { downloadCsv } from "@/lib/csv";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ContactClientButton } from "@/components/collections/ContactClientDialog";
+import { Pager } from "@/components/collections/Pager";
+import { useAccountFilter, type AccountFilter } from "@/components/collections/AccountFilters";
 import { AppShell } from "@/components/AppShell";
-import { LogFilterBar } from "@/components/collections/LogFilters";
-import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
-import { Panel, StatusPill, RefreshButton } from "@/components/collections/Bits";
+import { ChannelBadge, RefreshButton } from "@/components/collections/Bits";
+import { downloadCsv } from "@/lib/csv";
+import { displayName, plural } from "@/lib/inbox-format";
+import {
+  aging,
+  BUCKET_TONE,
+  channelChips,
+  clientSummary,
+  dayDate,
+  manilaToday,
+  matchReason,
+  money,
+  reminderStatus,
+  sortClients,
+  STATUS_LABEL,
+  type ListClient,
+  type SortKey,
+  type StatusKey,
+} from "@/lib/client-list";
+
+// Clients: who to chase next. Totals on top, one toolbar, a sortable table (oldest debt first by default), cards on a
+// phone. Every filter, the sort and the page live in the address, so a view can be bookmarked, shared and reloaded.
 
 export const Route = createFileRoute("/clients/")({
   head: () => ({
     meta: [
-      { title: "Client Ledger | Rare Global Food Collections" },
+      { title: "Clients | Rare Global Food Collections" },
       {
         name: "description",
         content:
-          "Every overdue account with reachable channels, outstanding balance, invoices and status, synced live from n8n.",
+          "Every account with an open balance: what is owed, how late, where reminders stand, how to reach them.",
       },
-      { property: "og:title", content: "Client Ledger | Rare Global Food Collections" },
     ],
   }),
   component: ClientsPage,
 });
 
-interface ClientRow {
-  client_id: string;
-  client_name: string;
-  parent_name: string;
-  contact_person: string;
-  email: string;
-  phone: string;
-  gmail_available: boolean;
-  sms_available: boolean;
-  voice_available: boolean;
-  whatsapp_available: boolean;
-  viber_available: boolean;
-  collection_amount: number;
-  due_date: string;
+interface ClientRow extends ListClient {
   status: string;
-  invoice_numbers: string;
-  overdue_total?: number;
-  promise_suppressed_until?: string;
-  suppression_reason?: string;
-  ar_handoff_until?: string;
-  last_text_at?: string;
+  sales_person?: string;
   last_text_channel?: string;
   last_text_source?: string;
-  last_call_at?: string;
   last_call_source?: string;
   last_call_result?: string;
-  next_retry_at?: string;
-  retry_reason?: string;
-  contacted_via_call_command?: boolean;
-  /** Reachable by email / phone (same rule as Contacts to Fix). */
   reach?: { email: boolean; phone: boolean };
-  sales_person?: string;
+}
+interface QueueRow {
+  client_id: string;
+  queue_status: string;
+  trigger_source?: string;
 }
 
-const CLIENT_STATUSES = [
-  { value: "all", label: "All clients" },
-  { value: "c_promise", label: "Payment promise active" },
-  { value: "c_handoff", label: "AR team handling (escalated)" },
-  { value: "c_email", label: "Reachable by email" },
-  { value: "c_sms", label: "Reachable by phone only" },
-  { value: "c_nocontact", label: "Can't be reached" },
-  { value: "c_overdue", label: "Has overdue invoices" },
-  { value: "c_notreached", label: "Last call: not reached (incl. retry pending)" },
-];
-const todayStart = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+// ---- the address is the state -------------------------------------------------------------------------------------
+type Age = "" | "overdue" | "1-30" | "31-90" | "90+" | "current";
+type Reach = "" | "email" | "phone" | "none";
+interface View {
+  q: string;
+  status: "" | StatusKey;
+  age: Age;
+  reach: Reach;
+  src: string;
+  sort: SortKey;
+  dir: "asc" | "desc";
+  page: number;
+  size: number;
+  acct: AccountFilter;
+}
+const DEFAULT: View = {
+  q: "",
+  status: "",
+  age: "",
+  reach: "",
+  src: "",
+  sort: "aging",
+  dir: "desc",
+  page: 0,
+  size: 50,
+  acct: { channel: "", sub_channel: "", status: "", level: "" },
 };
-const activeUntil = (v?: string) => !!v && new Date(v).getTime() >= todayStart();
-function clientStatusMatch(c: ClientRow, status: string) {
-  switch (status) {
-    case "c_promise":
-      return activeUntil(c.promise_suppressed_until) && c.suppression_reason !== "ar_handoff";
-    case "c_handoff":
-      return activeUntil(c.ar_handoff_until);
-    // Same rule as Contacts to Fix: a working email / a valid PH mobile (not just a filled field).
-    case "c_email":
-      return !!c.reach?.email;
-    case "c_sms":
-      return !c.reach?.email && !!c.reach?.phone;
-    case "c_nocontact":
-      return !c.reach?.email && !c.reach?.phone;
-    case "c_notreached":
-      return (
-        c.last_call_result === "Not reached" ||
-        c.last_call_result === "No answer" ||
-        c.last_call_result === "Retry pending"
-      );
-    case "c_overdue":
-      return Number(c.overdue_total || 0) > 0;
-    default:
-      return true;
+const ACCT_PARAM: Record<keyof AccountFilter, string> = {
+  channel: "ch",
+  sub_channel: "sub",
+  status: "cs",
+  level: "lvl",
+};
+function readView(): View {
+  if (typeof window === "undefined") return DEFAULT;
+  const p = new URLSearchParams(window.location.search);
+  const g = (k: string) => p.get(k) ?? "";
+  const sort = g("sort") as SortKey;
+  return {
+    q: g("q"),
+    status: (g("status") in STATUS_LABEL ? g("status") : "") as View["status"],
+    age: (["overdue", "1-30", "31-90", "90+", "current"].includes(g("age")) ? g("age") : "") as Age,
+    reach: (["email", "phone", "none"].includes(g("reach")) ? g("reach") : "") as Reach,
+    src: g("src"),
+    sort: ["aging", "amount", "client", "last"].includes(sort) ? sort : "aging",
+    dir: g("dir") === "asc" ? "asc" : "desc",
+    page: Math.max(0, Number(g("page")) - 1 || 0),
+    size: [25, 50, 100].includes(Number(g("size"))) ? Number(g("size")) : 50,
+    acct: {
+      channel: g(ACCT_PARAM.channel),
+      sub_channel: g(ACCT_PARAM.sub_channel),
+      status: g(ACCT_PARAM.status),
+      level: g(ACCT_PARAM.level),
+    },
+  };
+}
+function writeView(v: View) {
+  const p = new URLSearchParams();
+  if (v.q) p.set("q", v.q);
+  if (v.status) p.set("status", v.status);
+  if (v.age) p.set("age", v.age);
+  if (v.reach) p.set("reach", v.reach);
+  if (v.src) p.set("src", v.src);
+  if (v.sort !== "aging" || v.dir !== "desc") {
+    p.set("sort", v.sort);
+    p.set("dir", v.dir);
   }
+  if (v.page) p.set("page", String(v.page + 1));
+  if (v.size !== 50) p.set("size", String(v.size));
+  for (const k of Object.keys(ACCT_PARAM) as (keyof AccountFilter)[])
+    if (v.acct[k]) p.set(ACCT_PARAM[k], v.acct[k]);
+  const qs = p.toString();
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+  );
+}
+function useView() {
+  const [view, setView] = useState<View>(readView);
+  const update = useCallback((patch: Partial<View>) => {
+    setView((v) => {
+      // any change but paging goes back to page 1
+      const next = { ...v, ...patch, page: "page" in patch ? (patch.page ?? 0) : 0 };
+      writeView(next);
+      return next;
+    });
+  }, []);
+  return [view, update] as const;
 }
 
-function peso(v: number) {
-  return "PHP " + Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
-}
-function shortDate(v: string | null | undefined) {
-  if (!v) return "—";
-  try {
-    return new Date(v).toLocaleDateString("en-PH", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return v;
-  }
-}
-function daysOverdue(v: string | null | undefined) {
-  if (!v) return 0;
-  const diff = Date.now() - new Date(v).getTime();
-  return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)));
-}
+const AGE_LABEL: Record<Exclude<Age, "">, string> = {
+  overdue: "Overdue",
+  "1-30": "1–30 days overdue",
+  "31-90": "31–90 days overdue",
+  "90+": "90+ days overdue",
+  current: "Not yet due",
+};
+const REACH_LABEL: Record<Exclude<Reach, "">, string> = {
+  email: "Reachable by email",
+  phone: "Reachable by phone only",
+  none: "No contact channel",
+};
 
 function useClients() {
   return useQuery({
@@ -130,347 +168,681 @@ function useClients() {
     queryFn: async () => {
       const r = await fetch("/api/clients-list");
       if (!r.ok) throw new Error("Clients fetch failed");
-      const d = await r.json();
-      return (d.clients ?? []) as ClientRow[];
+      return ((await r.json()).clients ?? []) as ClientRow[];
     },
-    refetchInterval: 14400000, // 4 hours -- see hard-refresh button for on-demand updates
+    refetchInterval: 14400000,
   });
 }
 
 function ClientsPage() {
-  const { data, isLoading, isFetching, error, refetch } = useClients();
-  const accountFilter = useAccountFilter(data ?? []);
-  const allowByAccount = accountFilter.allow;
-  const clients = useMemo(
-    () => (data ?? []).filter((c) => allowByAccount(c.client_id)),
-    [data, allowByAccount],
-  );
-  const [filters, setFilters, clearFilters] = useLogFilters("clients");
+  const navigate = useNavigate();
+  const [view, update] = useView();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { data, isLoading, isFetching, error, refetch, dataUpdatedAt } = useClients();
   const { data: queue } = useQuery({
     queryKey: ["reminder-queue-list"],
     queryFn: async () => {
       const r = await fetch("/api/reminder-queue-list");
-      if (!r.ok) return [];
-      const d = await r.json();
-      return (d.queue ?? []) as {
-        client_id: string;
-        trigger_source?: string;
-        queue_status?: string;
-        preferred_channel?: string;
-      }[];
+      if (!r.ok) return [] as QueueRow[];
+      return ((await r.json()).queue ?? []) as QueueRow[];
     },
     refetchInterval: 14400000,
   });
-  const queueByClient = new Map((queue ?? []).map((q) => [q.client_id, q]));
-  const sourceByClient = new Map((queue ?? []).map((q) => [q.client_id, q.trigger_source || ""]));
-  const statusIsMine = CLIENT_STATUSES.some((o) => o.value === filters.status);
-  // Due date, by the earliest open invoice's due date (Manila day): a clear choice instead of a period.
-  const [due, setDue] = useState<"all" | "passed" | "next7" | "later">("all");
-  const todayManila = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const in7 = new Date(Date.now() + 8 * 3600000 + 7 * 86400000).toISOString().slice(0, 10);
-  const dueMatch = (d: string) => {
-    if (due === "all") return true;
-    const day = (d || "").slice(0, 10);
-    if (!day) return false;
-    if (due === "passed") return day < todayManila;
-    if (due === "next7") return day >= todayManila && day <= in7;
-    return day > in7;
-  };
-  const filtered = clients.filter(
-    (c) =>
-      (!statusIsMine || clientStatusMatch(c, filters.status)) &&
-      dueMatch(c.due_date) &&
-      matchesLogFilters(
-        {
-          name: `${c.client_name} ${c.parent_name ?? ""}`,
-          contact: c.contact_person,
-          extra: `${c.email ?? ""} ${c.phone ?? ""} ${c.invoice_numbers ?? ""} ${c.sales_person ?? ""}`,
-          lastActivity: c.due_date,
-          source: sourceByClient.get(c.client_id),
-        },
-        { ...filters, status: "all", range: "all" },
-      ),
+  const account = useAccountFilter(data ?? [], {
+    value: view.acct,
+    onChange: (acct) => update({ acct }),
+  });
+
+  const today = manilaToday();
+  const queueBy = useMemo(() => {
+    const m = new Map<string, QueueRow[]>();
+    for (const q of queue ?? []) m.set(q.client_id, [...(m.get(q.client_id) ?? []), q]);
+    return m;
+  }, [queue]);
+  const sources = useMemo(
+    () => [...new Set((queue ?? []).map((q) => q.trigger_source || "").filter(Boolean))].sort(),
+    [queue],
   );
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(50);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const paged = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const allow = account.allow;
+  const inScope = useMemo(() => (data ?? []).filter((c) => allow(c.client_id)), [data, allow]);
+  const reach = (c: ClientRow): Reach => {
+    const ch = channelChips(c);
+    return ch.includes("Email") ? "email" : ch.length ? "phone" : "none";
+  };
+  const filtered = useMemo(() => {
+    const q = view.q.trim().toLowerCase();
+    const list = inScope.filter((c) => {
+      if (q) {
+        const hay = `${c.client_name} ${c.parent_name} ${c.contact_person} ${c.email} ${c.phone} ${c.invoice_numbers} ${c.sales_person ?? ""}`;
+        if (!hay.toLowerCase().includes(q)) return false;
+      }
+      if (
+        view.status &&
+        reminderStatus(c, queueBy.get(c.client_id) ?? [], today).key !== view.status
+      )
+        return false;
+      if (view.age) {
+        const a = aging(c.due_date, today);
+        if (view.age === "overdue" ? a.days <= 0 : a.bucket !== view.age) return false;
+      }
+      if (view.reach && reach(c) !== view.reach) return false;
+      if (view.src && !(queueBy.get(c.client_id) ?? []).some((r) => r.trigger_source === view.src))
+        return false;
+      return true;
+    });
+    return sortClients(list, view.sort, view.dir);
+  }, [inScope, view, queueBy, today]);
+  const summary = useMemo(
+    () => clientSummary(filtered, queueBy, today),
+    [filtered, queueBy, today],
+  );
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / view.size));
+  const page = Math.min(view.page, pageCount - 1);
+  const paged = filtered.slice(page * view.size, (page + 1) * view.size);
   useEffect(() => {
-    setPage(0);
-  }, [filtered.length, pageSize]);
+    if (page !== view.page) update({ page });
+  }, [page, view.page, update]);
+
+  const open = (c: ClientRow) =>
+    navigate({ to: "/clients/$clientId", params: { clientId: c.client_id } });
+  const chips: { label: string; clear: Partial<View> }[] = [
+    view.status ? { label: STATUS_LABEL[view.status], clear: { status: "" } } : null,
+    view.age ? { label: AGE_LABEL[view.age], clear: { age: "" } } : null,
+    view.reach ? { label: REACH_LABEL[view.reach], clear: { reach: "" } } : null,
+    view.src ? { label: `Source: ${view.src}`, clear: { src: "" } } : null,
+    ...(Object.keys(view.acct) as (keyof AccountFilter)[])
+      .filter((k) => view.acct[k])
+      .map((k) => ({
+        label: `${account.fields.find((f) => f.key === k)?.label ?? k}: ${view.acct[k]}`,
+        clear: { acct: { ...view.acct, [k]: "" } },
+      })),
+  ].filter(Boolean) as { label: string; clear: Partial<View> }[];
+  const moreCount = [view.reach, view.src, ...Object.values(view.acct)].filter(Boolean).length;
+  const setSort = (key: SortKey) =>
+    update(
+      view.sort === key
+        ? { sort: key, dir: view.dir === "desc" ? "asc" : "desc" }
+        : { sort: key, dir: key === "client" ? "asc" : "desc" },
+    );
+
   return (
     <AppShell
       title="Clients"
-      subtitle="Overdue accounts and the channels we can reach them on · live"
+      subtitle={
+        dataUpdatedAt
+          ? `Accounts with an open balance · updated ${new Date(dataUpdatedAt).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}`
+          : "Accounts with an open balance"
+      }
+      assistantInHeader
       actions={
         <div className="flex items-center gap-2">
+          <RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />
           <button
             type="button"
-            onClick={() =>
-              downloadCsv(
-                "clients",
-                [
-                  "Client",
-                  "Parent",
-                  "Contact",
-                  "Email",
-                  "Phone",
-                  "Amount due",
-                  "Overdue",
-                  "Due date",
-                  "Sales person",
-                  "AR owner",
-                  "Promise until",
-                  "AR handling until",
-                  "Invoices",
-                  "Last text",
-                  "Last text by",
-                  "Last call",
-                  "Last call by",
-                  "Last call result",
-                ],
-                filtered.map((c) => [
-                  c.client_name,
-                  c.parent_name ?? "",
-                  c.contact_person,
-                  c.email,
-                  c.phone,
-                  c.collection_amount,
-                  c.overdue_total ?? "",
-                  c.due_date,
-                  c.sales_person ?? "",
-                  "",
-                  c.promise_suppressed_until ?? "",
-                  c.ar_handoff_until ?? "",
-                  c.invoice_numbers,
-                  ((c.last_text_channel || "") + " " + (c.last_text_at || "")).trim(),
-                  c.last_text_source ?? "",
-                  c.last_call_at ?? "",
-                  c.last_call_source ?? "",
-                  c.last_call_result ?? "",
-                ]),
-              )
-            }
-            className="h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
+            onClick={() => exportCsv(filtered)}
+            className="h-8 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
           >
             Export CSV
           </button>
-          <RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />
         </div>
       }
     >
-      {accountFilter.bar && <div className="mb-5">{accountFilter.bar}</div>}
-      <div className="mb-5">
-        <LogFilterBar
-          filters={filters}
-          onChange={setFilters}
-          onClear={clearFilters}
-          shown={filtered.length}
-          total={clients.length}
-          statusOptions={CLIENT_STATUSES}
-          hideRange
-          searchPlaceholder="Search client, contact, email, phone, invoice, sales person…"
-        >
-          <select
-            aria-label="Due date"
-            value={due}
-            onChange={(e) => {
-              setDue(e.target.value as typeof due);
-            }}
-            className="h-9 rounded-lg border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-          >
-            <option value="all">Any due date</option>
-            <option value="passed">Due date passed</option>
-            <option value="next7">Due in the next 7 days</option>
-            <option value="later">Due later</option>
-          </select>
-        </LogFilterBar>
-      </div>
-      <Panel title="Client ledger" description={`${filtered.length} accounts`}>
-        {isLoading ? <SkeletonRows /> : null}
-        {error ? <p className="p-4 text-sm text-destructive">Could not load clients.</p> : null}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                <th className="px-4 py-2.5 font-semibold">Client</th>
-                <th className="px-4 py-2.5 font-semibold">Channels</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Amount due</th>
-                <th className="px-4 py-2.5 font-semibold">Due date</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 font-semibold">Last contact</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {paged.map((c) => {
-                // The channel actually used for this client (Viber is paused, phone-only clients get SMS),
-                // plus Voice when there is a phone number.
-                const used = String(
-                  queueByClient.get(c.client_id)?.preferred_channel ||
-                    (c.email ? "EMAIL" : c.phone ? "SMS" : ""),
-                ).toUpperCase();
-                const channels = [
-                  used === "EMAIL"
-                    ? "Email"
-                    : used === "SMS"
-                      ? "SMS"
-                      : used === "WHATSAPP"
-                        ? "WhatsApp"
-                        : used === "VIBER"
-                          ? "Viber"
-                          : "",
-                  c.phone ? "Voice" : "",
-                ].filter(Boolean) as string[];
-                return (
-                  <tr key={c.client_id} className="hover:bg-muted/60">
-                    <td className="px-4 py-3">
-                      <Link
-                        to="/clients/$clientId"
-                        params={{ clientId: c.client_id }}
-                        className="font-semibold text-primary hover:underline"
-                      >
-                        {c.client_name}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {c.contact_person ? `${c.contact_person} · ` : ""}
-                        {c.parent_name ?? "Direct account"}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      <span className="block">
-                        {channels.length ? channels.join(" · ") : "No contact channel"}
-                      </span>
-                      <span className="mt-1 block">
-                        <ContactClientButton
-                          client={{
-                            client_id: c.client_id,
-                            client_name: c.parent_name || c.client_name,
-                            contact_person: c.contact_person,
-                            email: c.email,
-                            phone: c.phone,
-                          }}
-                        />
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                      {peso(c.collection_amount)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span>{shortDate(c.due_date)}</span>
-                      <DueText due={c.due_date} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusPill
-                        status={String(
-                          queueByClient.get(c.client_id)?.queue_status || c.status || "",
-                        ).toLowerCase()}
-                      />
-                      {activeUntil(c.ar_handoff_until) ? (
-                        <span className="mt-1 block text-[11px] font-semibold text-destructive">
-                          AR handling until {shortDate(c.ar_handoff_until)}
+      <div className="mx-auto max-w-[1440px]">
+        {/* Totals for what is shown */}
+        <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Total
+            label="Total overdue"
+            value={isLoading ? "…" : money(summary.overdue)}
+            hint={isLoading ? "" : plural(filtered.length, "client")}
+            active={view.age === "overdue"}
+            onClick={() => update({ age: view.age === "overdue" ? "" : "overdue" })}
+          />
+          <Total
+            label="90+ days overdue"
+            value={isLoading ? "…" : money(summary.over90.amount)}
+            hint={isLoading ? "" : plural(summary.over90.count, "client")}
+            tone="text-danger-strong"
+            active={view.age === "90+"}
+            onClick={() => update({ age: view.age === "90+" ? "" : "90+" })}
+          />
+          <Total
+            label="No contact channel"
+            value={isLoading ? "…" : String(summary.noContact)}
+            hint="fix in Contacts to Fix"
+            active={view.reach === "none"}
+            onClick={() => update({ reach: view.reach === "none" ? "" : "none" })}
+          />
+          <Total
+            label="Awaiting approval"
+            value={isLoading ? "…" : String(summary.awaiting)}
+            hint="this cycle"
+            tone="text-warning-strong"
+            active={view.status === "awaiting"}
+            onClick={() => update({ status: view.status === "awaiting" ? "" : "awaiting" })}
+          />
+        </section>
+
+        {/* One toolbar */}
+        <div className="surface-card mt-4 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative w-full sm:w-80">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Search clients"
+                placeholder="Client, contact, invoice, phone…"
+                value={view.q}
+                onChange={(e) => update({ q: e.target.value })}
+                className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm"
+              />
+            </label>
+            <Select
+              label="Reminder status"
+              value={view.status}
+              onChange={(v) => update({ status: v as View["status"] })}
+              options={[["", "Any reminder status"], ...Object.entries(STATUS_LABEL)]}
+            />
+            <Select
+              label="Aging"
+              value={view.age}
+              onChange={(v) => update({ age: v as Age })}
+              options={[["", "Any age"], ...Object.entries(AGE_LABEL)]}
+            />
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(!moreOpen)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input px-3 text-sm font-semibold hover:bg-muted"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              More filters{moreCount ? ` (${moreCount})` : ""}
+            </button>
+            <span className="ml-auto text-sm text-muted-foreground" aria-live="polite">
+              {isLoading ? "Loading…" : `${filtered.length} of ${inScope.length} clients`}
+            </span>
+          </div>
+          {moreOpen ? (
+            <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
+              <Select
+                label="Reach"
+                value={view.reach}
+                onChange={(v) => update({ reach: v as Reach })}
+                options={[["", "Any channel"], ...Object.entries(REACH_LABEL)]}
+                visibleLabel
+              />
+              <Select
+                label="Source"
+                value={view.src}
+                onChange={(v) => update({ src: v })}
+                options={[["", "Any source"], ...sources.map((s) => [s, s] as [string, string])]}
+                visibleLabel
+              />
+              {account.fields.map((f) => (
+                <Select
+                  key={f.key}
+                  label={f.label}
+                  value={view.acct[f.key]}
+                  onChange={(v) => update({ acct: { ...view.acct, [f.key]: v } })}
+                  options={[["", "All"], ...f.options.map((o) => [o, o] as [string, string])]}
+                  visibleLabel
+                />
+              ))}
+              {account.unmatched ? (
+                <p className="w-full text-xs text-muted-foreground">
+                  {plural(account.unmatched, "client")} have no linked CRM account and only show
+                  with no account filter set.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {chips.length ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {chips.map((c) => (
+                <span
+                  key={c.label}
+                  className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-2.5 pr-1 text-xs font-semibold"
+                >
+                  {c.label}
+                  <button
+                    type="button"
+                    aria-label={`Remove filter: ${c.label}`}
+                    onClick={() => update(c.clear)}
+                    className="rounded-full p-0.5 hover:bg-background"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  update({ status: "", age: "", reach: "", src: "", acct: DEFAULT.acct })
+                }
+                className="text-xs font-semibold text-primary underline"
+              >
+                Clear all
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {error ? (
+          <p className="surface-card mt-4 p-4 text-sm text-destructive">
+            Could not load clients.{" "}
+            <button type="button" className="underline" onClick={() => refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : null}
+
+        {/* Table (tablet and up) */}
+        <div className="surface-card mt-4 hidden overflow-hidden md:block">
+          <div className="max-h-[70vh] overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-[1] bg-card">
+                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <SortHead label="Client" k="client" view={view} onSort={setSort} />
+                  <SortHead label="Amount due" k="amount" view={view} onSort={setSort} right />
+                  <SortHead label="Aging" k="aging" view={view} onSort={setSort} />
+                  <th className="px-4 py-2.5 font-semibold">Reminder status</th>
+                  <SortHead label="Last contact" k="last" view={view} onSort={setSort} />
+                  <th className="px-4 py-2.5 font-semibold">Reach</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {isLoading ? <LoadingRows /> : null}
+                {paged.map((c) => {
+                  const a = aging(c.due_date, today);
+                  const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today);
+                  const why = matchReason(c, view.q);
+                  return (
+                    <tr
+                      key={c.client_id}
+                      data-testid="client-row"
+                      onClick={(e) => {
+                        if (!(e.target as HTMLElement).closest("a,button")) open(c);
+                      }}
+                      className="cursor-pointer hover:bg-muted/50"
+                    >
+                      <td className="max-w-[320px] px-4 py-3">
+                        <Link
+                          to="/clients/$clientId"
+                          params={{ clientId: c.client_id }}
+                          className="font-semibold text-foreground hover:underline"
+                        >
+                          <span data-testid="row-name">{displayName(c.client_name)}</span>
+                        </Link>
+                        <SubLine c={c} />
+                        {why ? <p className="text-xs italic text-muted-foreground">{why}</p> : null}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
+                        {money(c.collection_amount)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className="block text-[13px]">{dayDate(c.due_date)}</span>
+                        <span
+                          className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${BUCKET_TONE[a.bucket]}`}
+                        >
+                          {a.text}
                         </span>
-                      ) : activeUntil(c.promise_suppressed_until) ? (
-                        <span className="mt-1 block text-[11px] font-semibold text-success">
-                          Promise until {shortDate(c.promise_suppressed_until)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${st.tone}`}
+                        >
+                          {st.label}
                         </span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <LastContact c={c} />
+                      </td>
+                      <td className="px-4 py-3 text-[13px]">
+                        <LastContact c={c} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <Reach c={c} />
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!isLoading && filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>
+                      <Empty view={view} update={update} />
                     </td>
                   </tr>
-                );
-              })}
-              {!isLoading && filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                    No clients found.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <Pager
+            total={filtered.length}
+            page={page}
+            pageSize={view.size}
+            onPage={(p) => update({ page: p })}
+            onPageSize={(n) => update({ size: n })}
+          />
         </div>
-        <Pager
-          total={filtered.length}
-          page={safePage}
-          pageSize={pageSize}
-          onPage={setPage}
-          onPageSize={setPageSize}
-        />
-      </Panel>
+
+        {/* Cards (phones) */}
+        <div className="mt-4 space-y-3 md:hidden">
+          {isLoading ? <p className="text-sm text-muted-foreground">Loading clients…</p> : null}
+          {paged.map((c) => {
+            const a = aging(c.due_date, today);
+            const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today);
+            return (
+              <article key={c.client_id} data-testid="client-card" className="surface-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <Link
+                    to="/clients/$clientId"
+                    params={{ clientId: c.client_id }}
+                    className="min-w-0 font-semibold text-foreground"
+                  >
+                    {displayName(c.client_name)}
+                  </Link>
+                  <span className="shrink-0 text-xl font-semibold tabular-nums">
+                    {money(c.collection_amount)}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
+                  <span className={`rounded-full px-2 py-0.5 ${BUCKET_TONE[a.bucket]}`}>
+                    {a.text}
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 ${st.tone}`}>{st.label}</span>
+                </div>
+                <div className="mt-2 text-xs text-muted-foreground">
+                  <LastContact c={c} compact />
+                </div>
+                <div className="mt-3">
+                  <ContactClientButton
+                    client={contactOf(c)}
+                    wide
+                    amountDue={c.collection_amount}
+                    dueDate={c.due_date}
+                  />
+                </div>
+              </article>
+            );
+          })}
+          {!isLoading && filtered.length === 0 ? (
+            <div className="surface-card">
+              <Empty view={view} update={update} />
+            </div>
+          ) : null}
+          {filtered.length > view.size ? (
+            <Pager
+              total={filtered.length}
+              page={page}
+              pageSize={view.size}
+              onPage={(p) => update({ page: p })}
+              onPageSize={(n) => update({ size: n })}
+            />
+          ) : null}
+        </div>
+      </div>
     </AppShell>
   );
 }
 
-/** "28 days overdue" / "Due today" / "Due in 3 days" (a future due date is not overdue). */
-function DueText({ due }: { due: string | null | undefined }) {
-  if (!due) return null;
-  const d = new Date(due);
-  if (isNaN(d.getTime())) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  const days = Math.round((today.getTime() - d.getTime()) / 86400000);
-  if (days > 0) return <p className="text-xs text-destructive">{days} days overdue</p>;
-  if (days === 0) return <p className="text-xs font-semibold text-warning">Due today</p>;
-  return <p className="text-xs text-muted-foreground">Due in {-days} days</p>;
+const CHANNEL_ID: Record<string, string> = {
+  Email: "email",
+  SMS: "sms",
+  Viber: "viber",
+  WhatsApp: "whatsapp",
+  Call: "voice",
+};
+
+const contactOf = (c: ClientRow) => ({
+  client_id: c.client_id,
+  client_name: c.parent_name || c.client_name,
+  contact_person: c.contact_person,
+  email: c.email,
+  phone: c.phone,
+});
+
+function Total({
+  label,
+  value,
+  hint,
+  tone = "text-foreground",
+  active,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`surface-card px-4 py-3 text-left hover:bg-muted/40 ${active ? "ring-2 ring-primary" : ""}`}
+    >
+      <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <span className={`mt-1 block truncate text-lg font-bold tabular-nums sm:text-[22px] ${tone}`}>
+        {value}
+      </span>
+      <span className="block text-xs text-muted-foreground">{hint}</span>
+    </button>
+  );
 }
 
-/** Latest text and call (weekly run or /call), with who started it and the call result. */
-function LastContact({ c }: { c: ClientRow }) {
+function Select({
+  label,
+  value,
+  onChange,
+  options,
+  visibleLabel = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: [string, string][];
+  visibleLabel?: boolean;
+}) {
+  const select = (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+    >
+      {options.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+  return visibleLabel ? (
+    <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+      {label}
+      {select}
+    </label>
+  ) : (
+    select
+  );
+}
+
+function SortHead({
+  label,
+  k,
+  view,
+  onSort,
+  right = false,
+}: {
+  label: string;
+  k: SortKey;
+  view: View;
+  onSort: (k: SortKey) => void;
+  right?: boolean;
+}) {
+  const on = view.sort === k;
+  const Icon = !on ? ChevronsUpDown : view.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      aria-sort={on ? (view.dir === "asc" ? "ascending" : "descending") : "none"}
+      className={`px-4 py-2.5 font-semibold ${right ? "text-right" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-foreground ${on ? "text-foreground" : ""}`}
+      >
+        {label}
+        <Icon className="h-3 w-3" aria-hidden />
+      </button>
+    </th>
+  );
+}
+
+/** Contact person and parent, without repeating the client's own name. */
+function SubLine({ c }: { c: ClientRow }) {
+  const name = c.client_name.trim().toLowerCase();
+  const parts = [c.contact_person, c.parent_name]
+    .map((x) => (x || "").trim())
+    .filter((x, i, all) => x && x.toLowerCase() !== name && all.indexOf(x) === i);
+  return parts.length ? <p className="text-xs text-muted-foreground">{parts.join(" · ")}</p> : null;
+}
+
+function Reach({ c }: { c: ClientRow }) {
+  const ch = channelChips(c);
+  return (
+    <div className="flex items-center gap-2 whitespace-nowrap">
+      {ch.length ? (
+        <span title={ch.join(", ")} className="flex items-center gap-1">
+          <ChannelBadge channel={CHANNEL_ID[ch[0]!] ?? ch[0]!} />
+          {ch.length > 1 ? (
+            <span className="text-xs font-semibold text-muted-foreground">+{ch.length - 1}</span>
+          ) : null}
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">No contact channel</span>
+      )}
+      <ContactClientButton
+        client={contactOf(c)}
+        amountDue={c.collection_amount}
+        dueDate={c.due_date}
+      />
+    </div>
+  );
+}
+
+function LastContact({ c, compact = false }: { c: ClientRow; compact?: boolean }) {
   const when = (v?: string) =>
     v
       ? new Date(v).toLocaleString("en-PH", {
-          month: "short",
+          timeZone: "Asia/Manila",
           day: "numeric",
+          month: "short",
           hour: "numeric",
           minute: "2-digit",
         })
       : "";
-  const tone: Record<string, string> = {
-    Answered: "text-success",
-    "Retry pending": "text-warning",
-    "In progress": "text-warning",
-    "Not reached": "text-destructive",
-    "No answer": "text-destructive",
-  };
   if (!c.last_text_at && !c.last_call_at)
     return <span className="text-muted-foreground">Not contacted yet</span>;
+  const text = c.last_text_at
+    ? `${{ SMS: "SMS", VIBER: "Viber", WHATSAPP: "WhatsApp" }[c.last_text_channel ?? ""] ?? "Email"} ${when(c.last_text_at)}`
+    : "";
+  const call = c.last_call_at
+    ? `Call ${when(c.last_call_at)}${c.last_call_result ? ` · ${c.last_call_result}` : ""}`
+    : "";
+  if (compact) return <span>{[text, call].filter(Boolean).join(" · ")}</span>;
   return (
-    <div className="space-y-1">
-      {c.last_text_at ? (
-        <p>
-          <span className="font-semibold">
-            {c.last_text_channel === "SMS"
-              ? "SMS"
-              : c.last_text_channel === "VIBER"
-                ? "Viber"
-                : c.last_text_channel === "WHATSAPP"
-                  ? "WhatsApp"
-                  : "Email"}
-          </span>{" "}
-          · {when(c.last_text_at)}
-          <span className="block text-[11px] text-muted-foreground">{c.last_text_source}</span>
-        </p>
-      ) : null}
-      {c.last_call_at ? (
-        <p>
-          <span className="font-semibold">Call</span> · {when(c.last_call_at)}
-          {c.last_call_result ? (
-            <span className={`ml-1 font-semibold ${tone[c.last_call_result] ?? ""}`}>
-              {c.last_call_result}
-            </span>
-          ) : null}
-          {c.next_retry_at ? (
-            <span className="ml-1 text-muted-foreground">
-              · next attempt {nextAttemptLabel(c.next_retry_at)}
-            </span>
-          ) : null}
-          <span className="block text-[11px] text-muted-foreground">{c.last_call_source}</span>
-        </p>
-      ) : null}
+    <div className="space-y-0.5">
+      {text ? <p>{text}</p> : null}
+      {call ? <p className="text-muted-foreground">{call}</p> : null}
     </div>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <>
+      {Array.from({ length: 6 }, (_, i) => (
+        <tr key={i} aria-hidden>
+          {Array.from({ length: 6 }, (__, j) => (
+            <td key={j} className="px-4 py-4">
+              <div className="h-3.5 animate-pulse rounded bg-muted" />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function Empty({ view, update }: { view: View; update: (p: Partial<View>) => void }): ReactNode {
+  return (
+    <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+      <p>{view.q ? `No clients match “${view.q}”.` : "No clients match these filters."}</p>
+      <div className="mt-3 flex justify-center gap-3">
+        {view.q ? (
+          <button
+            type="button"
+            className="font-semibold text-primary underline"
+            onClick={() => update({ q: "" })}
+          >
+            Clear search
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="font-semibold text-primary underline"
+          onClick={() => update({ status: "", age: "", reach: "", src: "", acct: DEFAULT.acct })}
+        >
+          Clear filters
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function exportCsv(list: ClientRow[]) {
+  downloadCsv(
+    "clients",
+    [
+      "Client",
+      "Parent",
+      "Contact",
+      "Email",
+      "Phone",
+      "Amount due",
+      "Overdue",
+      "Due date",
+      "Sales person",
+      "Promise until",
+      "AR handling until",
+      "Invoices",
+      "Last text",
+      "Last text by",
+      "Last call",
+      "Last call by",
+      "Last call result",
+    ],
+    list.map((c) => [
+      c.client_name,
+      c.parent_name ?? "",
+      c.contact_person,
+      c.email,
+      c.phone,
+      c.collection_amount,
+      c.overdue_total ?? "",
+      c.due_date,
+      c.sales_person ?? "",
+      c.promise_suppressed_until ?? "",
+      c.ar_handoff_until ?? "",
+      c.invoice_numbers,
+      ((c.last_text_channel || "") + " " + (c.last_text_at || "")).trim(),
+      c.last_text_source ?? "",
+      c.last_call_at ?? "",
+      c.last_call_source ?? "",
+      c.last_call_result ?? "",
+    ]),
   );
 }

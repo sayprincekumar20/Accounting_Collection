@@ -158,3 +158,10 @@
 .assistant-md th { background: var(--color-muted, #f5f5f5); font-weight: 600; }
 .assistant-md code { font-size: 12px; background: var(--color-muted, #f5f5f5); padding: 0 3px; border-radius: 3px; }
 .assistant-md a { color: var(--color-primary, #8b0000); text-decoration: underline; }
+
+/* Placeholders at least 4.5:1 on the cream surfaces (WCAG AA). */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}

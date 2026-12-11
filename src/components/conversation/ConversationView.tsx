@@ -26,6 +26,21 @@ const CHANNELS = [
   ["voice", "Calls"],
 ] as const;
 
+const KINDS = [
+  ["", "All"],
+  ["messages", "Messages"],
+  ["calls", "Calls"],
+  ["promises", "Promises"],
+  ["escalations", "Escalations"],
+] as const;
+function kindOf(e: ConvEvent): string {
+  if (e.kind === "promise") return "promises";
+  if (e.kind === "escalation") return "escalations";
+  if (e.channel === "voice" || e.kind === "call" || e.kind === "followup" || e.kind === "alert")
+    return "calls";
+  return "messages";
+}
+
 const TONE: Record<string, string> = {
   reminder: "border-border bg-card text-foreground",
   client: "border-border bg-muted text-foreground",
@@ -47,6 +62,8 @@ export function ConversationView({
   phone,
   email,
   pane = false,
+  tabs = "channel",
+  maxBodyHeight,
 }: {
   clientId: string;
   clientName?: string;
@@ -55,6 +72,10 @@ export function ConversationView({
   /** Shown as the inbox's right pane: fills its height, messages scroll on their own (opening at the newest), the
    * reply box stays at the bottom, and there is no channel filter (the inbox list has the one channel filter). */
   pane?: boolean;
+  /** Filter chips by channel (default) or by kind: All, Messages, Calls, Promises, Escalations (client page). */
+  tabs?: "channel" | "kind";
+  /** Let the messages scroll inside this height, newest in view (client page). */
+  maxBodyHeight?: string;
 }) {
   const qc = useQueryClient();
   const [channel, setChannel] = useState("");
@@ -96,7 +117,9 @@ export function ConversationView({
   if (error || !data)
     return <p className="p-4 text-sm text-destructive">The conversation could not be loaded.</p>;
 
-  const events = data.events.filter((e) => !channel || e.channel === channel);
+  const events = data.events.filter((e) =>
+    tabs === "kind" ? !channel || kindOf(e) === channel : !channel || e.channel === channel,
+  );
   const now = data.now;
   const facts = [
     now.waiting_since ? `Client waiting for an answer for ${ago(now.waiting_since)}` : "",
@@ -137,13 +160,19 @@ export function ConversationView({
         <span className="font-semibold">Now: </span>
         {facts.length ? facts.join(" · ") : "Nothing waiting on us."}
       </div>
-      <div className={pane ? "hidden" : "flex flex-wrap gap-1.5 border-b border-border px-4 py-2"}>
-        {CHANNELS.map(([id, label]) => (
+      <div
+        role="tablist"
+        aria-label={tabs === "kind" ? "Show" : "Channel"}
+        className={pane ? "hidden" : "flex flex-wrap gap-1.5 border-b border-border px-4 py-2"}
+      >
+        {(tabs === "kind" ? KINDS : CHANNELS).map(([id, label]) => (
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={channel === id}
             onClick={() => setChannel(id)}
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
               channel === id
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground"
@@ -153,7 +182,11 @@ export function ConversationView({
           </button>
         ))}
       </div>
-      <div ref={scroller} className={pane ? "min-h-0 flex-1 overflow-y-auto" : ""}>
+      <div
+        ref={scroller}
+        style={maxBodyHeight ? { maxHeight: maxBodyHeight } : undefined}
+        className={pane ? "min-h-0 flex-1 overflow-y-auto" : maxBodyHeight ? "overflow-y-auto" : ""}
+      >
         <ol className="space-y-5 p-4">
           {events.length === 0 ? (
             <li className="text-sm text-muted-foreground">Nothing here yet.</li>
