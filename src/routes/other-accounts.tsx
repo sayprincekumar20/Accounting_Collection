@@ -2,14 +2,13 @@ import { Fragment, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { StatementActions } from "@/components/collections/StatementActions";
-import { getHandlerName } from "@/lib/handler-name";
+import { storedHandlerName } from "@/lib/handler-name";
 import { accountClass, otherSection, type OtherSection } from "@/lib/account-class";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { downloadCsv } from "@/lib/csv";
 import { ownerName } from "@/lib/owner";
-import { ScheduleLine } from "@/components/collections/ScheduleBadge";
 import { CreditLine } from "@/components/collections/CreditLine";
 import {
   InvoiceTable,
@@ -62,6 +61,9 @@ interface Item {
   refreshed_at: string;
   sales_team: boolean | null;
 }
+
+/** Other accounts keep no record of who made a PDF: use the name already given this session, never ask. */
+const previewName = () => storedHandlerName() || "Other accounts";
 
 const peso = (v: number) =>
   "PHP " +
@@ -267,11 +269,12 @@ export function OtherAccountsContent({
                             approved={false}
                             pdfWithoutApproval
                             invoices={i.invoices}
-                            getName={getHandlerName}
+                            getName={previewName}
                           />
                         </p>
-                        <ScheduleLine value={i.collection_schedule} />
-                        <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
+                        {i.credit_terms || i.credit_limit ? (
+                          <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
+                        ) : null}
 
                         <div className="mt-1">
                           <InvoiceToggle
