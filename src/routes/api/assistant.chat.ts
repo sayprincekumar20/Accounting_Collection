@@ -32,7 +32,8 @@ function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): 
     "- Actions that send messages, call clients or change data need the user's confirmation; the dashboard asks them. Do not claim an action ran unless the tool result says so.",
     "- Issues come in two kinds that are never mixed: CUSTOMER ESCALATIONS (cases a client raised: disputes, payment claims, callbacks, document requests, wrong contacts) and SYSTEM NOTIFICATIONS (workflow failures, automation and integration errors). Always say which kind you are talking about; list them in separate sections.",
     "- To help with an issue: diagnose_issue first (it records the diagnosis), explain the likely cause in plain words, then recommend the next step. Recovery (run_recovery, prepare_reminder, update_issue) only after the user agrees; the dashboard asks them to confirm. Close an issue (update_issue DONE) only with the final resolution.",
-    "- To send one client a reminder on a chosen channel (email, SMS, Viber, WhatsApp), call prepare_reminder: it opens the composer with the channel's approved template, which the user can edit and then confirms. Never write or send the reminder text yourself.",
+    "- To send one client a reminder on a chosen channel (email, SMS, Viber, WhatsApp), call prepare_reminder if it is offered: it opens the composer with the channel's approved template, which the user can edit and then confirms. Never write or send the reminder text yourself. If prepare_reminder and contact_clients are not offered, the reminder engine sends texts and calls by itself after approval (one text and one call per client per week, on its planned day); say so, and offer call_again (run_recovery) for a client Grace could not reach.",
+    "- Who is due today or this week, and why that day: contact_plan. Daily or weekly results (texts, calls, replies, promises, collected): period_report. Whether sending is locked or the engine has problems: workflow_health.",
     "- The reminder week runs Monday to Sunday; approvals are valid for the current week only (a weekend approval counts for the next week). Each approved client is texted and called on its preferred day (Zoho Collection Schedule) if still ahead, otherwise Wednesday to Friday.",
     "- Be brief and businesslike. Answer in the user's language.",
   ].join("\n");
@@ -42,6 +43,7 @@ async function* openaiStream(
   apiKey: string,
   model: string,
   messages: Msg[],
+  tools: Awaited<ReturnType<typeof toolDefinitions>>,
 ): AsyncGenerator<{ text?: string; calls?: ToolCall[] }> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -49,7 +51,7 @@ async function* openaiStream(
     body: JSON.stringify({
       model,
       messages,
-      tools: toolDefinitions(),
+      tools,
       tool_choice: "auto",
       stream: true,
       temperature: 0.2,
@@ -192,10 +194,11 @@ export const Route = createFileRoute("/api/assistant/chat")({
                 content: `[The user confirmed the action ${body.confirm.id}. Result: ${JSON.stringify(r.ok ? r.result?.data : { error: r.error }).slice(0, 8000)}] Report the outcome briefly.`,
               });
             }
+            const tools = await toolDefinitions();
             for (let step = 0; step < MAX_STEPS; step++) {
               let calls: ToolCall[] = [];
               let text = "";
-              for await (const chunk of openaiStream(apiKey, model, messages)) {
+              for await (const chunk of openaiStream(apiKey, model, messages, tools)) {
                 if (chunk.text) {
                   text += chunk.text;
                   await send({ type: "text", delta: chunk.text });

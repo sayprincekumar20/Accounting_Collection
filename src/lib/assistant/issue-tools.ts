@@ -167,6 +167,20 @@ registerAction({
   },
 });
 
+const RECOVERY_PARAMS = z.object({
+  action: z.enum(["regenerate_statement_pdf", "refresh_client_from_zoho", "call_again"]),
+  client: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("client name or id; taken from the escalation when omitted"),
+  issue: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Ref or id of the escalation / system notification this fixes"),
+});
+
 registerAction({
   id: "run_recovery",
   description:
@@ -174,19 +188,10 @@ registerAction({
   kind: "write",
   permission: "ar",
   needsConfirmation: true,
-  params: z.object({
-    action: z.enum(["regenerate_statement_pdf", "refresh_client_from_zoho", "call_again"]),
-    client: z
-      .string()
-      .max(200)
-      .optional()
-      .describe("client name or id; taken from the escalation when omitted"),
-    issue: z
-      .string()
-      .max(200)
-      .optional()
-      .describe("Ref or id of the escalation / system notification this fixes"),
-  }),
+  params: RECOVERY_PARAMS,
+  // On the reminder engine only call_again is left: the other two went through n8n's retired recovery flow.
+  paramsOnCore: RECOVERY_PARAMS.extend({ action: z.enum(["call_again"]) }),
+
   execute: async (a, ctx) => {
     const issues = await rows(ISSUE_TABLES.escalations);
     const row = a.issue ? findIssue(issues, a.issue) : undefined;
