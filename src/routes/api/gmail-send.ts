@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { findRecipientClient, forbidden, recordArReply, replyMeta } from "@/lib/reply-record";
 import { sendGmailReply } from "@/lib/gmail-server";
 import { validateReplyMediaAttachments } from "@/lib/reply-media";
 import { replyHtmlToText } from "@/lib/reply-format";
@@ -103,6 +104,13 @@ export const Route = createFileRoute("/api/gmail-send")({
             );
           }
 
+          const meta = replyMeta(body as Record<string, unknown>);
+          const recipient = await findRecipientClient({
+            clientId: meta.clientId,
+            emails: [...to, ...cc, ...bcc],
+          });
+          if ("error" in recipient) return forbidden(recipient.error);
+
           const sent = await sendGmailReply({
             to,
             cc,
@@ -113,6 +121,16 @@ export const Route = createFileRoute("/api/gmail-send")({
             attachmentIds,
             mode,
             ...(body.threadId ? { threadId: body.threadId } : {}),
+          });
+
+          await recordArReply({
+            client_id: recipient.client_id,
+            channel: "email",
+            text: String((body as Record<string, unknown>)["plain"] || message),
+            subject,
+            files: attachmentIds,
+            sent_by: meta.sentBy,
+            draft_id: meta.draftId,
           });
 
           return new Response(JSON.stringify({ ok: true, result: sent }), {

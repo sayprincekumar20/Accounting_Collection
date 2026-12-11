@@ -55,8 +55,9 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "messages",
     label: "Messages",
-    to: "/email",
+    to: "/conversations",
     tabs: [
+      { label: "All clients", to: "/conversations" },
       { label: "Email", to: "/email" },
       { label: "SMS", to: "/sms" },
       { label: "Viber", to: "/viber" },
@@ -64,7 +65,15 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Voice", to: "/voice" },
       { label: "Notifications", to: "/notifications" },
     ],
-    has: exact("/email", "/sms", "/viber", "/whatsapp", "/voice", "/notifications"),
+    has: exact(
+      "/conversations",
+      "/email",
+      "/sms",
+      "/viber",
+      "/whatsapp",
+      "/voice",
+      "/notifications",
+    ),
   },
   { id: "contacts", label: "Contacts to Fix", to: "/contacts", tabs: [], has: exact("/contacts") },
   { id: "reports", label: "Reports", to: "/reports", tabs: [], has: exact("/reports") },

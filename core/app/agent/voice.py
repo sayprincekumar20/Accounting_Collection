@@ -198,7 +198,7 @@ def end_of_call(session: Session, *, model: Any, body: dict[str, Any]) -> dict[s
     svc.add_message(session, actor="voice", client_id=client_id,
                     data={"channel": "voice", "direction": "in", "subject": "Call transcript", "body": body_text,
                           "external_id": f"vapi-{call.get('id') or started.isoformat()}", "occurred_at": started,
-                          "source": "live"})  # fmt: skip
+                          "source": "live", "author": "grace"})  # fmt: skip
     safety = False
     talked = "user:" in transcript.lower() or "customer:" in transcript.lower()
     if not escalated and talked and len(transcript) > 150 and model is not None:

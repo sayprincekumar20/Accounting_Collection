@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { readOrThrow } from "@/lib/api-error";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { CallAgainButton } from "@/components/collections/CallAgainButton";
@@ -293,8 +294,10 @@ function usePromisesAndEscalations() {
         fetch("/api/escalations").then((r) => r.json()),
       ]);
       return {
-        promises: (pRes.promises ?? []) as PromiseRow[],
-        escalations: (eRes.escalations ?? []) as EscalationRow[],
+        promises: ((pRes.promises ?? []) as PromiseRow[]).filter(isOpenPromiseOrHold),
+        escalations: ((eRes.escalations ?? []) as EscalationRow[]).filter((e) =>
+          isActiveEscalation(e as { status?: string }),
+        ),
       };
     },
     refetchInterval: 14400000, // 4 hours -- see hard-refresh button for on-demand updates

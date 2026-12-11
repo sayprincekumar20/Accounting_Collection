@@ -59,6 +59,7 @@ def promise_row(p: Promise) -> dict[str, Any]:
         "channel": (p.channel or "").upper(),
         "promise_date": p.promise_date.isoformat(),
         "reason": p.reason,
+        "status": p.status,
         "timestamp": _iso(p.created_at),
     }
 

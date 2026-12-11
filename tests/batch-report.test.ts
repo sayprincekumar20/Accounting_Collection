@@ -428,3 +428,20 @@ describe("only the invoices that were approved", () => {
     expect(o.balance_now).toBe(27000);
   });
 });
+
+describe("batch report: cancelled promises and holds are not promises to pay", () => {
+  it("ignores a cancelled promise and an investigation hold", async () => {
+    const { clientOutcome } = await import("../src/lib/batch-report");
+    const b = { batch_id: "b", approved_at: "2026-12-09T08:23:00Z", approved_by: "Prince", source: "dashboard", note: "",
+      clients: [{ client_id: "Z___z@x.co", client_name: "Z", balance: 100, overdue: 100, invoices: [] }] }; // prettier-ignore
+    const o = clientOutcome({
+      batch: b as never, bc: b.clients[0] as never, batches: [b as never], client: undefined,
+      logs: [], conversations: [], escalations: [], calls: new Map(), now: Date.parse("2026-12-11T03:00:00Z"),
+      promises: [
+        { client_id: "Z___z@x.co", promise_date: "2026-12-17", reason: "payment_promise", status: "cancelled", timestamp: "2026-12-10T03:00:00Z" },
+        { client_id: "Z___z@x.co", promise_date: "2026-12-24", reason: "investigation_hold", status: "open", timestamp: "2026-12-10T04:00:00Z" },
+      ],
+    }); // prettier-ignore
+    expect(o.ptp_date).toBe("");
+  });
+});

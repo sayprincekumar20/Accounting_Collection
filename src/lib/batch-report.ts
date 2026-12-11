@@ -6,6 +6,7 @@
 // (the next Monday 00:00 Manila). So two batches never share an action.
 //
 // Pure functions (no I/O): unit-tested in tests/batch-report.test.ts.
+import { isPromiseToPay } from "@/lib/promise-state";
 import { escalationType } from "./escalation-type";
 import { isNotReachedReason, isSystemRow } from "./escalation-alerts";
 
@@ -317,7 +318,9 @@ export function clientOutcome(a: {
       at: iso(at(c)),
       text: replyOnly(s(c["message_text"])).replace(/\s+/g, " ").slice(0, 200),
     }));
-  const proms = mine(a.promises);
+  const proms = mine(a.promises).filter((p) =>
+    isPromiseToPay({ status: s(p["status"]), reason: s(p["reason"]) }),
+  );
   const lastProm = proms[proms.length - 1];
   const ptp_date = lastProm ? s(lastProm["promise_date"]).slice(0, 10) : "";
 

@@ -1,7 +1,7 @@
+import { ConversationView } from "@/components/conversation/ConversationView";
+import { isActivePromise, isHold } from "@/lib/promise-state";
 import { ContactClientButton } from "@/components/collections/ContactClientDialog";
 import { useState } from "react";
-import { DeliveryBadge } from "@/components/collections/DeliveryBadge";
-import { isFailed } from "@/lib/delivery";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
@@ -67,7 +67,70 @@ interface PromiseRow {
   channel: string;
   promise_date: string;
   reason: string;
+  status: string;
   recorded_at: string;
+}
+const promiseStatus = (p: PromiseRow) =>
+  isHold(p)
+    ? "On hold"
+    : isActivePromise(p)
+      ? "Active"
+      : p.status
+        ? p.status[0]!.toUpperCase() + p.status.slice(1)
+        : "";
+
+// The client's open invoices, oldest due first (from the client snapshot).
+function ClientInvoices({ clientId }: { clientId: string }) {
+  const { data } = useQuery({
+    queryKey: ["client-snapshot", clientId],
+    queryFn: async () => {
+      const r = await fetch(`/api/client-snapshot?client_id=${encodeURIComponent(clientId)}`);
+      if (!r.ok) throw new Error("snapshot");
+      return (await r.json()) as {
+        invoices?: {
+          branch: string;
+          number: string;
+          due: string;
+          balance: number;
+          status: string;
+        }[];
+      };
+    },
+  });
+  const invoices = data?.invoices ?? [];
+  return (
+    <Panel title="Open invoices" description="What the reminders are about">
+      {invoices.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">No open invoices.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+            <tr>
+              <th className="px-4 py-2">Invoice</th>
+              <th className="px-4 py-2">Branch</th>
+              <th className="px-4 py-2">Due</th>
+              <th className="px-4 py-2">Status</th>
+              <th className="px-4 py-2 text-right">Balance</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {invoices.map((i) => (
+              <tr key={i.number}>
+                <td className="px-4 py-2 font-medium">{i.number}</td>
+                <td className="px-4 py-2">{i.branch}</td>
+                <td className="px-4 py-2">
+                  {shortDate(i.due)}
+                  {daysOverdue(i.due) > 0 ? ` · ${daysOverdue(i.due)} d` : ""}
+                </td>
+                <td className="px-4 py-2 capitalize">{i.status.toLowerCase()}</td>
+                <td className="px-4 py-2 text-right">{peso(i.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
 }
 
 function peso(v: number) {
@@ -89,19 +152,6 @@ function daysOverdue(v: string | null | undefined) {
   if (!v) return 0;
   return Math.max(0, Math.floor((Date.now() - new Date(v).getTime()) / 86400000));
 }
-function digits(v: string | null | undefined) {
-  return (v || "").replace(/\D/g, "");
-}
-
-interface TimelineItem {
-  error?: string;
-  channel: string;
-  direction: "outbound" | "inbound";
-  body: string;
-  occurred_at: string;
-  status: string;
-}
-
 function reasonLabel(reason: string) {
   const map: Record<string, string> = {
     payment_promise: "Promise to Pay",
@@ -130,111 +180,29 @@ function useClientDetail(clientId: string) {
   return useQuery({
     queryKey: ["client-detail", clientId],
     queryFn: async () => {
-      const [clientsRes, queueRes, smsRes, voiceRes, gmailRes, promisesRes, viberRes] =
-        await Promise.all([
-          safeFetchJson("/api/clients-list", { clients: [] as ClientRow[] }),
-          safeFetchJson("/api/reminder-queue-list", { queue: [] as QueueRow[] }),
-          safeFetchJson("/api/sms-conversations", {
-            conversations: [] as { client_id: string; messages: ChatMessage[] }[],
-          }),
-          safeFetchJson("/api/vapi-calls-list", { calls: [] as ListedCall[] }),
-          safeFetchJson("/api/gmail-threads-list", { threads: [] as ListedThread[] }),
-          safeFetchJson("/api/promise-history", { promises: [] as PromiseRow[] }),
-          safeFetchJson("/api/viber-conversations", {
-            conversations: [] as { client_id: string; messages: ChatMessage[] }[],
-          }),
-        ]);
+      const [clientsRes, queueRes, voiceRes, promisesRes] = await Promise.all([
+        safeFetchJson("/api/clients-list", { clients: [] as ClientRow[] }),
+        safeFetchJson("/api/reminder-queue-list", { queue: [] as QueueRow[] }),
+        safeFetchJson("/api/vapi-calls-list", { calls: [] as ListedCall[] }),
+        safeFetchJson("/api/promise-history", { promises: [] as PromiseRow[] }),
+      ]);
 
       const client = (clientsRes.clients as ClientRow[]).find((c) => c.client_id === clientId);
       const queue = (queueRes.queue as QueueRow[]).filter((q) => q.client_id === clientId);
-      const promises = (promisesRes.promises as PromiseRow[]).filter(
-        (p) => p.client_id === clientId,
-      );
-
-      const timeline: TimelineItem[] = [];
-
-      if (client?.phone) {
-        const phoneDigits = digits(client.phone);
-        const conv = (smsRes.conversations || []).find(
-          (c: { client_id: string }) => digits(c.client_id) === phoneDigits,
-        );
-        if (conv) {
-          for (const m of conv.messages) {
-            timeline.push({
-              channel: "sms",
-              direction: m.role === "ai" ? "outbound" : "inbound",
-              body: m.content,
-              occurred_at: m.ts,
-              status: m.status || "",
-              error: m.error || "",
-            });
-          }
-        }
-      }
-
-      // Viber conversation (reminders from "Rare Global Food", client replies, AI answers).
-      if (client?.phone) {
-        const phoneDigits = digits(client.phone);
-        const vconv = (viberRes.conversations || []).find(
-          (c: { client_id: string }) => digits(c.client_id) === phoneDigits,
-        );
-        for (const m of vconv?.messages || []) {
-          timeline.push({
-            channel: "viber",
-            direction: m.role === "ai" ? "outbound" : "inbound",
-            body: m.content,
-            occurred_at: m.ts,
-            status: m.status || "",
-            error: m.error || "",
-          });
-        }
-      }
-
-      // Calls of this client (also under an earlier client_id, e.g. after a contact change).
+      // Calls and promises of this client's company (also under an earlier client_id, e.g. after a contact change).
       const companyKey = clientId.split("___")[0]!.trim().toLowerCase();
-      const calls = (voiceRes.calls || []).filter(
-        (c: { client_id: string }) =>
-          c.client_id === clientId ||
-          String(c.client_id || "")
-            .split("___")[0]!
-            .trim()
-            .toLowerCase() === companyKey,
+      const sameCompany = (id: string) =>
+        String(id || "")
+          .split("___")[0]!
+          .trim()
+          .toLowerCase() === companyKey;
+      const promises = (promisesRes.promises as PromiseRow[]).filter((p) =>
+        sameCompany(p.client_id),
       );
-      for (const c of calls) {
-        timeline.push({
-          channel: "voice",
-          direction: "outbound",
-          body: c.preview || `Call ${c.endedReason || c.status}`,
-          occurred_at: c.startedAt,
-          status: c.status,
-        });
-      }
-
-      if (client) {
-        const nameLower = client.client_name.toLowerCase();
-        const emailLower = (client.email || "").toLowerCase();
-        const threads = (gmailRes.threads || []).filter(
-          (t: { client_name: string }) =>
-            (emailLower && t.client_name.toLowerCase().includes(emailLower)) ||
-            t.client_name.toLowerCase().includes(nameLower) ||
-            nameLower.includes(t.client_name.toLowerCase()),
-        );
-        for (const t of threads) {
-          timeline.push({
-            channel: "email",
-            direction: t.lastDirection,
-            body: (t.subject ? t.subject + ": " : "") + t.lastMessagePreview,
-            occurred_at: t.lastMessageAt,
-            status: "",
-          });
-        }
-      }
-
-      timeline.sort(
-        (a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime(),
+      const calls = (voiceRes.calls || []).filter((c: { client_id: string }) =>
+        sameCompany(c.client_id),
       );
-
-      return { client, queue, timeline, promises, calls };
+      return { client, queue, promises, calls };
     },
     refetchInterval: 14400000, // 4 hours -- see hard-refresh button for on-demand updates
   });
@@ -272,7 +240,9 @@ function ClientDetail() {
   // Only throw a real 404 once the query actually succeeded and no matching client exists -
   // never conflate "the data fetch failed" with "this client doesn't exist".
   if (!data?.client) throw notFound();
-  const { client, queue, timeline, promises } = data;
+  const { client, queue, promises } = data;
+  const activePromises = promises.filter((p) => isActivePromise(p));
+  const closedPromises = promises.length - activePromises.length;
 
   return (
     <AppShell
@@ -307,11 +277,16 @@ function ClientDetail() {
           value={String(daysOverdue(client.due_date))}
           hint={`Due ${shortDate(client.due_date)}`}
         />
-        <StatCard label="Messages" value={String(timeline.length)} hint="All channels" />
         <StatCard
-          label="Payment promises"
-          value={String(promises.length)}
-          hint={promises[0] ? `Latest: ${shortDate(promises[0].promise_date)}` : "None recorded"}
+          label="Active promises"
+          value={String(activePromises.length)}
+          hint={
+            activePromises[0]
+              ? `Pay by ${shortDate(activePromises[0].promise_date)}`
+              : closedPromises
+                ? `${closedPromises} kept, broken, cancelled or on hold`
+                : "None recorded"
+          }
         />
         <StatCard
           label="Credit limit"
@@ -330,47 +305,19 @@ function ClientDetail() {
       <div className="mt-5 grid gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <Panel
-            title="Conversation timeline"
-            description="Everything sent and received, newest at the bottom"
+            title="Conversation"
+            description="Every reminder, reply, call, promise and escalation with this client, newest at the bottom"
           >
-            <ol className="space-y-4 p-4">
-              {timeline.length === 0 ? (
-                <li className="text-sm text-muted-foreground">No messages yet.</li>
-              ) : null}
-              {timeline.map((m, i) => {
-                const outbound = m.direction === "outbound";
-                return (
-                  <li
-                    key={i}
-                    className={`flex flex-col gap-1 ${outbound ? "items-end" : "items-start"}`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <ChannelBadge channel={m.channel} />
-                      <span className="text-[11px] text-muted-foreground">
-                        {shortDate(m.occurred_at)}
-                      </span>
-                    </div>
-                    <div
-                      className={`max-w-[85%] rounded-xl border px-3.5 py-2.5 text-sm ${
-                        outbound
-                          ? "border-transparent bg-primary text-primary-foreground"
-                          : "border-border bg-muted"
-                      }`}
-                    >
-                      <p className="whitespace-pre-wrap">{m.body}</p>
-                    </div>
-                    {m.status ? (
-                      isFailed(m.status) ? (
-                        <DeliveryBadge status={m.status} error={m.error} />
-                      ) : (
-                        <StatusPill status={m.status} />
-                      )
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
+            <ConversationView
+              clientId={client.client_id}
+              clientName={client.client_name}
+              phone={client.phone}
+              email={client.email}
+            />
           </Panel>
+          <div className="mt-5">
+            <ClientInvoices clientId={client.client_id} />
+          </div>
           <div className="mt-5">
             <ClientCalls calls={data?.calls ?? []} />
           </div>
@@ -431,7 +378,12 @@ function ClientDetail() {
                 {promises.map((p, i) => (
                   <li key={i} className="px-4 py-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{reasonLabel(p.reason)}</span>
+                      <span className="font-semibold">
+                        {reasonLabel(p.reason)}
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          {promiseStatus(p)}
+                        </span>
+                      </span>
                       <ChannelBadge channel={p.channel} />
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -570,26 +522,10 @@ function ClientHistory({ clientId }: { clientId: string }) {
 
 // Every call to this client (weekly run, /call from Cliq, retries): outcome, summary, and the full
 // transcript + recording on demand (loaded only when opened, so the page stays fast).
-/** A message of an SMS / Viber conversation, as /api/sms-conversations and /api/viber-conversations send it. */
-interface ChatMessage {
-  role: string;
-  content: string;
-  ts: string;
-  status?: string;
-  error?: string;
-}
 /** A call of /api/vapi-calls-list. */
 interface ListedCall extends CallItem {
   client_id: string;
   preview?: string;
-}
-/** An email thread of /api/gmail-threads-list. */
-interface ListedThread {
-  client_name: string;
-  subject?: string;
-  lastDirection: "outbound" | "inbound";
-  lastMessagePreview: string;
-  lastMessageAt: string;
 }
 
 interface CallItem {

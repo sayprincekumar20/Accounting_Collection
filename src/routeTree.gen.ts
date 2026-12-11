@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ContactsRouteImport } from './routes/contacts'
+import { Route as ConversationsRouteImport } from './routes/conversations'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as EngineRouteImport } from './routes/engine'
 import { Route as EscalationsRouteImport } from './routes/escalations'
@@ -32,12 +33,14 @@ import { Route as ApiApprovalBatchesRouteImport } from './routes/api/approval-ba
 import { Route as ApiCallNowRouteImport } from './routes/api/call-now'
 import { Route as ApiCallReportsRouteImport } from './routes/api/call-reports'
 import { Route as ApiChannelCountersRouteImport } from './routes/api/channel-counters'
+import { Route as ApiClientConversationRouteImport } from './routes/api/client-conversation'
 import { Route as ApiClientSnapshotRouteImport } from './routes/api/client-snapshot'
 import { Route as ApiClientTimelineRouteImport } from './routes/api/client-timeline'
 import { Route as ApiClientsListRouteImport } from './routes/api/clients-list'
 import { Route as ApiContactApprovalsRouteImport } from './routes/api/contact-approvals'
 import { Route as ApiContactNowRouteImport } from './routes/api/contact-now'
 import { Route as ApiContactsToFixRouteImport } from './routes/api/contacts-to-fix'
+import { Route as ApiConversationsRouteImport } from './routes/api/conversations'
 import { Route as ApiCoreEscalationsRouteImport } from './routes/api/core-escalations'
 import { Route as ApiDailyRunLogsRouteImport } from './routes/api/daily-run-logs'
 import { Route as ApiDataIssuesRouteImport } from './routes/api/data-issues'
@@ -120,6 +123,11 @@ const ApprovalsRoute = ApprovalsRouteImport.update({
 const ContactsRoute = ContactsRouteImport.update({
   id: '/contacts',
   path: '/contacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConversationsRoute = ConversationsRouteImport.update({
+  id: '/conversations',
+  path: '/conversations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailRoute = EmailRouteImport.update({
@@ -222,6 +230,11 @@ const ApiChannelCountersRoute = ApiChannelCountersRouteImport.update({
   path: '/api/channel-counters',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiClientConversationRoute = ApiClientConversationRouteImport.update({
+  id: '/api/client-conversation',
+  path: '/api/client-conversation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiClientSnapshotRoute = ApiClientSnapshotRouteImport.update({
   id: '/api/client-snapshot',
   path: '/api/client-snapshot',
@@ -250,6 +263,11 @@ const ApiContactNowRoute = ApiContactNowRouteImport.update({
 const ApiContactsToFixRoute = ApiContactsToFixRouteImport.update({
   id: '/api/contacts-to-fix',
   path: '/api/contacts-to-fix',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiConversationsRoute = ApiConversationsRouteImport.update({
+  id: '/api/conversations',
+  path: '/api/conversations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCoreEscalationsRoute = ApiCoreEscalationsRouteImport.update({
@@ -604,6 +622,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/conversations': typeof ConversationsRoute
   '/email': typeof EmailRoute
   '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
@@ -624,12 +643,14 @@ export interface FileRoutesByFullPath {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -703,6 +724,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/conversations': typeof ConversationsRoute
   '/email': typeof EmailRoute
   '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
@@ -723,12 +745,14 @@ export interface FileRoutesByTo {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -803,6 +827,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/approvals': typeof ApprovalsRoute
   '/contacts': typeof ContactsRoute
+  '/conversations': typeof ConversationsRoute
   '/email': typeof EmailRoute
   '/engine': typeof EngineRoute
   '/escalations': typeof EscalationsRoute
@@ -823,12 +848,14 @@ export interface FileRoutesById {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
   '/api/contact-approvals': typeof ApiContactApprovalsRoute
   '/api/contact-now': typeof ApiContactNowRoute
   '/api/contacts-to-fix': typeof ApiContactsToFixRoute
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/core-escalations': typeof ApiCoreEscalationsRoute
   '/api/daily-run-logs': typeof ApiDailyRunLogsRoute
   '/api/data-issues': typeof ApiDataIssuesRoute
@@ -904,6 +931,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/conversations'
     | '/email'
     | '/engine'
     | '/escalations'
@@ -924,12 +952,14 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/conversations'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -1003,6 +1033,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/conversations'
     | '/email'
     | '/engine'
     | '/escalations'
@@ -1023,12 +1054,14 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/conversations'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -1102,6 +1135,7 @@ export interface FileRouteTypes {
     | '/'
     | '/approvals'
     | '/contacts'
+    | '/conversations'
     | '/email'
     | '/engine'
     | '/escalations'
@@ -1122,12 +1156,14 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
     | '/api/contact-approvals'
     | '/api/contact-now'
     | '/api/contacts-to-fix'
+    | '/api/conversations'
     | '/api/core-escalations'
     | '/api/daily-run-logs'
     | '/api/data-issues'
@@ -1202,6 +1238,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApprovalsRoute: typeof ApprovalsRoute
   ContactsRoute: typeof ContactsRoute
+  ConversationsRoute: typeof ConversationsRoute
   EmailRoute: typeof EmailRoute
   EngineRoute: typeof EngineRoute
   EscalationsRoute: typeof EscalationsRoute
@@ -1222,12 +1259,14 @@ export interface RootRouteChildren {
   ApiCallNowRoute: typeof ApiCallNowRoute
   ApiCallReportsRoute: typeof ApiCallReportsRoute
   ApiChannelCountersRoute: typeof ApiChannelCountersRoute
+  ApiClientConversationRoute: typeof ApiClientConversationRoute
   ApiClientSnapshotRoute: typeof ApiClientSnapshotRoute
   ApiClientTimelineRoute: typeof ApiClientTimelineRoute
   ApiClientsListRoute: typeof ApiClientsListRoute
   ApiContactApprovalsRoute: typeof ApiContactApprovalsRoute
   ApiContactNowRoute: typeof ApiContactNowRoute
   ApiContactsToFixRoute: typeof ApiContactsToFixRoute
+  ApiConversationsRoute: typeof ApiConversationsRoute
   ApiCoreEscalationsRoute: typeof ApiCoreEscalationsRoute
   ApiDailyRunLogsRoute: typeof ApiDailyRunLogsRoute
   ApiDataIssuesRoute: typeof ApiDataIssuesRoute
@@ -1311,6 +1350,13 @@ declare module '@tanstack/react-router' {
       path: '/contacts'
       fullPath: '/contacts'
       preLoaderRoute: typeof ContactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conversations': {
+      id: '/conversations'
+      path: '/conversations'
+      fullPath: '/conversations'
+      preLoaderRoute: typeof ConversationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/email': {
@@ -1453,6 +1499,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChannelCountersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/client-conversation': {
+      id: '/api/client-conversation'
+      path: '/api/client-conversation'
+      fullPath: '/api/client-conversation'
+      preLoaderRoute: typeof ApiClientConversationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/client-snapshot': {
       id: '/api/client-snapshot'
       path: '/api/client-snapshot'
@@ -1493,6 +1546,13 @@ declare module '@tanstack/react-router' {
       path: '/api/contacts-to-fix'
       fullPath: '/api/contacts-to-fix'
       preLoaderRoute: typeof ApiContactsToFixRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/conversations': {
+      id: '/api/conversations'
+      path: '/api/conversations'
+      fullPath: '/api/conversations'
+      preLoaderRoute: typeof ApiConversationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/core-escalations': {
@@ -2033,6 +2093,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApprovalsRoute: ApprovalsRoute,
   ContactsRoute: ContactsRoute,
+  ConversationsRoute: ConversationsRoute,
   EmailRoute: EmailRoute,
   EngineRoute: EngineRoute,
   EscalationsRoute: EscalationsRoute,
@@ -2053,12 +2114,14 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCallNowRoute: ApiCallNowRoute,
   ApiCallReportsRoute: ApiCallReportsRoute,
   ApiChannelCountersRoute: ApiChannelCountersRoute,
+  ApiClientConversationRoute: ApiClientConversationRoute,
   ApiClientSnapshotRoute: ApiClientSnapshotRoute,
   ApiClientTimelineRoute: ApiClientTimelineRoute,
   ApiClientsListRoute: ApiClientsListRoute,
   ApiContactApprovalsRoute: ApiContactApprovalsRoute,
   ApiContactNowRoute: ApiContactNowRoute,
   ApiContactsToFixRoute: ApiContactsToFixRoute,
+  ApiConversationsRoute: ApiConversationsRoute,
   ApiCoreEscalationsRoute: ApiCoreEscalationsRoute,
   ApiDailyRunLogsRoute: ApiDailyRunLogsRoute,
   ApiDataIssuesRoute: ApiDataIssuesRoute,

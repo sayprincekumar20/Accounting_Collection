@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
 import { isSystemRow } from "@/lib/escalation-alerts";
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 
 // One client's full context (escalation card, client header): contact, owner, terms, schedule, amounts,
 // invoices with counter dates, approval, promise, last text / call, open escalations.
@@ -71,7 +72,7 @@ export const Route = createFileRoute("/api/client-snapshot")({
             (approval["approved"] === true || s(approval["approved"]) === "true") &&
             approvalCounts(new Date(s(approval["approved_at"])).getTime() || 0, cycle);
           const latestPromise = promises
-            .filter((p) => companyKey(p["client_id"]) === k)
+            .filter((p) => companyKey(p["client_id"]) === k && isOpenPromiseOrHold(p))
             .sort((a, b) =>
               s(b["timestamp"] || b["createdAt"]).localeCompare(
                 s(a["timestamp"] || a["createdAt"]),
@@ -81,7 +82,7 @@ export const Route = createFileRoute("/api/client-snapshot")({
             (e) =>
               companyKey(e["client_id"]) === k &&
               !isSystemRow(e) &&
-              s(e["status"]).toUpperCase() !== "DONE" &&
+              isActiveEscalation({ status: s(e["status"]) }) &&
               s(e["entry_id"]),
           ).length;
           return json({

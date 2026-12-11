@@ -47,3 +47,13 @@ describe("nav groups", () => {
     expect(groupFor("/clients")!.tabs.map((x) => x.label)).toEqual(["Clients"]);
   });
 });
+
+describe("Messages", () => {
+  it("opens on All clients, one inbox with a row per client", () => {
+    const g = groupFor("/conversations")!;
+    expect(g.id).toBe("messages");
+    expect(g.to).toBe("/conversations");
+    expect(g.tabs[0]).toEqual({ label: "All clients", to: "/conversations" });
+    expect(groupFor("/email")!.id).toBe("messages");
+  });
+});

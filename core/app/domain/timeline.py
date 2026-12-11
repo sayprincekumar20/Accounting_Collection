@@ -1,0 +1,242 @@
+"""One client's conversation: every message, reminder, call, AI draft, promise and escalation of its company, in time order,
+with who wrote it and its status now. Matched by company key, never by phone digits or name. Read-only."""
+
+import re
+from collections import defaultdict
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.domain.groups import company_key
+from app.models import (
+    ClientMessage,
+    Escalation,
+    Promise,
+    ReminderAttempt,
+    ReminderQueue,
+    ReplyDraft,
+    Statement,
+)
+
+# Reminder wording used by the reminder engine and, before it, by n8n (imported history carries no author).
+_REMINDER = re.compile(
+    r"^\s*(overdue balance reminder|hi\b.{0,80}\boverdue\b|good day\b.{0,120}\boverdue\b)", re.I | re.S
+)
+HOLDS = {"investigation_hold", "client_unavailable", "business_closed_pending_review"}
+ANSWERS = {"ai", "ar", "reminder"}  # an outgoing message that answers a waiting client
+_SEND_STATUS = {"SENT": "sent", "DELIVERED": "delivered", "UNKNOWN": "sent", "FAILED": "failed"}
+_DRAFT_STATUS = {"draft": "waiting", "approved": "waiting", "sent": "sent", "rejected": "dismissed",
+                 "suppressed": "held"}  # fmt: skip
+STATES = ("waiting", "escalated", "drafts", "promised", "failed")
+
+
+def author_of(m: ClientMessage) -> str:
+    """Who wrote a stored message: as recorded, else worked out (older rows)."""
+    if m.author:
+        return m.author
+    if m.direction == "in":
+        return "grace" if m.channel == "voice" else "client"
+    if m.source == "ar":
+        return "ar"
+    return "reminder" if _REMINDER.search(m.body or "") else "ai"
+
+
+def _iso(t: datetime | None) -> str | None:
+    return t.isoformat() if t else None
+
+
+def _event(
+    at: datetime, kind: str, channel: str, author: str, text: str, status: str, ref: str, **detail: Any
+):
+    return {"at": at, "kind": kind, "channel": (channel or "").lower(), "author": author, "text": text,
+            "status": status, "ref": ref, "detail": detail}  # fmt: skip
+
+
+def _message_event(m: ClientMessage) -> dict[str, Any]:
+    who = author_of(m)
+    kind = "call" if m.channel == "voice" else ("client" if who == "client" else who)
+    status = "received" if m.direction == "in" else "sent"
+    return _event(m.occurred_at, kind, m.channel, who, m.body or "", status, f"m{m.id}", subject=m.subject or "",
+                  sent_by=m.sent_by or "", client_id=m.client_id)  # fmt: skip
+
+
+def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, Any]]]:
+    """All events, grouped by company key (only the given keys when set)."""
+    by: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    names: dict[str, str] = {}
+
+    def want(k: str) -> bool:
+        return keys is None or k in keys
+
+    def where(model: Any) -> Any:
+        stmt = select(model)
+        return stmt.where(model.company_key.in_(keys)) if keys is not None else stmt
+
+    for m in session.scalars(where(ClientMessage)):
+        by[m.company_key].append(_message_event(m))
+    for d in session.scalars(where(ReplyDraft)):
+        by[d.company_key].append(
+            _event(
+                d.created_at,
+                "ai_draft",
+                d.channel,
+                "ai",
+                d.reply_text,
+                _DRAFT_STATUS.get(d.status, d.status),
+                f"d{d.id}",
+                draft_id=d.id,
+                summary=d.summary,
+                reviewed_by=d.reviewed_by,
+            )  # fmt: skip
+        )
+    for p in session.scalars(where(Promise)):
+        hold = p.reason in HOLDS
+        status = "hold" if hold and p.status == "open" else p.status
+        by[p.company_key].append(
+            _event(
+                p.created_at,
+                "promise",
+                p.channel,
+                "grace" if p.channel == "voice" else "ai",
+                f"{'On hold, verifying' if hold else 'Promise to pay'} by {p.promise_date.isoformat()}",
+                status,
+                f"p{p.id}",
+                promise_date=p.promise_date.isoformat(),
+                reason=p.reason,
+            )  # fmt: skip
+        )
+    for e in session.scalars(where(Escalation)):
+        names.setdefault(e.company_key, e.client_name)
+        by[e.company_key].append(
+            _event(
+                e.created_at,
+                "escalation",
+                e.channel,
+                "grace" if e.channel == "voice" else "ai",
+                e.reason,
+                e.status,
+                e.ref,
+                summary=e.summary,
+                ar_note=e.ar_note,
+                handled_by=e.assigned_to,
+                resolved_at=_iso(e.resolved_at),
+            )  # fmt: skip
+        )
+    rows = session.execute(
+        select(ReminderAttempt, ReminderQueue, Statement.version)
+        .join(ReminderQueue, ReminderQueue.id == ReminderAttempt.queue_id)
+        .outerjoin(Statement, Statement.id == ReminderQueue.statement_id)
+        .where(ReminderAttempt.dry_run.is_(False), ReminderAttempt.channel != "voice")
+    )
+    for att, q, version in rows:
+        key = company_key(q.group_key)
+        if not want(key) or att.outcome not in _SEND_STATUS:
+            continue
+        payer = str((q.invoice_snapshot or {}).get("payer") or "")
+        if payer:
+            names.setdefault(key, payer)
+        by[key].append(
+            _event(
+                att.finished_at or att.started_at,
+                "reminder",
+                att.channel,
+                "reminder",
+                att.message_text or "",
+                _SEND_STATUS[att.outcome],
+                f"a{att.id}",
+                statement_version=version,
+                error=att.error_text or "",
+                client_id=q.group_key,
+            )  # fmt: skip
+        )
+    for k in by:
+        by[k].sort(key=lambda ev: (ev["at"], ev["ref"]))
+        if k in names:
+            by[k][0]["detail"].setdefault("client_name", names[k])
+    return by
+
+
+def _now(events: list[dict[str, Any]]) -> dict[str, Any]:
+    promises = [e for e in events if e["kind"] == "promise"]
+    active = next((e for e in reversed(promises) if e["status"] == "open"), None)
+    waiting = None
+    for e in events:
+        if e["kind"] == "client":
+            waiting = waiting or e["at"]
+        elif e["author"] in ANSWERS and e["status"] in ("sent", "delivered"):
+            waiting = None
+    failed = next((e for e in reversed(events) if e["status"] == "failed"), None)
+    return {
+        "active_promise": {"date": active["detail"]["promise_date"], "channel": active["channel"]}
+        if active
+        else None,
+        "holds": sum(1 for e in promises if e["status"] == "hold"),
+        "open_escalations": sum(
+            1 for e in events if e["kind"] == "escalation" and e["status"] in ("open", "in_progress")
+        ),
+        "drafts_waiting": sum(1 for e in events if e["kind"] == "ai_draft" and e["status"] == "waiting"),
+        "waiting_since": _iso(waiting),
+        "last_failed_send": _iso(failed["at"]) if failed else None,
+    }
+
+
+def _out(e: dict[str, Any]) -> dict[str, Any]:
+    return {**e, "at": _iso(e["at"])}
+
+
+def build_timeline(
+    session: Session, client_id: str, *, channel: str | None = None, limit: int = 500
+) -> dict[str, Any]:
+    key = company_key(client_id)
+    events = _load(session, {key}).get(key, [])
+    now = _now(events)
+    shown = [e for e in events if not channel or e["channel"] == channel.lower()]
+    return {
+        "client_id": client_id,
+        "company_key": key,
+        "events": [_out(e) for e in shown[-limit:]],
+        "now": now,
+    }
+
+
+def conversations(
+    session: Session, *, state: str | None = None, channel: str | None = None, q: str = ""
+) -> dict[str, Any]:
+    """One row per company that has a conversation, newest activity first (longest waiting first for 'waiting')."""
+    items = []
+    for key, events in _load(session, None).items():
+        talk = [e for e in events if e["kind"] in ("client", "ai", "ar", "reminder", "call", "ai_draft")]
+        if not talk:
+            continue
+        now = _now(events)
+        last = talk[-1]
+        client_id = next(
+            (e["detail"].get("client_id") for e in reversed(events) if e["detail"].get("client_id")), key
+        )
+        name = events[0]["detail"].get("client_name") or str(client_id).split("___")[0]
+        items.append({"company_key": key, "client_id": client_id, "client_name": name, "last": _out(last), **now,
+                      "last_at": last["at"]})  # fmt: skip
+    flags = {
+        "waiting": lambda i: i["waiting_since"] is not None,
+        "escalated": lambda i: i["open_escalations"] > 0,
+        "drafts": lambda i: i["drafts_waiting"] > 0,
+        "promised": lambda i: i["active_promise"] is not None,
+        "failed": lambda i: i["last_failed_send"] is not None,
+    }
+    counts = {s: sum(1 for i in items if flags[s](i)) for s in STATES}
+    shown = [
+        i
+        for i in items
+        if (not state or flags[state](i))
+        and (not channel or i["last"]["channel"] == channel.lower())
+        and (not q or q.lower() in f"{i['client_name']} {i['client_id']}".lower())
+    ]
+    if state == "waiting":
+        shown.sort(key=lambda i: i["waiting_since"])
+    else:
+        shown.sort(key=lambda i: i["last_at"], reverse=True)
+    for i in shown:
+        i.pop("last_at")
+    return {"items": shown, "counts": counts}

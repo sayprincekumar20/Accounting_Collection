@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { findRecipientClient, forbidden, recordArReply, replyMeta } from "@/lib/reply-record";
 import { sendTwilioWhatsAppMessage } from "@/lib/twilio-server";
 import { replyMediaUrl, validateReplyMediaAttachments } from "@/lib/reply-media";
 import { replyHtmlToWhatsAppText } from "@/lib/reply-format";
@@ -56,10 +57,23 @@ export const Route = createFileRoute("/api/whatsapp-send")({
             );
           }
 
+          const meta = replyMeta(body as Record<string, unknown>);
+          const recipient = await findRecipientClient({ clientId: meta.clientId, phone });
+          if ("error" in recipient) return forbidden(recipient.error);
+
           const sent = await sendTwilioWhatsAppMessage({
             to: phone,
             body: message,
             mediaUrls: attachmentIds.map((id) => replyMediaUrl(new URL(request.url).origin, id)),
+          });
+
+          await recordArReply({
+            client_id: recipient.client_id,
+            channel: "whatsapp",
+            text: message,
+            files: attachmentIds,
+            sent_by: meta.sentBy,
+            draft_id: meta.draftId,
           });
 
           return new Response(JSON.stringify({ ok: true, result: sent }), {

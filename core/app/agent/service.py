@@ -28,7 +28,7 @@ def handle_inbound(
     message_id, duplicate = svc.add_message(
         session, actor=actor, client_id=cid,
         data={"channel": channel, "direction": "in", "subject": subject, "body": message, "external_id": external_id,
-              "occurred_at": occurred_at, "source": "live", "thread_id": thread_id},
+              "occurred_at": occurred_at, "source": "live", "thread_id": thread_id, "author": "client"},
     )  # fmt: skip
     if duplicate:
         existing = session.scalar(select(ReplyDraft).where(ReplyDraft.inbound_message_id == message_id))
@@ -95,7 +95,8 @@ def send_draft(session: Session, draft: ReplyDraft, *, send: Callable[..., dict[
     svc.add_message(
         session, actor=who, client_id=draft.client_id,
         data={"channel": draft.channel, "direction": "out", "subject": str(draft.reply_to.get("subject", "")),
-              "body": draft.reply_text, "external_id": f"reply-{draft.id}", "occurred_at": now, "source": "agent"},
+              "body": draft.reply_text, "external_id": f"reply-{draft.id}", "occurred_at": now, "source": "agent",
+              "author": "ai"},
     )  # fmt: skip
     audit.record(session, actor=who, action="agent.sent", subject_type="reply_draft", subject_id=str(draft.id),
                  detail={"channel": draft.channel})  # fmt: skip

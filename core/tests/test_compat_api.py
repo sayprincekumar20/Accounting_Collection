@@ -316,3 +316,9 @@ def test_queue_rows_show_the_fallback_next_in_line_and_the_one_in_use(db, client
     assert (c["fallback_channel"], c["fallback_status"]) == ("", "")  # no mobile number: no fallback
     v = rows[("A", "CALL")]
     assert (v["preferred_channel"], v["fallback_channel"]) == ("VOICE", "")
+
+
+def test_promise_rows_carry_their_status():
+    pr = promise_row(Promise(id=3, client_id="ACME___a@b.co", company_key="acme", promise_date=date(2026, 12, 24),
+                             reason="investigation_hold", channel="email", status="cancelled", created_at=WHEN))  # fmt: skip
+    assert pr["status"] == "cancelled" and pr["reason"] == "investigation_hold"

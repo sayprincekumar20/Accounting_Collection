@@ -41,6 +41,8 @@ def add_message(session: Session, *, actor: str, client_id: str, data: dict[str,
         invoice_numbers=list(data.get("invoice_numbers") or []),
         thread_id=str(data.get("thread_id") or "")[:200],
         source=data.get("source") or "live",
+        author=data.get("author") or None,
+        sent_by=str(data.get("sent_by") or "")[:80],
     )
     session.add(row)
     session.flush()

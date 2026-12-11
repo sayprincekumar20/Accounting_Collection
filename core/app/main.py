@@ -14,6 +14,7 @@ from app.api import (
     compat,
     contacts,
     context,
+    conversations,
     engine,
     groups,
     health,
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(health.router)
+    app.include_router(conversations.router)
     app.include_router(audit.router)
     app.include_router(switches.router)
     app.include_router(groups.router)
