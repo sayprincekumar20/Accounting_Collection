@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail, MessageCircle, MessageSquare, Phone, Send, X } from "lucide-react";
 import { CallAgainButton } from "./CallAgainButton";
+import { dayDate, money } from "@/lib/client-list";
+import { getHandlerName } from "@/lib/handler-name";
 import {
   channelOptions,
   findEmailThread,
@@ -46,21 +48,52 @@ const when = (iso: string) =>
       })
     : "";
 
-export function ContactClientButton({ client }: { client: ContactClient }) {
+export function ContactClientButton({
+  client,
+  wide = false,
+  primary = false,
+  amountDue,
+  dueDate,
+}: {
+  client: ContactClient;
+  /** Full width and 44px tall (phone cards). */
+  wide?: boolean;
+  /** The page's main action (client page header). */
+  primary?: boolean;
+  amountDue?: number;
+  dueDate?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const size = wide ? "h-11 w-full text-sm" : primary ? "h-9 px-4 text-sm" : "h-8 px-2.5 text-xs";
+  const tone =
+    primary || wide
+      ? "bg-primary text-primary-foreground hover:opacity-90"
+      : "border border-border hover:bg-muted";
   return (
     <>
       <button
+        ref={opener}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
         }}
-        className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold hover:bg-muted"
+        className={`rounded-lg font-semibold ${size} ${tone}`}
       >
         Contact
       </button>
-      {open ? <ContactClientDialog client={client} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <ContactClientDialog
+          client={client}
+          amountDue={amountDue}
+          dueDate={dueDate}
+          onClose={() => {
+            setOpen(false);
+            opener.current?.focus();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -68,29 +101,81 @@ export function ContactClientButton({ client }: { client: ContactClient }) {
 export function ContactClientDialog({
   client,
   onClose,
+  amountDue,
+  dueDate,
 }: {
   client: ContactClient;
   onClose: () => void;
+  amountDue?: number | undefined;
+  dueDate?: string | undefined;
 }) {
   const [channel, setChannel] = useState<ContactChannel | null>(null);
   const options = channelOptions(client);
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // Focus goes into the dialog, Tab stays inside it, Escape closes it.
+  useEffect(() => {
+    const el = box.current;
+    el?.querySelector<HTMLElement>("button:not([disabled]), a[href]")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !el) return;
+      const items = [
+        ...el.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), a[href], input, textarea, select, [tabindex]:not([tabindex='-1'])",
+        ),
+      ];
+      if (!items.length) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const usable = options.some((o) => o.available);
   return (
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      aria-labelledby={titleId}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
       }}
     >
       <div
+        ref={box}
         className="w-full max-w-lg rounded-2xl border border-border bg-background p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-base font-semibold">Contact {client.client_name}</p>
+            <p id={titleId} className="text-base font-semibold">
+              Contact {client.client_name}
+            </p>
+            {amountDue ? (
+              <p className="text-sm font-semibold tabular-nums">
+                {money(amountDue)}
+                {dueDate ? (
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    · due {dayDate(dueDate)}
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
             <p className="text-xs text-muted-foreground">
               {[client.contact_person, client.email, client.phone].filter(Boolean).join(" · ") ||
                 "No contact details on file"}
@@ -137,6 +222,17 @@ export function ContactClientDialog({
               .map((o) => `${o.label}: ${o.why}`)
               .join(" · ")}
           </p>
+        ) : null}
+        {!usable ? (
+          <div className="mt-3 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+            <p>There is no phone number or email we can use for this client yet.</p>
+            <a
+              href={`/contacts?q=${encodeURIComponent(client.client_name)}`}
+              className="mt-2 inline-flex rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+            >
+              Add contact details
+            </a>
+          </div>
         ) : null}
         <div className="mt-4">
           {channel === "call" ? (
@@ -192,7 +288,13 @@ function ChannelPanel({
         r = await fetch("/api/gmail-send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ to: client.email, subject, message: text }),
+          body: JSON.stringify({
+            to: client.email,
+            subject,
+            message: text,
+            clientId: client.client_id,
+            sent_by: getHandlerName(),
+          }),
         });
       } else if (channel === "whatsapp") {
         r = await fetch("/api/whatsapp-template", {
@@ -206,7 +308,12 @@ function ChannelPanel({
         r = await fetch(channel === "viber" ? "/api/viber-send" : "/api/sms-send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, message: text, clientId: client.client_id }),
+          body: JSON.stringify({
+            phone,
+            message: text,
+            clientId: client.client_id,
+            sent_by: getHandlerName(),
+          }),
         });
       }
       const j = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };

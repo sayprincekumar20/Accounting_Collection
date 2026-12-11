@@ -107,22 +107,22 @@ export function ChannelBadge({ channel }: { channel: string }) {
 }
 
 const statusTone: Record<string, string> = {
-  waiting_approval: "bg-warning/15 text-warning",
+  waiting_approval: "bg-warning-soft text-warning-strong",
   waiting_schedule: "bg-secondary text-secondary-foreground",
   delivered: "bg-success/12 text-success",
   read: "bg-success/12 text-success",
   sent: "bg-secondary text-secondary-foreground",
   completed: "bg-success/12 text-success",
   received: "bg-muted text-muted-foreground",
-  queued: "bg-warning/18 text-warning",
-  pending: "bg-warning/18 text-warning",
+  queued: "bg-warning-soft text-warning-strong",
+  pending: "bg-warning-soft text-warning-strong",
   failed: "bg-destructive/12 text-destructive",
   no_answer: "bg-destructive/12 text-destructive",
   no_contact: "bg-destructive/12 text-destructive",
   escalated: "bg-destructive/12 text-destructive",
   overdue: "bg-destructive/12 text-destructive",
   promise_to_pay: "bg-success/12 text-success",
-  email_only: "bg-warning/18 text-warning",
+  email_only: "bg-warning-soft text-warning-strong",
 };
 
 export function StatusPill({ status }: { status: string }) {

@@ -25,8 +25,14 @@ export interface FilterableClient {
   parent_name: string;
 }
 
-export function useAccountFilter(clients: FilterableClient[] = []) {
-  const [value, setValue] = useState<AccountFilter>(EMPTY);
+/** Pass `controlled` to keep the choice somewhere else (e.g. the page URL). */
+export function useAccountFilter(
+  clients: FilterableClient[] = [],
+  controlled?: { value: AccountFilter; onChange: (v: AccountFilter) => void },
+) {
+  const [own, setOwn] = useState<AccountFilter>(EMPTY);
+  const value = controlled?.value ?? own;
+  const setValue = controlled?.onChange ?? setOwn;
   const active = Object.values(value).some(Boolean);
   const options = useQuery({
     queryKey: ["account-filter-options"],
@@ -88,7 +94,7 @@ export function useAccountFilter(clients: FilterableClient[] = []) {
             <option value="">All</option>
             {(options.data?.[k] ?? []).map((o) => (
               <option key={o.value} value={o.value}>
-                {o.value} ({o.accounts})
+                {o.value}
               </option>
             ))}
           </select>
@@ -107,5 +113,21 @@ export function useAccountFilter(clients: FilterableClient[] = []) {
       )}
     </div>
   ) : null;
-  return { bar, allow, active };
+  // The four fields, for pages that lay the selects out themselves.
+  const fields = shown
+    ? (Object.keys(LABELS) as (keyof AccountFilter)[]).map((k) => ({
+        key: k,
+        label: LABELS[k],
+        options: (options.data?.[k] ?? []).map((o) => o.value),
+      }))
+    : [];
+  return {
+    bar,
+    allow,
+    active,
+    value,
+    setValue,
+    fields,
+    unmatched: active ? (ids.data?.unmatched ?? 0) : 0,
+  };
 }

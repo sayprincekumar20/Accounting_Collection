@@ -40,6 +40,7 @@ export function AppShell({
   actions,
   children,
   fill = false,
+  assistantInHeader = false,
 }: {
   title: string;
   subtitle?: string;
@@ -48,7 +49,10 @@ export function AppShell({
   /** The page fills the screen and scrolls inside its own panes (the Messages inbox): no page scrollbar, and the AI
    * assistant opens from the header so it covers nothing. */
   fill?: boolean;
+  /** The AI assistant opens from the header, so its button never covers a row action or a Send button. */
+  assistantInHeader?: boolean;
 }) {
+  const headerAssistant = fill || assistantInHeader;
   const loc = useRouterState({ select: (st) => st.location });
   const group = groupFor(loc.pathname);
   const tab = group
@@ -140,7 +144,7 @@ export function AppShell({
                 Live
               </div>
               {actions}
-              {fill ? (
+              {headerAssistant ? (
                 <AssistantBoundary>
                   <Assistant inHeader />
                 </AssistantBoundary>
@@ -148,7 +152,7 @@ export function AppShell({
             </div>
           </div>
           <nav
-            className={`flex gap-1 overflow-x-auto [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
+            className={`flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
           >
             {NAV_GROUPS.map((g) => (
               <Link
@@ -193,9 +197,11 @@ export function AppShell({
         ) : (
           <>
             <main className="flex-1 px-5 pb-24 pt-6 md:px-8">{children}</main>
-            <AssistantBoundary>
-              <Assistant />
-            </AssistantBoundary>
+            {headerAssistant ? null : (
+              <AssistantBoundary>
+                <Assistant />
+              </AssistantBoundary>
+            )}
           </>
         )}
       </div>
