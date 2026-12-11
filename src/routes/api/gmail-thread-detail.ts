@@ -6,6 +6,7 @@ import {
   extractBody,
   extractAttachments,
   getGmailBusinessEmail,
+  type GmailMessage,
 } from "@/lib/gmail-server";
 import {
   classifyOutbound,
@@ -33,7 +34,10 @@ export const Route = createFileRoute("/api/gmail-thread-detail")({
         }
         try {
           const [accessToken, ctx] = await Promise.all([getAccessToken(), loadAuthorshipContext()]);
-          const thread = await gmailFetch<any>(`/threads/${threadId}?format=full`, accessToken);
+          const thread = await gmailFetch<{ messages?: GmailMessage[] }>(
+            `/threads/${threadId}?format=full`,
+            accessToken,
+          );
           const clientIds = clientIdsForThread(ctx, threadId);
 
           const threadSubject =
@@ -41,7 +45,7 @@ export const Route = createFileRoute("/api/gmail-thread-detail")({
           const businessEmail = (await getGmailBusinessEmail()).toLowerCase();
 
           const messages = (thread.messages || [])
-            .map((m: any) => {
+            .map((m) => {
               const headers = m.payload?.headers;
               const fromRaw = getHeader(headers, "From");
               const isOutbound = fromRaw.toLowerCase().includes(businessEmail);
@@ -78,7 +82,7 @@ export const Route = createFileRoute("/api/gmail-thread-detail")({
                 return { ...m, author };
               },
             )
-            .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
           // The AI agents' "notified AR team" events for this client's email conversation.
           const escalations = escalationsFor(ctx, clientIds, "EMAIL");

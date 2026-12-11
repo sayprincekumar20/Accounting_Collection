@@ -135,13 +135,13 @@ function useClientDetail(clientId: string) {
           safeFetchJson("/api/clients-list", { clients: [] as ClientRow[] }),
           safeFetchJson("/api/reminder-queue-list", { queue: [] as QueueRow[] }),
           safeFetchJson("/api/sms-conversations", {
-            conversations: [] as { client_id: string; messages: any[] }[],
+            conversations: [] as { client_id: string; messages: ChatMessage[] }[],
           }),
-          safeFetchJson("/api/vapi-calls-list", { calls: [] as any[] }),
-          safeFetchJson("/api/gmail-threads-list", { threads: [] as any[] }),
+          safeFetchJson("/api/vapi-calls-list", { calls: [] as ListedCall[] }),
+          safeFetchJson("/api/gmail-threads-list", { threads: [] as ListedThread[] }),
           safeFetchJson("/api/promise-history", { promises: [] as PromiseRow[] }),
           safeFetchJson("/api/viber-conversations", {
-            conversations: [] as { client_id: string; messages: any[] }[],
+            conversations: [] as { client_id: string; messages: ChatMessage[] }[],
           }),
         ]);
 
@@ -570,6 +570,28 @@ function ClientHistory({ clientId }: { clientId: string }) {
 
 // Every call to this client (weekly run, /call from Cliq, retries): outcome, summary, and the full
 // transcript + recording on demand (loaded only when opened, so the page stays fast).
+/** A message of an SMS / Viber conversation, as /api/sms-conversations and /api/viber-conversations send it. */
+interface ChatMessage {
+  role: string;
+  content: string;
+  ts: string;
+  status?: string;
+  error?: string;
+}
+/** A call of /api/vapi-calls-list. */
+interface ListedCall extends CallItem {
+  client_id: string;
+  preview?: string;
+}
+/** An email thread of /api/gmail-threads-list. */
+interface ListedThread {
+  client_name: string;
+  subject?: string;
+  lastDirection: "outbound" | "inbound";
+  lastMessagePreview: string;
+  lastMessageAt: string;
+}
+
 interface CallItem {
   call_id: string;
   startedAt: string;

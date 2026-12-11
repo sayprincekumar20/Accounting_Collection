@@ -54,7 +54,20 @@ export async function getAccessToken(): Promise<string> {
   return cachedToken.accessToken;
 }
 
-export async function gmailFetch<T = any>(
+/** One part of a Gmail message (the message payload is the top part). */
+export interface GmailPart {
+  mimeType?: string;
+  filename?: string;
+  headers?: { name: string; value: string }[];
+  body?: { data?: string; attachmentId?: string; size?: number };
+  parts?: GmailPart[];
+}
+export interface GmailMessage {
+  id: string;
+  payload?: GmailPart;
+}
+
+export async function gmailFetch<T = unknown>(
   path: string,
   accessToken: string,
   init: RequestInit = {},
@@ -113,16 +126,10 @@ export async function sendGmailReply({
   let forwardHtml = "";
   let resolvedCc = ccRecipients;
   if (threadId) {
-    const thread = await gmailFetch<{
-      messages?: {
-        payload?: {
-          headers?: { name: string; value: string }[];
-          mimeType?: string;
-          body?: { data?: string };
-          parts?: unknown[];
-        };
-      }[];
-    }>(`/threads/${encodeURIComponent(threadId)}?format=full`, accessToken);
+    const thread = await gmailFetch<{ messages?: { payload?: GmailPart }[] }>(
+      `/threads/${encodeURIComponent(threadId)}?format=full`,
+      accessToken,
+    );
     const messages = thread.messages ?? [];
     const latestMessage = messages[messages.length - 1];
     const latestHeaders = latestMessage?.payload?.headers;
@@ -296,13 +303,16 @@ export function parseSender(raw: string): { name: string; email: string } {
   return { name: raw.trim(), email: raw.trim().toLowerCase() };
 }
 
-export function extractBody(payload: any): { body: string; quotedBody: string | null } {
+export function extractBody(payload: GmailPart | undefined): {
+  body: string;
+  quotedBody: string | null;
+} {
   const decode = (data: string) =>
     Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
   const escapeHtml = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-  function walk(part: any): { html?: string; text?: string } {
+  function walk(part: GmailPart | undefined): { html?: string; text?: string } {
     if (!part) return {};
     if (part.mimeType === "text/html" && part.body?.data) return { html: decode(part.body.data) };
     if (part.mimeType === "text/plain" && part.body?.data) return { text: decode(part.body.data) };
@@ -375,9 +385,9 @@ export interface Attachment {
   attachmentId: string;
 }
 
-export function extractAttachments(payload: any): Attachment[] {
+export function extractAttachments(payload: GmailPart | undefined): Attachment[] {
   const out: Attachment[] = [];
-  function walk(part: any) {
+  function walk(part: GmailPart | undefined) {
     if (!part) return;
     if (part.filename && part.filename.length > 0 && part.body?.attachmentId) {
       out.push({

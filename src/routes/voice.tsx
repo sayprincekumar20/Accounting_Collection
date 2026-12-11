@@ -16,14 +16,15 @@ import {
 } from "@/components/collections/LogCells";
 import { isNotReachedReason } from "@/lib/escalation-alerts";
 import { promiseForCall } from "@/lib/overview-calc";
-import { Pager, usePaged } from "@/components/collections/Pager";
+import { Pager } from "@/components/collections/Pager";
+import { usePaged } from "@/lib/use-paged";
+import { LogFilterBar } from "@/components/collections/LogFilters";
 import {
-  LogFilterBar,
   matchesLogFilters,
   sourceLabel,
   useLogFilters,
   type FilterableRow,
-} from "@/components/collections/LogFilters";
+} from "@/lib/log-filters";
 
 export const Route = createFileRoute("/voice")({
   head: () => ({

@@ -15,7 +15,7 @@ import {
   History,
   Loader2,
 } from "lucide-react";
-import { setLogFilters } from "@/components/collections/LogFilters";
+import { setLogFilters } from "@/lib/log-filters";
 import { AssistantHome } from "./AssistantHome";
 import { ActionPicker, ListReview, SheetPicker } from "./ListReview";
 import { ListBoundary } from "./AssistantBoundary";
@@ -173,11 +173,14 @@ export function Assistant() {
     if (c[0]) setActiveId(c[0].id);
   }, []);
   const active = useMemo(() => convos.find((c) => c.id === activeId), [convos, activeId]);
+  // Scroll to the newest message when one arrives or the last one grows while streaming.
+  const messageCount = active?.messages.length;
+  const lastContent = active?.messages.at(-1)?.content;
   useEffect(() => {
     // Block body on purpose: in Chrome 157+ scrollIntoView() returns a Promise, and an effect that
     // RETURNS it hands React a non-function as its clean-up ("TypeError: l is not a function").
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active?.messages.length, active?.messages.at(-1)?.content]);
+  }, [messageCount, lastContent]);
 
   const update = (id: string, fn: (c: Convo) => Convo) =>
     setConvos((prev) => {

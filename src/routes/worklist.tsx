@@ -7,7 +7,8 @@ import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { RefTag } from "@/components/collections/LogCells";
 import { downloadCsv } from "@/lib/csv";
 import { IssueTools } from "@/components/collections/IssueTools";
-import { Pager, usePaged } from "@/components/collections/Pager";
+import { Pager } from "@/components/collections/Pager";
+import { usePaged } from "@/lib/use-paged";
 
 export const Route = createFileRoute("/worklist")({
   // Moved: this content now lives on another page (kept as a redirect so old links keep working).

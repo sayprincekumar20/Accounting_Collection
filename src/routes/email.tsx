@@ -14,21 +14,17 @@ import {
   RefTag,
   type LastFrom,
 } from "@/components/collections/LogCells";
+import { LogFilterBar } from "@/components/collections/LogFilters";
 import {
-  LogFilterBar,
   matchesLogFilters,
   sourceLabel,
   useLogFilters,
   type FilterableRow,
-} from "@/components/collections/LogFilters";
+} from "@/lib/log-filters";
 import { ReplyComposer } from "@/components/collections/ReplyComposer";
 import { EscalationBadge, PromiseBadge } from "@/components/collections/ClientDetailDialogs";
-import {
-  DaySeparator,
-  LatestButton,
-  useChatScroll,
-  withDaySeparators,
-} from "@/components/collections/ChatScroll";
+import { DaySeparator, LatestButton } from "@/components/collections/ChatScroll";
+import { useChatScroll, withDaySeparators } from "@/lib/chat-scroll";
 
 export const Route = createFileRoute("/email")({
   head: () => ({
