@@ -56,19 +56,23 @@ const mount = async () => {
 };
 
 describe("Other accounts: building a statement PDF", () => {
-  it("speaks of a saved PDF, never of a confirmed one, since these clients are never sent anything", async () => {
-    await mount();
-    expect(await screen.findByText("No PDF saved yet")).toBeTruthy();
-    expect(screen.queryByText(/confirmed/i)).toBeNull();
-  });
-
-  it("names the last saved version, who saved it and when, and opens it as a preview", async () => {
+  it("keeps no record of who made a PDF: no saved or confirmed label, and no name is asked", async () => {
     latest = [{ id: 9, client_id: CLIENT_ID, version: 1, confirmed_by: "Prince", confirmed_at: "2026-12-09T01:16:00Z", total: "600" }];
+    sessionStorage.clear();
+    const prompt = vi.fn(() => "Someone");
+    window.prompt = prompt;
     await mount();
-    const link = await screen.findByText(/Saved PDF v1 · Prince · Dec 9/);
-    expect(link.closest("a")?.getAttribute("href")).toBe("/api/statements?file=9");
-    expect(link.closest("a")?.getAttribute("target")).toBe("_blank");
+    fireEvent.click(await screen.findByText("Preview statement"));
+    await screen.findByTitle("Statement preview");
+    expect(prompt).not.toHaveBeenCalled();
+    expect(screen.queryByText(/saved|confirmed/i)).toBeNull();
   }); // prettier-ignore
+
+  it("hides the schedule and credit lines when Zoho has nothing for them", async () => {
+    await mount();
+    expect(screen.queryByText(/Collection schedule/)).toBeNull();
+    expect(screen.queryByText(/not on file/)).toBeNull();
+  });
 
   it("the invoice picker chooses which invoices go into the PDF", async () => {
     await mount();
@@ -97,10 +101,11 @@ describe("Other accounts: building a statement PDF", () => {
     ).toBe(false);
   });
 
-  it("the preview window saves the PDF, it does not confirm it", async () => {
+  it("the preview window only previews and downloads: nothing to save or confirm", async () => {
     await mount();
     fireEvent.click(await screen.findByText("Preview statement"));
-    expect(await screen.findByText("Save this PDF")).toBeTruthy();
+    expect(await screen.findByText("Download PDF")).toBeTruthy();
+    expect(screen.queryByText("Save this PDF")).toBeNull();
     expect(screen.queryByText("Confirm this PDF")).toBeNull();
   });
 });

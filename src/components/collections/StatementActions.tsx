@@ -13,11 +13,11 @@ function StatementDialog(props: {
   excluded: string[];
   canConfirm: boolean;
   who: string;
-  /** Other accounts: never sent to anyone, so the PDF is saved rather than confirmed. */
-  saveOnly?: boolean | undefined;
+  /** Other accounts: never sent to anyone, so the PDF is only previewed and downloaded. */
+  downloadOnly?: boolean | undefined;
   onClose: () => void;
 }) {
-  const { clientId, clientName, excluded, canConfirm, who, saveOnly, onClose } = props;
+  const { clientId, clientName, excluded, canConfirm, who, downloadOnly, onClose } = props;
   const qc = useQueryClient();
   const [phase, setPhase] = useState<Phase>("loading");
   const [url, setUrl] = useState("");
@@ -94,7 +94,7 @@ function StatementDialog(props: {
         return;
       }
       if (!res.ok) throw new Error(out.error || `Confirming failed (${res.status}).`);
-      setMessage(`${saveOnly ? "Saved" : "Confirmed"} as version ${out.version ?? ""}.`);
+      setMessage(`Confirmed as version ${out.version ?? ""}.`);
       setConfirmedId(typeof out.id === "number" ? out.id : null);
       setPhase("confirmed");
       await qc.invalidateQueries({ queryKey: ["statements"] });
@@ -111,10 +111,10 @@ function StatementDialog(props: {
           <DialogTitle>Statement for {clientName}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">
-          {saveOnly
+          {downloadOnly
             ? "The statement with only the chosen invoices. Saving keeps this version; nothing is sent to the client."
             : "This is what the client will receive, with only the ticked invoices."}
-          {saveOnly
+          {downloadOnly
             ? ""
             : canConfirm
               ? " Confirming records that you checked this PDF."
@@ -160,7 +160,7 @@ function StatementDialog(props: {
               href={`/api/statements?file=${confirmedId}`}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
             >
-              {saveOnly ? "Download saved PDF" : "Download confirmed PDF"}
+              Download confirmed PDF
             </a>
           ) : null}
           {canConfirm && phase === "ready" ? (
@@ -169,7 +169,7 @@ function StatementDialog(props: {
               onClick={() => void confirm()}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
             >
-              {saveOnly ? "Save this PDF" : "Confirm this PDF"}
+              Confirm this PDF
             </button>
           ) : null}
         </div>
@@ -288,7 +288,7 @@ export function StatementActions(props: {
   excluded: string[];
   approved: boolean;
   getName: () => string;
-  /** Other accounts have no approval step and are never sent anything: the PDF is built and saved without one. */
+  /** Other accounts: never sent anything, so the PDF is only previewed and downloaded (nothing saved or confirmed). */
   pdfWithoutApproval?: boolean;
   /** Other accounts: pick the invoices that go into the PDF from a dropdown. */
   invoices?: PickInvoice[];
@@ -300,8 +300,9 @@ export function StatementActions(props: {
   const mode = data?.mode ?? "n8n";
   if (mode === "n8n") return null;
   const last = data?.latest.find((l) => l.client_id === clientId);
-  const canConfirm = mode === "core" && (approved || pdfWithoutApproval === true);
-  const saveOnly = pdfWithoutApproval === true;
+  // Other accounts: preview and download only. Nothing is saved, so there is nothing to confirm.
+  const downloadOnly = pdfWithoutApproval === true;
+  const canConfirm = mode === "core" && approved && !downloadOnly;
   const left = [...excluded, ...[...unticked].filter((n) => !excluded.includes(n))];
   const nothingChosen =
     invoices !== undefined && invoices.length > 0 && unticked.size >= invoices.length;
@@ -322,20 +323,7 @@ export function StatementActions(props: {
       >
         <FileSearch className="h-3 w-3" /> Preview statement
       </button>
-      {canConfirm && saveOnly ? (
-        last ? (
-          <a
-            href={`/api/statements?file=${last.id}`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[10px] font-semibold text-primary hover:underline"
-          >
-            Saved PDF v{last.version} · {last.confirmed_by} · {dayShort(last.confirmed_at)}
-          </a>
-        ) : (
-          <span className="text-[10px] text-muted-foreground">No PDF saved yet</span>
-        )
-      ) : canConfirm ? (
+      {canConfirm ? (
         last ? (
           <span className="text-[10px] font-semibold text-primary">
             PDF v{last.version} confirmed by {last.confirmed_by}
@@ -350,7 +338,7 @@ export function StatementActions(props: {
           clientName={clientName}
           excluded={left}
           canConfirm={canConfirm}
-          saveOnly={saveOnly}
+          downloadOnly={downloadOnly}
           who={who}
           onClose={() => setWho(null)}
         />

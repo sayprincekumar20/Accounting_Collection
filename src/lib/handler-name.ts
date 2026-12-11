@@ -11,3 +11,9 @@ export function getHandlerName(): string {
   }
   return n;
 }
+
+/** The name already given this session, without asking for one. */
+export function storedHandlerName(): string {
+  if (typeof window === "undefined") return "";
+  return sessionStorage.getItem(KEY) || "";
+}
