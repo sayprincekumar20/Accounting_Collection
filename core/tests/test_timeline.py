@@ -159,3 +159,21 @@ def test_the_endpoints(client, db):
     db.refresh(d)
     assert d.status == "rejected" and d.reviewed_by == "Joanna"
     assert client.post("/v1/agent/drafts/999/review", json={"status": "sent"}, headers=H).status_code == 404
+
+
+def test_search_finds_message_text_and_says_what_matched(db):
+    msg(db, ZOHO, "in", "Re: invoice 29092, we paid already", 1)
+    msg(db, CAVA, "in", "Shangri-la order", 2)
+    db.commit()
+    out = conversations(db, q="29092")
+    assert [i["company_key"] for i in out["items"]] == ["zoho form test account"]
+    assert "29092" in out["items"][0]["match"]
+    by_name = conversations(db, q="cavallino")["items"]
+    assert [i["company_key"] for i in by_name] == ["cavallino inc."] and by_name[0]["match"] == ""
+
+
+def test_email_events_carry_their_thread(db):
+    db.add(ClientMessage(client_id=ZOHO, company_key="zoho form test account", channel="email", direction="in",
+                         subject="SOA", body="hi", thread_id="t-9", occurred_at=T0, cycle_start=T0, source="live"))  # fmt: skip
+    db.commit()
+    assert build_timeline(db, ZOHO)["events"][0]["detail"]["thread_id"] == "t-9"

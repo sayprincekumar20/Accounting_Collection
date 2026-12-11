@@ -59,7 +59,7 @@ def _message_event(m: ClientMessage) -> dict[str, Any]:
     kind = "call" if m.channel == "voice" else ("client" if who == "client" else who)
     status = "received" if m.direction == "in" else "sent"
     return _event(m.occurred_at, kind, m.channel, who, m.body or "", status, f"m{m.id}", subject=m.subject or "",
-                  sent_by=m.sent_by or "", client_id=m.client_id)  # fmt: skip
+                  sent_by=m.sent_by or "", client_id=m.client_id, thread_id=m.thread_id or "")  # fmt: skip
 
 
 def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, Any]]]:
@@ -206,7 +206,8 @@ def conversations(
 ) -> dict[str, Any]:
     """One row per company that has a conversation, newest activity first (longest waiting first for 'waiting')."""
     items = []
-    for key, events in _load(session, None).items():
+    events_of = _load(session, None)
+    for key, events in events_of.items():
         talk = [e for e in events if e["kind"] in ("client", "ai", "ar", "reminder", "call", "ai_draft")]
         if not talk:
             continue
@@ -217,7 +218,7 @@ def conversations(
         )
         name = events[0]["detail"].get("client_name") or str(client_id).split("___")[0]
         items.append({"company_key": key, "client_id": client_id, "client_name": name, "last": _out(last), **now,
-                      "last_at": last["at"]})  # fmt: skip
+                      "last_at": last["at"], "match": ""})  # fmt: skip
     flags = {
         "waiting": lambda i: i["waiting_since"] is not None,
         "escalated": lambda i: i["open_escalations"] > 0,
@@ -229,10 +230,10 @@ def conversations(
     shown = [
         i
         for i in items
-        if (not state or flags[state](i))
-        and (not channel or i["last"]["channel"] == channel.lower())
-        and (not q or q.lower() in f"{i['client_name']} {i['client_id']}".lower())
+        if (not state or flags[state](i)) and (not channel or i["last"]["channel"] == channel.lower())
     ]
+    if q:
+        shown = [i for i in shown if _match(i, events_of[i["company_key"]], q.lower()) is not None]
     if state == "waiting":
         shown.sort(key=lambda i: i["waiting_since"])
     else:
@@ -240,3 +241,19 @@ def conversations(
     for i in shown:
         i.pop("last_at")
     return {"items": shown, "counts": counts}
+
+
+def _match(item: dict[str, Any], events: list[dict[str, Any]], q: str) -> str | None:
+    """None when nothing matches; "" when the client's name or id does; else a short snippet of the newest message
+    whose text or subject has the words (sets item["match"])."""
+    if q in f"{item['client_name']} {item['client_id']}".lower():
+        return ""
+    for e in reversed(events):
+        text = f"{e['detail'].get('subject') or ''} {e['text']}"
+        at = text.lower().find(q)
+        if at >= 0:
+            start = max(0, at - 40)
+            snippet = " ".join(text[start : at + len(q) + 60].split())
+            item["match"] = ("…" if start else "") + snippet
+            return item["match"]
+    return None
