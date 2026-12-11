@@ -64,6 +64,20 @@ export function ConversationView({
     },
   });
 
+  // Opened from the Messages inbox the contact is not known yet: take it from the client snapshot.
+  const contact = useQuery({
+    queryKey: ["client-snapshot-contact", clientId],
+    enabled: phone === undefined && email === undefined,
+    queryFn: async () => {
+      const r = await fetch(`/api/client-snapshot?client_id=${encodeURIComponent(clientId)}`);
+      if (!r.ok) return { phone: "", email: "" };
+      const j = (await r.json()) as { phone?: string; email?: string };
+      return { phone: j.phone ?? "", email: j.email ?? "" };
+    },
+  });
+  const toPhone = phone ?? contact.data?.phone ?? "";
+  const toEmail = email ?? contact.data?.email ?? "";
+
   if (isLoading)
     return <p className="p-4 text-sm text-muted-foreground">Loading the conversation…</p>;
   if (error || !data)
@@ -138,15 +152,15 @@ export function ConversationView({
       </ol>
       <div className="border-t border-border p-4">
         <ReplyComposer
-          key={draft ? `draft-${draft.id}` : composerChannel}
+          key={`${draft ? `draft-${draft.id}` : composerChannel}-${toEmail}`}
           channel={composerChannel}
           draftKey={draft ? `conv-draft-${draft.id}` : `conv-${clientId}`}
           clientId={clientId}
           draftId={draft?.id}
           prefill={draft?.text}
           clientName={clientName ?? ""}
-          email={email ?? ""}
-          phone={phone ?? ""}
+          email={toEmail}
+          phone={toPhone}
           onSent={() => {
             setDraft(null);
             void qc.invalidateQueries({ queryKey: key });
