@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { SkeletonBlock } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
@@ -6,19 +5,19 @@ import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
 import { BatchReports } from "@/components/reports/BatchReports";
 import { PeriodReports } from "@/components/reports/PeriodReports";
-import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
+import { Panel, RefreshButton } from "@/components/collections/Bits";
 import { LogFilterBar, useLogFilters } from "@/components/collections/LogFilters";
 
 export const Route = createFileRoute("/reports")({
   head: () => ({
     meta: [
-      { title: "Daily Run Reports | Rare Global Food Collections" },
+      { title: "Reports | Rare Global Food Collections" },
       {
         name: "description",
         content:
-          "Weekly run history: what each run queued and skipped, and what actually happened (sent, calls, replies, promises, escalations).",
+          "Daily, weekly and batch collection reports from the reminder engine, with Excel downloads.",
       },
-      { property: "og:title", content: "Daily Run Reports | Rare Global Food Collections" },
+      { property: "og:title", content: "Reports | Rare Global Food Collections" },
     ],
   }),
   component: ReportsPage,
@@ -160,21 +159,10 @@ function ReportsPage() {
       return c >= d && (!next || c < next);
     });
   };
-  const [selected, setSelected] = useState<string | null>(null);
-  const current = runs.find((r) => r.run_date === selected) || runs[0];
-  const q = filters.q.trim().toLowerCase();
-  const noContact = (current?.no_contact_details ?? []).filter(
-    (b) => !q || `${b.parent_name} ${b.branch_name} ${b.invoices}`.toLowerCase().includes(q),
-  );
-  const emailOnly = (current?.email_only_details ?? []).filter(
-    (c) => !q || `${c.client_name} ${c.email}`.toLowerCase().includes(q),
-  );
-  const res = current?.results;
-
   return (
     <AppShell
       title="Reports"
-      subtitle="Weekly runs: what was queued, skipped, and what actually happened · live"
+      subtitle="Daily, weekly and batch reports from the reminder engine · approved invoices only · live"
       actions={
         <RefreshButton
           isFetching={isFetching}
@@ -185,114 +173,36 @@ function ReportsPage() {
         />
       }
     >
-      <LogFilterBar
-        filters={filters}
-        onChange={setFilters}
-        onClear={clearFilters}
-        shown={runs.length}
-        total={all.length}
-        hideStatus
-        hideSource
-        rangeLabel="Any run date"
-        searchPlaceholder="Search the exception lists (client, branch, email, invoice)…"
-      />
-
-      {isLoading ? <SkeletonBlock className="mt-4 h-48" /> : null}
-      {error ? <p className="mt-4 text-sm text-destructive">Could not load run logs.</p> : null}
-
-      {current ? (
-        <>
-          <h2 className="mt-6 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            Run of {runLabel(current.run_date)}
-            {current.run_timestamp
-              ? ` · started ${new Date(current.run_timestamp).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}`
-              : ""}
-          </h2>
-          <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Clients processed"
-              value={String(current.total_processed)}
-              hint={peso(current.total_outstanding) + " outstanding"}
-              tone="primary"
-            />
-            <StatCard
-              label="Queued to contact"
-              value={String(current.email_queued + current.sms_queued + current.viber_queued)}
-              hint={`${current.email_queued} email · ${current.recorded.sms ? current.sms_queued : "–"} SMS · ${current.recorded.voice ? current.voice_queued : "–"} calls`}
-            />
-            <StatCard
-              label="Skipped"
-              value={String(
-                current.skipped_cooldown +
-                  current.skipped_multibranch +
-                  current.skipped_salesperson,
-              )}
-              hint={`${current.skipped_multibranch} 5+ branches · ${current.skipped_salesperson} sales person · ${current.skipped_cooldown} cooldown`}
-            />
-            <StatCard
-              label="Not reachable"
-              value={current.recorded.no_contact ? String(current.no_contact_count) : "–"}
-              hint={
-                current.recorded.no_contact
-                  ? `no phone/email · ${peso(current.no_contact_amount)}`
-                  : "not recorded for this run"
-              }
-            />
-          </div>
-
-          {res ? (
-            <div className="mt-5">
-              <Panel
-                title="What happened in this cycle"
-                description="Live from the logs, from this run until the next one."
-              >
-                <div className="grid gap-px bg-border sm:grid-cols-3 lg:grid-cols-6">
-                  {[
-                    ["Emails sent", res.emails_sent],
-                    ["SMS sent", res.sms_sent],
-                    [
-                      "Calls placed",
-                      res.calls_placed,
-                      res.calls_failed ? `${res.calls_failed} failed` : "",
-                    ],
-                    ["Client replies", res.client_replies, `${res.clients_replied} clients`],
-                    ["Promises to pay", res.promises],
-                    ["Escalated to AR", res.escalations, "needs AR action"],
-                  ].map(([label, value, hint]) => (
-                    <div key={String(label)} className="bg-card px-4 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                        {label}
-                      </p>
-                      <p className="mt-1 text-xl font-bold tabular-nums">{String(value)}</p>
-                      {hint ? (
-                        <p className="text-[11px] text-muted-foreground">{String(hint)}</p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-                <p className="px-4 py-2 text-[11px] text-muted-foreground">
-                  {res.not_reached ?? 0} clients not reached by phone (no more retries) ·{" "}
-                  {res.ai_replies} AI replies · {res.retries} same-day call retries ·{" "}
-                  {res.cliq_call_sends} sends/calls from /call
-                </p>
-              </Panel>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-
-      <div className="mt-5">
-        <PeriodReports />
-      </div>
-
+      <PeriodReports />
       <div className="mt-5">
         <BatchReports />
       </div>
-
+      <h2 className="mt-8 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
+        Archive
+      </h2>
+      <div className="mt-2">
+        <LogFilterBar
+          filters={filters}
+          onChange={setFilters}
+          onClear={clearFilters}
+          shown={runs.length}
+          total={all.length}
+          hideStatus
+          hideSource
+          rangeLabel="Any run date"
+          searchPlaceholder="Search the archive…"
+        />
+      </div>
+      {isLoading ? <SkeletonBlock className="mt-4 h-48" /> : null}
+      {error ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          The queue build archive could not be loaded right now. The reports above are not affected.
+        </p>
+      ) : null}
       <div className="mt-5">
         <Panel
-          title="Run log (archive)"
-          description="Each queue build: one row per weekly engine cycle, plus the older n8n daily runs. Click a run to see its details above."
+          title="Queue builds (archive)"
+          description="One row per weekly queue build of the reminder engine, plus the older n8n daily runs. For what happened in a week, use the weekly report above."
           action={
             <button
               type="button"
@@ -378,11 +288,7 @@ function ReportsPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {runs.map((r) => (
-                  <tr
-                    key={r.run_date}
-                    onClick={() => setSelected(r.run_date)}
-                    className={`cursor-pointer tabular-nums ${r.run_date === current?.run_date ? "bg-secondary" : "hover:bg-muted/60"}`}
-                  >
+                  <tr key={r.run_date} className="tabular-nums hover:bg-muted/60">
                     <td className="px-3 py-3 font-semibold whitespace-nowrap">
                       {runLabel(r.run_date)}
                     </td>
@@ -471,12 +377,10 @@ function ReportsPage() {
       <div className="mt-6">
         <Panel
           title="AR reports (archive, n8n)"
-          description="Older Google Sheet reports built by n8n before the switch to the new backend; new weekly AR reports are the Weekly download above. Built after every /call run: AS OF date, TOTAL, overdue and current, every open invoice with aging, remarks, promise and escalation. Open in Google Sheets or download as Excel (sign in with your @rareglobalfood.com Google account)."
+          description="Older Google Sheet reports built by n8n before the switch to the reminder engine. New weekly AR reports are the Weekly download above. Open in Google Sheets or download as Excel (sign in with your @rareglobalfood.com Google account)."
         >
           {(callReports ?? []).length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">
-              No AR reports yet. One is created after each /call run.
-            </p>
+            <p className="px-4 py-6 text-sm text-muted-foreground">No older AR reports.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[860px] text-sm">

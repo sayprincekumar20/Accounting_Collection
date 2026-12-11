@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/n8n-datatable";
 import { companyKey, cycleStart } from "@/lib/client-activity";
+import { approvalCounts } from "@/lib/cycle";
 import { isNotReachedAlert } from "@/lib/authorship";
 import { ESCALATION_TYPES, escalationAgeHours, escalationType } from "@/lib/escalation-type";
 import { isSystemRow } from "@/lib/escalation-alerts";
@@ -188,7 +189,7 @@ export function computeInsights(
       .filter(
         (a) =>
           (a["approved"] === true || s(a["approved"]) === "true") &&
-          (new Date(s(a["approved_at"])).getTime() || 0) >= cs,
+          approvalCounts(new Date(s(a["approved_at"])).getTime() || 0, cs),
       )
       .map((a) => s(a["company_key"]).toLowerCase()),
   );
