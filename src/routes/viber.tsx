@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { readOrThrow } from "@/lib/api-error";
 import { useOpenFromLink } from "@/components/collections/open-from-link";
 import type React from "react";
@@ -179,8 +180,10 @@ function useSmsConversations() {
       return {
         conversations: (smsRes.conversations ?? []) as SmsConversation[],
         clients: (clientsRes.clients ?? []) as ClientRow[],
-        promises: (pRes.promises ?? []) as PromiseRow[],
-        escalations: (eRes.escalations ?? []) as EscalationRow[],
+        promises: ((pRes.promises ?? []) as PromiseRow[]).filter(isOpenPromiseOrHold),
+        escalations: ((eRes.escalations ?? []) as EscalationRow[]).filter((e) =>
+          isActiveEscalation(e as { status?: string }),
+        ),
         queue: (qRes.queue ?? []) as {
           client_id: string;
           trigger_source?: string;

@@ -36,6 +36,8 @@ export const Route = createFileRoute("/api/promise-history")({
               channel: r.channel,
               promise_date: r.promise_date,
               reason: r.reason,
+              // open / kept / broken / cancelled (old n8n rows have none: treated as open)
+              status: (r as { status?: string }).status ?? "",
               recorded_at: r.timestamp,
             }));
 

@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { useOpenFromLink } from "@/components/collections/open-from-link";
 import type React from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -213,8 +214,10 @@ function useEmailSidebar() {
       ]);
       return {
         clients: (clientsRes.clients ?? []) as ClientRow[],
-        promises: (pRes.promises ?? []) as PromiseRow[],
-        escalations: (eRes.escalations ?? []) as EscalationRow[],
+        promises: ((pRes.promises ?? []) as PromiseRow[]).filter(isOpenPromiseOrHold),
+        escalations: ((eRes.escalations ?? []) as EscalationRow[]).filter((e) =>
+          isActiveEscalation(e as { status?: string }),
+        ),
         queue: (qRes.queue ?? []) as {
           client_id: string;
           trigger_source?: string;

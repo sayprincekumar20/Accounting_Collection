@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   getAccessToken,
@@ -138,11 +139,13 @@ export const Route = createFileRoute("/api/gmail-threads-list")({
 
           const promisedClientIds = new Set(
             promises
+              .filter((p) => isOpenPromiseOrHold(p))
               .filter((p) => (p.channel || "").toLowerCase() === "email")
               .map((p) => p.client_id),
           );
           const escalatedClientIds = new Set(
             escalations
+              .filter((e) => isActiveEscalation(e as { status?: string }))
               .filter((e) => (e.channel || "").toLowerCase() === "email")
               .map((e) => e.client_id),
           );

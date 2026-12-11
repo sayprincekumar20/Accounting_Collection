@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
 import { isFailed } from "@/lib/delivery";
 import { fetchRecentMessages } from "@/lib/telerivet-server";
@@ -148,8 +149,10 @@ export const Route = createFileRoute("/api/viber-conversations")({
                 )
                 .filter(Boolean),
             );
-          const promisedPhones = phonesFor(promises);
-          const escalatedPhones = phonesFor(escalations);
+          const promisedPhones = phonesFor(promises.filter((p) => isOpenPromiseOrHold(p)));
+          const escalatedPhones = phonesFor(
+            escalations.filter((e) => isActiveEscalation(e as { status?: string })),
+          );
 
           const byPhone = new Map<string, ConversationOut>();
 

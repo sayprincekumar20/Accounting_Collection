@@ -1,3 +1,4 @@
+import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
 import { deliveryErrorText } from "@/lib/twilio-errors";
 import { fetchRecentWhatsAppMessages } from "@/lib/twilio-server";
@@ -124,8 +125,10 @@ export const Route = createFileRoute("/api/whatsapp-conversations")({
                 )
                 .filter(Boolean),
             );
-          const promisedPhones = phonesFor(promises);
-          const escalatedPhones = phonesFor(escalations);
+          const promisedPhones = phonesFor(promises.filter((p) => isOpenPromiseOrHold(p)));
+          const escalatedPhones = phonesFor(
+            escalations.filter((e) => isActiveEscalation(e as { status?: string })),
+          );
 
           const byPhone = new Map<string, ConversationOut>();
 
