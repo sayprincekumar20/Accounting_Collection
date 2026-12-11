@@ -2,12 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import {
-  LogFilterBar,
-  filterScopeForPath,
-  setLogFilters,
-  useLogFilters,
-} from "../src/components/collections/LogFilters";
+import { LogFilterBar } from "../src/components/collections/LogFilters";
+import { filterScopeForPath, setLogFilters, useLogFilters } from "../src/lib/log-filters";
 
 function Probe({ scope }: { scope: string }) {
   const [f, set] = useLogFilters(scope);

@@ -18,10 +18,13 @@ export const Route = createFileRoute("/api/gmail-attachment")({
           const mimeType = url.searchParams.get("mimeType") || "application/octet-stream";
 
           if (!messageId || !attachmentId) {
-            return new Response(JSON.stringify({ error: "messageId and attachmentId are required" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
+            return new Response(
+              JSON.stringify({ error: "messageId and attachmentId are required" }),
+              {
+                status: 400,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
           }
 
           const accessToken = await getAccessToken();

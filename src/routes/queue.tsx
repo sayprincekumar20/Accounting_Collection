@@ -14,12 +14,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
 import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
-import {
-  LogFilterBar,
-  matchesLogFilters,
-  sourceLabel,
-  useLogFilters,
-} from "@/components/collections/LogFilters";
+import { LogFilterBar } from "@/components/collections/LogFilters";
+import { matchesLogFilters, sourceLabel, useLogFilters } from "@/lib/log-filters";
 import {
   Panel,
   ChannelBadge,

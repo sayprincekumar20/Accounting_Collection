@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { downloadCsv } from "@/lib/csv";
-import { Pager, usePaged } from "@/components/collections/Pager";
+import { Pager } from "@/components/collections/Pager";
+import { usePaged } from "@/lib/use-paged";
 
 export const Route = createFileRoute("/promises")({
   head: () => ({ meta: [{ title: "Payment Promises | Rare Global Food Collections" }] }),

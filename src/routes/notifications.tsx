@@ -3,7 +3,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { IssueTools } from "@/components/collections/IssueTools";
-import { Pager, usePaged } from "@/components/collections/Pager";
+import { Pager } from "@/components/collections/Pager";
+import { usePaged } from "@/lib/use-paged";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 
 // System notifications now live in the Escalations module, in their own tab (kept apart from customer

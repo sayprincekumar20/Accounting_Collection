@@ -92,8 +92,6 @@
 //   },
 // });
 
-
-
 import { createFileRoute } from "@tanstack/react-router";
 import { getEnv } from "@/lib/env";
 
@@ -158,9 +156,14 @@ export const Route = createFileRoute("/api/vapi-call-audio")({
           if (redirectRes.status >= 300 && redirectRes.status < 400) {
             const location = redirectRes.headers.get("location");
             if (!location) {
-              console.error(`[vapi-call-audio] mono-recording returned ${redirectRes.status} with no Location header for call ${callId}`);
+              console.error(
+                `[vapi-call-audio] mono-recording returned ${redirectRes.status} with no Location header for call ${callId}`,
+              );
               return new Response(
-                JSON.stringify({ error: "Recording not available", upstreamStatus: redirectRes.status }),
+                JSON.stringify({
+                  error: "Recording not available",
+                  upstreamStatus: redirectRes.status,
+                }),
                 { status: 502, headers: { "Content-Type": "application/json" } },
               );
             }
@@ -186,7 +189,9 @@ export const Route = createFileRoute("/api/vapi-call-audio")({
           const bytes = Buffer.from(arrayBuffer);
 
           if (bytes.length === 0) {
-            console.error(`[vapi-call-audio] mono-recording returned 200 but an empty body for call ${callId}`);
+            console.error(
+              `[vapi-call-audio] mono-recording returned 200 but an empty body for call ${callId}`,
+            );
             return new Response(JSON.stringify({ error: "Recording was empty" }), {
               status: 502,
               headers: { "Content-Type": "application/json" },
@@ -206,10 +211,13 @@ export const Route = createFileRoute("/api/vapi-call-audio")({
           });
         } catch (err) {
           console.error("[vapi-call-audio] fetch error:", err);
-          return new Response(JSON.stringify({ error: "Failed to fetch call recording", detail: String(err) }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: "Failed to fetch call recording", detail: String(err) }),
+            {
+              status: 500,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         }
       },
     },
