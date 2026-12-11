@@ -47,6 +47,8 @@ class MessageIn(BaseModel):
     occurred_at: datetime | None = None
     invoice_numbers: list[str] = Field(default_factory=list, max_length=200)
     source: str = Field(default="live", max_length=40)
+    author: Literal["client", "reminder", "ai", "ar", "grace", "system"] | None = None
+    sent_by: str = Field(default="", max_length=80)
 
 
 @router.post("/clients/{client_id}/messages", status_code=201)

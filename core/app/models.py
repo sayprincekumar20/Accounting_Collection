@@ -351,6 +351,9 @@ class ClientMessage(Base):
     invoice_numbers: Mapped[list[str]] = mapped_column(JSONB, default=list)
     thread_id: Mapped[str] = mapped_column(String(200), default="", server_default="", index=True)
     source: Mapped[str] = mapped_column(String(40), default="live")
+    # client / reminder / ai / ar / grace / system; empty on older rows (worked out by app.domain.timeline.author_of)
+    author: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    sent_by: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
 
 class Promise(Base):
