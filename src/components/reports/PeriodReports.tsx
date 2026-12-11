@@ -4,6 +4,7 @@ import { Download, Loader2 } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
 import type { Cell } from "@/lib/batch-report";
 import type { PeriodSummary } from "@/lib/period-report";
+import { downloadPeriodReport as download } from "@/lib/period-report-download";
 
 // Reports > Daily and weekly: what happened in one Manila day, or one Monday-Sunday week, from the backend only
 // (approved clients, texts, calls, replies, promises, escalations, money collected on approved invoices).
@@ -12,36 +13,6 @@ type Kind = "daily" | "weekly";
 const manilaToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const peso = (n: number) =>
   "PHP " + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-async function download(kind: Kind, date: string) {
-  const r = await fetch(`/api/period-report?kind=${kind}&date=${date}&format=xlsx`);
-  const j = (await r.json().catch(() => ({}))) as {
-    file_name?: string;
-    sheets?: {
-      name: string;
-      rows: Cell[][];
-      headerRow: number;
-      boldRows: number;
-      widths: number[];
-    }[];
-    error?: string;
-  };
-  if (!r.ok || !j.sheets) throw new Error(j.error || `Download failed (${r.status})`);
-  const { buildXlsx } = await import("@/lib/xlsx-writer");
-  const bytes = buildXlsx(j.sheets);
-  const url = URL.createObjectURL(
-    new Blob([bytes.slice().buffer as ArrayBuffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = j.file_name || "Report.xlsx";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
 
 function Figures({ s, prev }: { s: PeriodSummary; prev?: PeriodSummary | undefined }) {
   const items: [string, string, string?][] = [

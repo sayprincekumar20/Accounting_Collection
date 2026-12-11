@@ -2,6 +2,8 @@
 // failing table only blanks its own number instead of the whole screen.
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { loadApprovalItems } from "@/lib/approvals-data";
+import { coreFetch, switchMode } from "@/lib/core-client";
+import { buildBrief } from "./brief";
 import {
   buildPriorities,
   manilaDay,
@@ -24,6 +26,30 @@ const companyKey = (id: unknown) =>
     .split("___")[0]!
     .trim()
     .toLowerCase();
+
+async function coreJson<T>(path: string): Promise<T> {
+  const res = await coreFetch(path, { method: "GET", actor: "assistant", timeoutMs: 20_000 });
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** The morning brief, only while the reminder engine runs on the backend; each source may fail on its own. */
+async function loadBrief(escalations: Row[] | null) {
+  if ((await switchMode("wave4.reminders")) !== "core") return null;
+  const [plan, notReached, drafts] = await Promise.allSettled([
+    coreJson<{ days?: { date: string; clients?: Row[] }[] }>("/v1/engine/plan"),
+    coreJson<{ items?: Row[] }>("/v1/engine/call-not-reached"),
+    coreJson<{ drafts?: Row[] }>("/v1/agent/drafts?status=draft&limit=500"),
+  ]);
+  const ok = <V>(r: PromiseSettledResult<V>) => (r.status === "fulfilled" ? r.value : null);
+  return buildBrief({
+    now: new Date(),
+    plan: ok(plan),
+    notReached: ok(notReached)?.items ?? null,
+    escalations,
+    drafts: ok(drafts)?.drafts ?? null,
+  });
+}
 
 export async function loadAssistantHome() {
   const [apr, esc, prom, health] = await Promise.allSettled([
@@ -61,10 +87,12 @@ export async function loadAssistantHome() {
   const promises = promisesDue(promV ?? [], owing, today);
   const wf = openHealth(healthV ?? []);
   const waiting = waitingApproval(items);
+  const brief = await loadBrief(escV).catch(() => null);
 
   return {
     generated_at: new Date().toISOString(),
     today,
+    brief,
     stats: {
       overdue_accounts: aprV ? overdueAccounts(items) : null,
       open_escalations: escV ? escalations.count : null,

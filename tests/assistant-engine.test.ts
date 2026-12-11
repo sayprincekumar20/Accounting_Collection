@@ -155,3 +155,104 @@ describe("tools that went through the retired n8n flows", () => {
     expect(names).not.toContain("contact_plan");
   });
 });
+
+const CLIENTS = "rJpqXxmxhqJnlLrJ";
+const QUEUE = "LixqhIFzsJKk3dll";
+const ID = "ZOHO FORM TEST ACCOUNT___pk@x.co";
+const activeClient = (extra: Record<string, unknown> = {}) => ({
+  client_id: ID, client_name: "ZOHO FORM TEST ACCOUNT", status: "ACTIVE", phone: "639170000000", email: "pk@x.co", sales_team: true, ...extra,
+}); // prettier-ignore
+
+describe("client_statement", () => {
+  it("names the statement the client last received, how and when, with a preview link", async () => {
+    tables[CLIENTS] = [activeClient()];
+    answers["/v1/statements/received"] = {
+      items: [{ id: 41, client_id: ID, version: 3, total: 311.12, invoice_numbers: ["A", "B"], channel: "viber", sent_at: "2026-12-10T02:00:00Z" }],
+    }; // prettier-ignore
+    const d = await data("client_statement", { client: "zoho form test" });
+    expect(d).toMatchObject({
+      client: "ZOHO FORM TEST ACCOUNT", received: true, version: 3, channel: "viber",
+      sent_at: "2026-12-10T02:00:00Z", invoices: 2, preview_url: "/api/statements?file=41",
+    }); // prettier-ignore
+  });
+  it("says plainly when no statement was received yet", async () => {
+    tables[CLIENTS] = [activeClient()];
+    answers["/v1/statements/received"] = { items: [] };
+    expect(await data("client_statement", { client: "ZOHO FORM TEST ACCOUNT" })).toMatchObject({
+      received: false,
+    });
+  });
+});
+
+describe("why_not_contacted", () => {
+  const row = (kind: string, status: string, extra: Record<string, unknown> = {}) => ({
+    client_id: ID, kind, queue_status: status, reason: "", planned_day: "", sent_date: "", ...extra,
+  }); // prettier-ignore
+  beforeEach(() => {
+    answers["/v1/engine/status"] = { blocked: false, blocked_by: [] };
+  });
+  it("paused by an open promise", async () => {
+    tables[CLIENTS] = [activeClient()];
+    tables[QUEUE] = [
+      row("TEXT", "SUPPRESSED", { reason: "an open payment promise pauses reminders" }),
+      row("CALL", "SUPPRESSED", { reason: "an open payment promise pauses reminders" }),
+    ];
+    const d = await data("why_not_contacted", { client: "ZOHO FORM TEST" });
+    expect(d["text"]).toMatchObject({ status: "SUPPRESSED" });
+    expect(String((d["text"] as { why: string }).why)).toMatch(/paused/i);
+    expect(String((d["text"] as { why: string }).why)).toMatch(/promise/);
+  });
+  it("not approved this week", async () => {
+    tables[CLIENTS] = [activeClient()];
+    tables[QUEUE] = [row("TEXT", "WAITING_APPROVAL"), row("CALL", "WAITING_APPROVAL")];
+    const d = await data("why_not_contacted", { client: ID });
+    expect(String((d["text"] as { why: string }).why)).toMatch(/not approved/i);
+  });
+  it("waits for its planned day, and says sending is locked when it is", async () => {
+    answers["/v1/engine/status"] = { blocked: true, blocked_by: ["OUTBOUND_LOCKED"] };
+    tables[CLIENTS] = [activeClient()];
+    tables[QUEUE] = [row("TEXT", "WAITING_SCHEDULE", { planned_day: "2026-12-11", reason_code: "NOT_COLLECTION_DAY" })];
+    const d = await data("why_not_contacted", { client: ID });
+    expect(String((d["text"] as { why: string }).why)).toMatch(/2026-12-11/);
+    expect(d["sending_locked"]).toBe(true);
+    expect(d["call"]).toMatchObject({ status: "", why: expect.stringMatching(/no call/i) });
+  }); // prettier-ignore
+  it("never contacted: an internal account", async () => {
+    tables[CLIENTS] = [activeClient({ internal_account: true })];
+    const d = await data("why_not_contacted", { client: ID });
+    expect(String(d["answer"])).toMatch(/internal/i);
+  });
+  it("no phone and no email is said too", async () => {
+    tables[CLIENTS] = [activeClient({ phone: "", email: "" })];
+    tables[QUEUE] = [row("TEXT", "SKIPPED", { reason: "no mobile number or email" })];
+    const d = await data("why_not_contacted", { client: ID });
+    expect(d["contact"]).toMatchObject({ phone: false, email: false });
+  });
+});
+
+describe("reply_drafts", () => {
+  beforeEach(() => {
+    tables[CLIENTS] = [activeClient()];
+    answers["/v1/agent/drafts"] = {
+      drafts: [{ id: 7, client_id: ID, channel: "sms", status: "draft", inbound_text: "I paid already", reply_text: "Thank you, we will check.", summary: "paid claim", guard_notes: "", created_at: "2026-12-10T03:00:00Z" }],
+    }; // prettier-ignore
+  });
+  it("lists the replies waiting for AR review", async () => {
+    const d = await data("reply_drafts", {});
+    expect(calls.some((u) => u.includes("/v1/agent/drafts?status=draft"))).toBe(true);
+    expect(d["waiting"]).toBe(1);
+    expect((d["drafts"] as unknown[])[0]).toMatchObject({ id: 7, client: "ZOHO FORM TEST ACCOUNT", channel: "SMS" });
+  }); // prettier-ignore
+  it("opening one shows it in full and opens that client's conversation page", async () => {
+    const r = await runAction("reply_drafts", { id: 7 }, ctx);
+    expect(r.result?.data).toMatchObject({ id: 7, client_message: "I paid already", draft_reply: "Thank you, we will check." });
+    expect(r.result?.ui).toEqual({ op: "navigate", to: "/sms", search: { q: "ZOHO FORM TEST ACCOUNT" } });
+  }); // prettier-ignore
+});
+
+describe("download_report", () => {
+  it("asks the dashboard to download the weekly Excel for that week", async () => {
+    const r = await runAction("download_report", { period: "weekly", date: "2026-12-10" }, ctx);
+    expect(r.result?.ui).toEqual({ op: "download_report", kind: "weekly", date: "2026-12-10" });
+  });
+});
