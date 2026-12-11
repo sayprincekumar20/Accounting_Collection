@@ -177,3 +177,25 @@ def test_email_events_carry_their_thread(db):
                          subject="SOA", body="hi", thread_id="t-9", occurred_at=T0, cycle_start=T0, source="live"))  # fmt: skip
     db.commit()
     assert build_timeline(db, ZOHO)["events"][0]["detail"]["thread_id"] == "t-9"
+
+
+def test_not_reached_alerts_and_system_notices_are_not_escalations(db):
+    def esc(ref, reason, status="open", channel="voice", cid=ZOHO):
+        db.add(Escalation(ref=ref, client_id=cid, company_key=cid.split("___")[0].lower(), client_name="Z",
+                          channel=channel, reason=reason, status=status, created_at=T0))  # fmt: skip
+
+    esc("R1", "Payment claim", status="resolved", channel="email")
+    esc("R2", "Not reached by phone (call and retry unanswered)")
+    esc("R3", "Workflow failed: send step", channel="SYSTEM")
+    msg(db, ZOHO, "out", "Overdue balance reminder", 1, source="import")
+    db.commit()
+    tl = build_timeline(db, ZOHO)
+    assert tl["now"]["open_escalations"] == 0
+    kinds_ = [(e["kind"], e["ref"]) for e in tl["events"]]
+    assert ("escalation", "R1") in kinds_ and ("alert", "R2") in kinds_
+    assert all(
+        e["ref"] != "R3" for e in tl["events"]
+    )  # a system notice is not part of a client's conversation
+    alert = next(e for e in tl["events"] if e["ref"] == "R2")
+    assert alert["author"] == "system" and alert["text"].startswith("Not reached by phone")
+    assert conversations(db)["counts"]["escalated"] == 0

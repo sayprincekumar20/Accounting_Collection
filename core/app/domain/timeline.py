@@ -24,6 +24,26 @@ from app.models import (
 _REMINDER = re.compile(
     r"^\s*(overdue balance reminder|hi\b.{0,80}\boverdue\b|good day\b.{0,120}\boverdue\b)", re.I | re.S
 )
+# Rows of the escalations table that are not escalations (same rules as the dashboard's Escalations module):
+# the automatic "Not reached by phone" alert after Grace's call and retry, and workflow / system notices.
+_NOT_REACHED = re.compile(r"^\s*not reached by phone", re.I)
+_SYSTEM_REASON = re.compile(
+    r"^\s*(workflow failed|\[system\]|system( alert| error)?:|automation error|integration error)", re.I
+)
+
+
+def is_not_reached(reason: str | None) -> bool:
+    return bool(_NOT_REACHED.match(reason or ""))
+
+
+def is_system_notice(channel: str | None, client_id: str | None, reason: str | None) -> bool:
+    return (
+        (channel or "").strip().upper().startswith("SYSTEM")
+        or (client_id or "").strip().upper().startswith("SYSTEM")
+        or bool(_SYSTEM_REASON.match(reason or ""))
+    )
+
+
 HOLDS = {"investigation_hold", "client_unavailable", "business_closed_pending_review"}
 ANSWERS = {"ai", "ar", "reminder"}  # an outgoing message that answers a waiting client
 _SEND_STATUS = {"SENT": "sent", "DELIVERED": "delivered", "UNKNOWN": "sent", "FAILED": "failed"}
@@ -108,13 +128,16 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
             )  # fmt: skip
         )
     for e in session.scalars(where(Escalation)):
+        if is_system_notice(e.channel, e.client_id, e.reason):
+            continue  # a workflow / automation notice, not part of a client's conversation
         names.setdefault(e.company_key, e.client_name)
+        alert = is_not_reached(e.reason)
         by[e.company_key].append(
             _event(
                 e.created_at,
-                "escalation",
+                "alert" if alert else "escalation",
                 e.channel,
-                "grace" if e.channel == "voice" else "ai",
+                "system" if alert else ("grace" if e.channel == "voice" else "ai"),
                 e.reason,
                 e.status,
                 e.ref,

@@ -231,6 +231,13 @@ function Entry({
     </div>
   );
 
+  if (e.kind === "alert")
+    return (
+      <li className="mx-auto max-w-[90%] rounded-lg border border-dashed border-border px-3 py-2 text-center text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">{eventLabel(e)}</span> · {timeOf(e.at)}
+        <p className="mt-0.5">{e.text}</p>
+      </li>
+    );
   if (e.kind === "promise" || e.kind === "escalation") {
     const note = String(e.detail["ar_note"] ?? "");
     return (
