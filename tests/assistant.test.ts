@@ -96,8 +96,8 @@ describe("Action Registry", () => {
       ),
     ).toBe(true);
   });
-  it("exposes every registered action as a tool with a JSON schema", () => {
-    const defs = toolDefinitions();
+  it("exposes every registered action as a tool with a JSON schema", async () => {
+    const defs = await toolDefinitions();
     const fc = defs.find((d) => d.function.name === "find_clients");
     expect(fc?.function.parameters).toMatchObject({ type: "object" });
     expect(defs.find((d) => d.function.name === "test_write")?.function.description).toMatch(

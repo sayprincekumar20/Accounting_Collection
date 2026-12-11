@@ -90,3 +90,44 @@ describe("Reminder logs: which engine message_logs, daily_run_logs and call_repo
     expect(await sources(MESSAGE_LOGS)).toEqual(["n8n"]);
   });
 });
+
+describe("Reminder queue table (read by the AI assistant)", () => {
+  const QUEUE = "LixqhIFzsJKk3dll";
+  it("on core it is the backend's queue of this week, not n8n's old table", async () => {
+    mode = "core";
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url: string | URL | Request, init?: RequestInit) =>
+      String(url) === `${CORE}/v1/compat/queue`
+        ? Response.json({ queue: [{ source: "core", client_id: "A", queue_status: "PENDING" }] })
+        : real(url as string, init),
+    );
+    expect(await sources(QUEUE)).toEqual(["core"]);
+    expect(urls.some((u) => u.includes("n8n.cloud"))).toBe(false);
+  });
+  it("on n8n it stays n8n's table", async () => {
+    expect(await sources(QUEUE)).toEqual(["n8n"]);
+  });
+});
+
+describe("Health table (assistant home card, issue diagnosis)", () => {
+  const HEALTH = "vu4Ar3YK7tj0VaKy";
+  it("on core it is the engine's alerts, open and resolved, each with its status", async () => {
+    mode = "core";
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u === `${CORE}/v1/engine/alerts?status=open`)
+        return Response.json({ items: [{ title: "SMS phone offline", severity: "urgent" }] });
+      if (u === `${CORE}/v1/engine/alerts?status=resolved`)
+        return Response.json({ items: [{ title: "Old", severity: "info" }] });
+      return real(u, init);
+    });
+    const mod = await import("../src/lib/n8n-datatable");
+    const r = await mod.fetchDataTable<{ title: string; status: string }>(HEALTH, { fresh: true });
+    expect(r.rows.map((x) => [x.title, x.status])).toEqual([
+      ["SMS phone offline", "open"],
+      ["Old", "resolved"],
+    ]);
+    expect(urls.some((u) => u.includes("n8n.cloud"))).toBe(false);
+  });
+});

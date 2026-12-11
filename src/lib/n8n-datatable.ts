@@ -277,6 +277,64 @@ async function loadApprovalTable<T>(
   return loadTable<T>(dataTableId, q);
 }
 
+// The Reminder Queue: the backend's queue of this week once the reminder engine runs on it (n8n's table is no longer
+// written). The Queue page reads it through /api/reminder-queue-list; this route is for every other reader (the AI
+// assistant). n8n only when the backend cannot answer.
+const QUEUE_TABLE_ID = "LixqhIFzsJKk3dll";
+
+async function loadQueueTable<T>(dataTableId: string, q: TableQuery): Promise<DataTableResult<T>> {
+  if ((await switchMode("wave4.reminders")) === "core") {
+    try {
+      const res = await coreFetch("/v1/compat/queue", {
+        method: "GET",
+        actor: "dashboard",
+        timeoutMs: 30_000,
+      });
+      if (res.ok)
+        return {
+          rows: (((await res.json()) as { queue?: unknown[] }).queue ?? []) as T[],
+          truncated: false,
+        };
+      console.warn("[n8n-datatable] backend queue answered", res.status, ": using n8n");
+    } catch (err) {
+      console.warn(
+        "[n8n-datatable] backend queue unreachable: using n8n:",
+        String(err).slice(0, 120),
+      );
+    }
+  }
+  return loadTable<T>(dataTableId, q);
+}
+
+// Workflow health: n8n's health checks watched n8n's workflows. On the reminder engine the engine's own alerts (same
+// field names: severity, title, detail, affected, suggested_fix, first_seen, last_seen, occurrences) take their place.
+const HEALTH_TABLE_ID = "vu4Ar3YK7tj0VaKy";
+
+async function loadHealthTable<T>(dataTableId: string, q: TableQuery): Promise<DataTableResult<T>> {
+  if ((await switchMode("wave4.reminders")) === "core") {
+    try {
+      const read = async (status: "open" | "resolved") => {
+        const res = await coreFetch(`/v1/engine/alerts?status=${status}`, {
+          method: "GET",
+          actor: "dashboard",
+          timeoutMs: 30_000,
+        });
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const items = ((await res.json()) as { items?: Record<string, unknown>[] }).items ?? [];
+        return items.map((a) => ({ ...a, status }));
+      };
+      const [open, resolved] = await Promise.all([read("open"), read("resolved")]);
+      return { rows: [...open, ...resolved] as T[], truncated: false };
+    } catch (err) {
+      console.warn(
+        "[n8n-datatable] engine alerts unavailable: using n8n:",
+        String(err).slice(0, 120),
+      );
+    }
+  }
+  return loadTable<T>(dataTableId, q);
+}
+
 async function loadReminderTable<T>(
   dataTableId: string,
   q: TableQuery,
@@ -322,7 +380,11 @@ function startLoad<T>(dataTableId: string, q: TableQuery): Promise<DataTableResu
             ? loadReminderTable<T>(dataTableId, q)
             : dataTableId in APPROVAL_TABLES
               ? loadApprovalTable<T>(dataTableId, q)
-              : loadTable<T>(dataTableId, q)
+              : dataTableId === QUEUE_TABLE_ID
+                ? loadQueueTable<T>(dataTableId, q)
+                : dataTableId === HEALTH_TABLE_ID
+                  ? loadHealthTable<T>(dataTableId, q)
+                  : loadTable<T>(dataTableId, q)
   )
     .then(async (value) => {
       const entry = { at: Date.now(), value };

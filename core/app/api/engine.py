@@ -343,6 +343,7 @@ def list_alerts(
                 "detail": a.detail, "affected": a.affected, "suggested_fix": a.suggested_fix,
                 "first_seen": a.first_seen.isoformat() if a.first_seen else None,
                 "last_seen": a.last_seen.isoformat() if a.last_seen else None, "occurrences": a.occurrences,
+                "resolved_at": a.resolved_at.isoformat() if a.resolved_at else None,
             }
             for a in rows
         ]

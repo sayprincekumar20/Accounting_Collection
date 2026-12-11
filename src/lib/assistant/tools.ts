@@ -4,7 +4,8 @@ import { approvalCounts } from "@/lib/cycle";
 import { z } from "zod";
 import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
-import { registerAction, type ActionContext } from "./registry";
+import { onCoreEngine, registerAction, type ActionContext } from "./registry";
+import { engineHealth } from "./engine-tools";
 import { approveClients, contactClients } from "@/lib/n8n-actions";
 import { isOpenEscalation } from "./home-calc";
 import { isNotReachedReason } from "@/lib/escalation-alerts";
@@ -592,7 +593,7 @@ registerAction({
 registerAction({
   id: "queue_status",
   description:
-    "This week's reminder queue: counts per status (WAITING_APPROVAL, PENDING, SENT, SKIPPED_..., STALE) and amounts.",
+    "This week's reminder queue per status (PENDING = ready to send, WAITING_SCHEDULE = waits for its planned day, WAITING_QUOTA, SENT, DELIVERED, LOCKED = call answered, CALLING, CALL_NOT_REACHED, FAILED, SUPPRESSED = paused by a promise or escalation, WAITING_APPROVAL, SKIPPED, STALE): clients, texts, calls and amount.",
   kind: "read",
   permission: "viewer",
   needsConfirmation: false,
@@ -600,17 +601,22 @@ registerAction({
   execute: async () => {
     const { queue, active } = await loadCore();
     const live = new Set(active.map((c) => s(c["client_id"])));
-    const by: Record<string, { clients: number; amount: string }> = {};
-    const acc: Record<string, { c: number; a: number }> = {};
+    const acc: Record<string, { ids: Set<string>; texts: number; calls: number; a: number }> = {};
     for (const q of queue) {
-      const st = live.has(s(q["client_id"]))
-        ? s(q["queue_status"]).toUpperCase() || "(none)"
-        : "STALE";
-      acc[st] = acc[st] || { c: 0, a: 0 };
-      acc[st].c++;
-      acc[st].a += n(q["collection_amount"]);
+      const id = s(q["client_id"]);
+      const st = live.has(id) ? s(q["queue_status"]).toUpperCase() || "(none)" : "STALE";
+      const e = (acc[st] ??= { ids: new Set(), texts: 0, calls: 0, a: 0 });
+      if (s(q["kind"]).toUpperCase() === "CALL") e.calls++;
+      else e.texts++;
+      if (!e.ids.has(id)) {
+        e.ids.add(id);
+        e.a += n(q["collection_amount"]);
+      }
     }
-    for (const [k, v] of Object.entries(acc)) by[k] = { clients: v.c, amount: peso(v.a) };
+    const by: Record<string, { clients: number; texts: number; calls: number; amount: string }> =
+      {};
+    for (const [k, v] of Object.entries(acc))
+      by[k] = { clients: v.ids.size, texts: v.texts, calls: v.calls, amount: peso(v.a) };
     return { data: by, summary: "queue_status" };
   },
 });
@@ -621,6 +627,7 @@ registerAction({
     "AR reports already built (from /call, the dashboard and weekly runs): date, requested by, clients, totals, Google Sheet link.",
   kind: "read",
   permission: "viewer",
+  engine: "n8n",
   needsConfirmation: false,
   params: z.object({ limit: z.number().int().min(1).max(50).optional() }),
   execute: async (a) => {
@@ -695,6 +702,7 @@ registerAction({
   needsConfirmation: false,
   params: z.object({}),
   execute: async () => {
+    if (await onCoreEngine()) return engineHealth();
     const all = await rows(T.health);
     const day = Date.now() - 24 * 3600000;
     const open = all
@@ -790,6 +798,7 @@ registerAction({
     "Open the reminder composer for ONE client in the chat: the user picks the channel (email, SMS, Viber, WhatsApp), the channel's pre-approved template is loaded, the user can edit it, and the user sends it after confirming. Use it whenever the user wants to send / write / remind a client on a specific channel. You never send it yourself and never write the message text: the composer does.",
   kind: "ui",
   permission: "ar",
+  engine: "n8n",
   needsConfirmation: false,
   params: z.object({
     client: z.string().min(2).max(200).describe("client name or id"),
@@ -911,6 +920,7 @@ registerAction({
     "Contact clients NOW (replaces the former Zoho Cliq /call): Zoho refresh, fresh statement PDF, text (email, or Viber with SMS fallback) and a call from Grace. Max 20 per request. Only clients approved this cycle are contacted; promise, Sales Team, 5+ branches and the 4-day cooldown are checked. Returns the plan (who will be contacted, who is skipped and why). Use force only when the user explicitly asks to repeat a client already reached this week.",
   kind: "write",
   permission: "ar",
+  engine: "n8n",
   needsConfirmation: true,
   params: z.object({
     clients: z.array(z.string().min(2).max(200)).max(20).optional().describe("client names or ids"),

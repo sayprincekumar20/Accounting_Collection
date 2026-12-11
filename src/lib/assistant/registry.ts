@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { insertDataTableRows } from "@/lib/n8n-datatable";
 import { saveDashboardLog } from "@/lib/logs-engine";
+import { switchMode } from "@/lib/core-client";
 
 export type ActionKind = "read" | "write" | "ui";
 export type Permission = "viewer" | "ar" | "admin";
@@ -43,8 +44,21 @@ export interface ActionDef<S extends z.ZodTypeAny = z.ZodTypeAny> {
   permission: Permission;
   needsConfirmation: boolean;
   params: S;
+  /** Which reminder engine the action needs: "n8n" = went through a retired n8n flow (hidden once the reminder
+   *  engine runs on the backend), "core" = reads the backend's engine (hidden while n8n still runs it). */
+  engine?: "n8n" | "core";
+  /** Narrower parameters while the reminder engine runs on the backend (some choices went through n8n). */
+  paramsOnCore?: z.ZodTypeAny;
   execute: (args: z.infer<S>, ctx: ActionContext) => Promise<ActionResult>;
 }
+
+/** Is the reminder engine on the backend (wave4.reminders = core)? */
+export async function onCoreEngine(): Promise<boolean> {
+  return (await switchMode("wave4.reminders")) === "core";
+}
+
+const availableOn = (a: ActionDef, core: boolean) =>
+  !a.engine || (a.engine === "core" ? core : !core);
 
 const registry = new Map<string, ActionDef>();
 
@@ -86,23 +100,28 @@ export function toJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
   return { ...desc };
 }
 
-/** Tool definitions for the model (OpenAI function-calling format). */
-export function toolDefinitions(): {
-  type: "function";
-  function: { name: string; description: string; parameters: Record<string, unknown> };
-}[] {
-  return listActions().map((a) => ({
-    type: "function" as const,
-    function: {
-      name: a.id,
-      description:
-        a.description +
-        (a.needsConfirmation
-          ? " (REQUIRES user confirmation; the dashboard asks the user before it runs.)"
-          : ""),
-      parameters: toJsonSchema(a.params),
-    },
-  }));
+/** Tool definitions for the model (OpenAI function-calling format): only the actions the running engine supports. */
+export async function toolDefinitions(): Promise<
+  {
+    type: "function";
+    function: { name: string; description: string; parameters: Record<string, unknown> };
+  }[]
+> {
+  const core = await onCoreEngine();
+  return listActions()
+    .filter((a) => availableOn(a, core))
+    .map((a) => ({
+      type: "function" as const,
+      function: {
+        name: a.id,
+        description:
+          a.description +
+          (a.needsConfirmation
+            ? " (REQUIRES user confirmation; the dashboard asks the user before it runs.)"
+            : ""),
+        parameters: toJsonSchema(core && a.paramsOnCore ? a.paramsOnCore : a.params),
+      },
+    }));
 }
 
 const AUDIT_TABLE = "n5ryqNbBAlp69rWV";
@@ -159,7 +178,17 @@ export async function runAction(
 }> {
   const def = registry.get(id);
   if (!def) return { ok: false, error: `Unknown action: ${id}` };
-  const parsed = def.params.safeParse(rawArgs ?? {});
+  const core = await onCoreEngine();
+  if (!availableOn(def, core)) {
+    const why = core
+      ? `${id} is not available: it went through the retired n8n flow, and the reminder engine now sends texts and calls by itself on its schedule.`
+      : `${id} is not available yet: it reads the reminder engine, which is not switched on.`;
+    await audit(ctx, id, def.kind, rawArgs, "UNAVAILABLE", why);
+    return { ok: false, error: why };
+  }
+  const parsed = (core && def.paramsOnCore ? def.paramsOnCore : def.params).safeParse(
+    rawArgs ?? {},
+  );
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     await audit(ctx, id, def.kind, rawArgs, "INVALID", msg);

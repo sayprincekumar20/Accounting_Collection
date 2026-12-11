@@ -462,6 +462,8 @@ def test_alerts_can_be_listed_and_dismissed_from_the_dashboard(client, db):
     aid = r["items"][0]["id"]
     assert client.post(f"/v1/engine/alerts/{aid}/resolve", headers=H, json={}).status_code == 200
     assert client.get("/v1/engine/alerts", headers=H).json()["items"] == []
+    done = client.get("/v1/engine/alerts?status=resolved", headers=H).json()["items"]
+    assert done[0]["resolved_at"]  # the assistant's home card shows when a problem was resolved
     assert client.post("/v1/engine/alerts/999/resolve", headers=H, json={}).status_code == 404
 
 
