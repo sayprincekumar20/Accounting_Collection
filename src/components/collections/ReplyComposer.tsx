@@ -462,6 +462,9 @@ function forgetDraft(key: string) {
   }
 }
 
+const textToHtml = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+
 export function ReplyComposer({
   channel,
   draftKey,
@@ -476,6 +479,7 @@ export function ReplyComposer({
   onSent,
   clientId,
   draftId,
+  prefill,
 }: {
   channel: ReplyComposerChannel;
   draftKey?: string;
@@ -491,9 +495,11 @@ export function ReplyComposer({
   conversationContext?: { role: "assistant" | "user"; content: string }[];
   onSent?: () => void;
   /** The client this reply belongs to: the send is checked against its contacts and recorded in its conversation. */
-  clientId?: string;
+  clientId?: string | undefined;
   /** The AI draft this reply was started from; it is marked sent with the reply. */
-  draftId?: number;
+  draftId?: number | undefined;
+  /** Text to start from (an AI draft) when nothing is saved for this composer yet. */
+  prefill?: string | undefined;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -502,8 +508,10 @@ export function ReplyComposer({
   const cachedDraft =
     cachedReplyDrafts.get(draftCacheKey) ??
     (typeof window !== "undefined" ? loadStoredDraft(draftCacheKey) : undefined);
-  const [message, setMessage] = useState(cachedDraft?.message ?? "");
-  const [formattedHtml, setFormattedHtml] = useState(cachedDraft?.formattedHtml ?? "");
+  const [message, setMessage] = useState(cachedDraft?.message ?? prefill ?? "");
+  const [formattedHtml, setFormattedHtml] = useState(
+    cachedDraft?.formattedHtml ?? (prefill ? textToHtml(prefill) : ""),
+  );
   const [attachments, setAttachments] = useState<ReplyAttachment[]>(cachedDraft?.attachments ?? []);
   const [emailMode, setEmailMode] = useState<"reply" | "replyAll" | "forward">(
     cachedDraft?.emailMode ?? "reply",

@@ -1,0 +1,248 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ReplyComposer } from "@/components/collections/ReplyComposer";
+import { getHandlerName } from "@/lib/handler-name";
+import {
+  eventLabel,
+  groupByDay,
+  replyChannel,
+  splitFiles,
+  statusLabel,
+  timeOf,
+  type Conversation,
+  type ConvEvent,
+} from "@/lib/conversation";
+
+// One client's whole conversation: reminders, client messages, AI answers and drafts, AR replies, Grace's calls,
+// promises and escalations, from the backend's record of this client's company. AR answers at the bottom.
+
+const CHANNELS = [
+  ["", "All"],
+  ["email", "Email"],
+  ["sms", "SMS"],
+  ["viber", "Viber"],
+  ["whatsapp", "WhatsApp"],
+  ["voice", "Calls"],
+] as const;
+
+const TONE: Record<string, string> = {
+  reminder: "border-border bg-secondary text-secondary-foreground",
+  client: "border-border bg-muted text-foreground",
+  ai: "border-primary/20 bg-primary/10 text-foreground",
+  ai_draft: "border-dashed border-primary/40 bg-background text-foreground",
+  ar: "border-transparent bg-primary text-primary-foreground",
+  call: "border-border bg-muted text-foreground",
+};
+const BAD = new Set(["failed", "broken", "open", "in_progress", "waiting"]);
+
+const ago = (iso: string) => {
+  const h = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000));
+  return h < 1 ? "under an hour" : h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
+};
+
+export function ConversationView({
+  clientId,
+  clientName,
+  phone,
+  email,
+}: {
+  clientId: string;
+  clientName?: string;
+  phone?: string;
+  email?: string;
+}) {
+  const qc = useQueryClient();
+  const [channel, setChannel] = useState("");
+  const [draft, setDraft] = useState<{ id: number; text: string; channel: string } | null>(null);
+  const key = ["client-conversation", clientId];
+  const { data, isLoading, error } = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const r = await fetch(`/api/client-conversation?client_id=${encodeURIComponent(clientId)}`);
+      if (!r.ok) throw new Error("The conversation could not be loaded.");
+      return (await r.json()) as Conversation;
+    },
+  });
+
+  if (isLoading)
+    return <p className="p-4 text-sm text-muted-foreground">Loading the conversation…</p>;
+  if (error || !data)
+    return <p className="p-4 text-sm text-destructive">The conversation could not be loaded.</p>;
+
+  const events = data.events.filter((e) => !channel || e.channel === channel);
+  const now = data.now;
+  const facts = [
+    now.waiting_since ? `Client waiting for an answer for ${ago(now.waiting_since)}` : "",
+    now.open_escalations ? `${now.open_escalations} open escalation(s)` : "",
+    now.active_promise ? `Promised to pay by ${now.active_promise.date}` : "",
+    now.holds ? `${now.holds} on hold while we verify` : "",
+    now.drafts_waiting ? `${now.drafts_waiting} AI draft(s) to review` : "",
+    now.last_failed_send ? `Last send failed ${ago(now.last_failed_send)} ago` : "",
+  ].filter(Boolean);
+
+  const dismiss = async (id: number) => {
+    await fetch("/api/client-conversation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draft_id: id, action: "dismiss", by: getHandlerName() }),
+    });
+    await qc.invalidateQueries({ queryKey: key });
+  };
+  const composerChannel = draft
+    ? replyChannel(data.events, draft.channel)
+    : replyChannel(data.events, channel);
+
+  return (
+    <div className="flex flex-col">
+      <div className="border-b border-border px-4 py-2.5 text-sm">
+        <span className="font-semibold">Now: </span>
+        {facts.length ? facts.join(" · ") : "Nothing waiting on us."}
+      </div>
+      <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2">
+        {CHANNELS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setChannel(id)}
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              channel === id
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <ol className="space-y-5 p-4">
+        {events.length === 0 ? (
+          <li className="text-sm text-muted-foreground">Nothing here yet.</li>
+        ) : null}
+        {groupByDay(events).map((g) => (
+          <li key={g.day}>
+            <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {g.day}
+            </p>
+            <ul className="space-y-3">
+              {g.events.map((e) => (
+                <Entry
+                  key={e.ref}
+                  e={e}
+                  onUse={(id, text) => setDraft({ id, text, channel: e.channel })}
+                  onDismiss={dismiss}
+                />
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+      <div className="border-t border-border p-4">
+        <ReplyComposer
+          key={draft ? `draft-${draft.id}` : composerChannel}
+          channel={composerChannel}
+          draftKey={draft ? `conv-draft-${draft.id}` : `conv-${clientId}`}
+          clientId={clientId}
+          draftId={draft?.id}
+          prefill={draft?.text}
+          clientName={clientName ?? ""}
+          email={email ?? ""}
+          phone={phone ?? ""}
+          onSent={() => {
+            setDraft(null);
+            void qc.invalidateQueries({ queryKey: key });
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Entry({
+  e,
+  onUse,
+  onDismiss,
+}: {
+  e: ConvEvent;
+  onUse: (id: number, text: string) => void;
+  onDismiss: (id: number) => void;
+}) {
+  const status = statusLabel(e.status);
+  const statusTag = status ? (
+    <span className={BAD.has(e.status) ? "font-semibold text-warning" : ""}>{status}</span>
+  ) : null;
+  const head = (
+    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+      <span className="font-semibold text-foreground">{eventLabel(e)}</span>
+      <span className="capitalize">{e.channel === "voice" ? "call" : e.channel}</span>
+      <span>{timeOf(e.at)}</span>
+      {statusTag}
+      {e.detail["statement_version"] ? (
+        <span>SOA v{String(e.detail["statement_version"])}</span>
+      ) : null}
+    </div>
+  );
+
+  if (e.kind === "promise" || e.kind === "escalation") {
+    const note = String(e.detail["ar_note"] ?? "");
+    return (
+      <li className="mx-auto max-w-[90%] rounded-lg border border-border bg-card px-3 py-2 text-center text-xs">
+        {head}
+        <p className="mt-0.5">
+          {e.kind === "escalation" && e.ref ? `${e.ref}: ` : ""}
+          {e.text}
+        </p>
+        {note ? <p className="mt-0.5 text-muted-foreground">AR note: {note}</p> : null}
+      </li>
+    );
+  }
+
+  const outbound = e.kind !== "client" && e.kind !== "call";
+  const { text, files } = splitFiles(e.text);
+  const draftId = Number(e.detail["draft_id"]) || 0;
+  return (
+    <li className={`flex flex-col gap-1 ${outbound ? "items-end" : "items-start"}`}>
+      {head}
+      {text ? (
+        <div
+          data-bubble
+          className={`max-w-[85%] whitespace-pre-wrap rounded-xl border px-3.5 py-2.5 text-sm ${TONE[e.kind] ?? TONE["client"]}`}
+        >
+          {text}
+        </div>
+      ) : null}
+      {files.length ? (
+        <div className="flex flex-wrap gap-1">
+          {files.map((f) => (
+            <span
+              key={f}
+              className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px]"
+            >
+              {f}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {e.status === "failed" && e.detail["error"] ? (
+        <p className="text-[11px] text-destructive">{String(e.detail["error"])}</p>
+      ) : null}
+      {e.kind === "ai_draft" && e.status === "waiting" && draftId ? (
+        <div className="flex gap-2 text-xs">
+          <button
+            type="button"
+            className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground"
+            onClick={() => onUse(draftId, text)}
+          >
+            Use as reply
+          </button>
+          <button
+            type="button"
+            className="rounded-md border border-input px-2.5 py-1 font-medium"
+            onClick={() => onDismiss(draftId)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}

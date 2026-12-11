@@ -32,6 +32,7 @@ import { Route as ApiApprovalBatchesRouteImport } from './routes/api/approval-ba
 import { Route as ApiCallNowRouteImport } from './routes/api/call-now'
 import { Route as ApiCallReportsRouteImport } from './routes/api/call-reports'
 import { Route as ApiChannelCountersRouteImport } from './routes/api/channel-counters'
+import { Route as ApiClientConversationRouteImport } from './routes/api/client-conversation'
 import { Route as ApiClientSnapshotRouteImport } from './routes/api/client-snapshot'
 import { Route as ApiClientTimelineRouteImport } from './routes/api/client-timeline'
 import { Route as ApiClientsListRouteImport } from './routes/api/clients-list'
@@ -220,6 +221,11 @@ const ApiCallReportsRoute = ApiCallReportsRouteImport.update({
 const ApiChannelCountersRoute = ApiChannelCountersRouteImport.update({
   id: '/api/channel-counters',
   path: '/api/channel-counters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiClientConversationRoute = ApiClientConversationRouteImport.update({
+  id: '/api/client-conversation',
+  path: '/api/client-conversation',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiClientSnapshotRoute = ApiClientSnapshotRouteImport.update({
@@ -624,6 +630,7 @@ export interface FileRoutesByFullPath {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
@@ -723,6 +730,7 @@ export interface FileRoutesByTo {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
@@ -823,6 +831,7 @@ export interface FileRoutesById {
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
+  '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
   '/api/client-timeline': typeof ApiClientTimelineRoute
   '/api/clients-list': typeof ApiClientsListRoute
@@ -924,6 +933,7 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
@@ -1023,6 +1033,7 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
@@ -1122,6 +1133,7 @@ export interface FileRouteTypes {
     | '/api/call-now'
     | '/api/call-reports'
     | '/api/channel-counters'
+    | '/api/client-conversation'
     | '/api/client-snapshot'
     | '/api/client-timeline'
     | '/api/clients-list'
@@ -1222,6 +1234,7 @@ export interface RootRouteChildren {
   ApiCallNowRoute: typeof ApiCallNowRoute
   ApiCallReportsRoute: typeof ApiCallReportsRoute
   ApiChannelCountersRoute: typeof ApiChannelCountersRoute
+  ApiClientConversationRoute: typeof ApiClientConversationRoute
   ApiClientSnapshotRoute: typeof ApiClientSnapshotRoute
   ApiClientTimelineRoute: typeof ApiClientTimelineRoute
   ApiClientsListRoute: typeof ApiClientsListRoute
@@ -1451,6 +1464,13 @@ declare module '@tanstack/react-router' {
       path: '/api/channel-counters'
       fullPath: '/api/channel-counters'
       preLoaderRoute: typeof ApiChannelCountersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/client-conversation': {
+      id: '/api/client-conversation'
+      path: '/api/client-conversation'
+      fullPath: '/api/client-conversation'
+      preLoaderRoute: typeof ApiClientConversationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/client-snapshot': {
@@ -2053,6 +2073,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCallNowRoute: ApiCallNowRoute,
   ApiCallReportsRoute: ApiCallReportsRoute,
   ApiChannelCountersRoute: ApiChannelCountersRoute,
+  ApiClientConversationRoute: ApiClientConversationRoute,
   ApiClientSnapshotRoute: ApiClientSnapshotRoute,
   ApiClientTimelineRoute: ApiClientTimelineRoute,
   ApiClientsListRoute: ApiClientsListRoute,
