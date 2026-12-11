@@ -39,11 +39,15 @@ export function AppShell({
   subtitle,
   actions,
   children,
+  fill = false,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
   children: ReactNode;
+  /** The page fills the screen and scrolls inside its own panes (the Messages inbox): no page scrollbar, and the AI
+   * assistant opens from the header so it covers nothing. */
+  fill?: boolean;
 }) {
   const loc = useRouterState({ select: (st) => st.location });
   const group = groupFor(loc.pathname);
@@ -51,7 +55,7 @@ export function AppShell({
     ? activeTab(group, loc.pathname, loc.search as Record<string, unknown>)
     : undefined;
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className={`flex bg-background ${fill ? "h-dvh overflow-hidden" : "min-h-screen"}`}>
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-ink px-4 py-5 lg:flex">
         <Link to="/" className="mb-8 flex items-center gap-3 px-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
@@ -107,22 +111,45 @@ export function AppShell({
         </a>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 border-b border-border bg-background/85 px-5 py-4 backdrop-blur md:px-8">
+      <div className={`flex min-w-0 flex-1 flex-col ${fill ? "min-h-0" : ""}`}>
+        <header
+          className={
+            fill
+              ? "z-10 shrink-0 border-b border-border bg-background px-4 py-2.5 md:px-6"
+              : "sticky top-0 z-10 border-b border-border bg-background/85 px-5 py-4 backdrop-blur md:px-8"
+          }
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-bold md:text-2xl">{title}</h1>
-              {subtitle ? <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p> : null}
+              {subtitle ? (
+                <p
+                  className={`mt-0.5 text-sm text-muted-foreground ${fill ? "hidden md:block" : ""}`}
+                >
+                  {subtitle}
+                </p>
+              ) : null}
             </div>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">
+            <div
+              className={`flex items-center gap-3 ${fill ? "w-full min-w-0 justify-end md:w-auto" : ""}`}
+            >
+              <div
+                className={`items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success ${fill ? "hidden shrink-0 sm:flex" : "flex"}`}
+              >
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
                 Live
               </div>
               {actions}
+              {fill ? (
+                <AssistantBoundary>
+                  <Assistant inHeader />
+                </AssistantBoundary>
+              ) : null}
             </div>
           </div>
-          <nav className="mt-3 flex gap-1 overflow-x-auto lg:hidden">
+          <nav
+            className={`flex gap-1 overflow-x-auto [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
+          >
             {NAV_GROUPS.map((g) => (
               <Link
                 key={g.id}
@@ -142,7 +169,7 @@ export function AppShell({
           </nav>
           {group && group.tabs.length > 1 ? (
             <nav
-              className="mt-3 flex gap-1.5 overflow-x-auto"
+              className={`flex gap-1.5 overflow-x-auto [scrollbar-width:none] ${fill ? "mt-2" : "mt-3"}`}
               role="tablist"
               aria-label={group.label}
             >
@@ -161,10 +188,16 @@ export function AppShell({
             </nav>
           ) : null}
         </header>
-        <main className="flex-1 px-5 pb-24 pt-6 md:px-8">{children}</main>
-        <AssistantBoundary>
-          <Assistant />
-        </AssistantBoundary>
+        {fill ? (
+          <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+        ) : (
+          <>
+            <main className="flex-1 px-5 pb-24 pt-6 md:px-8">{children}</main>
+            <AssistantBoundary>
+              <Assistant />
+            </AssistantBoundary>
+          </>
+        )}
       </div>
     </div>
   );

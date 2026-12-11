@@ -62,7 +62,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "SMS", to: "/sms" },
       { label: "Viber", to: "/viber" },
       { label: "WhatsApp", to: "/whatsapp" },
-      { label: "Voice", to: "/voice" },
+      { label: "Calls", to: "/voice" },
       { label: "Notifications", to: "/notifications" },
     ],
     has: exact(

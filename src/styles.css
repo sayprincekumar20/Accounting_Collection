@@ -47,6 +47,13 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  /* Badge pairs that keep at least 4.5:1 at 12 px: waiting (amber), danger (red), AI (purple, so red means a problem). */
+  --color-warning-soft: #fcefd6;
+  --color-warning-strong: #7a5200;
+  --color-danger-soft: #fbe4e2;
+  --color-danger-strong: #9a2420;
+  --color-ai-soft: #f1e8f7;
+  --color-ai-strong: #5b3b7a;
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -1003,6 +1003,7 @@ export function ReplyComposer({
             type="button"
             className={pill}
             disabled={!threadId}
+            title={threadId ? undefined : "Only for an email thread: this reply starts a new email"}
             onClick={() => {
               selectEmailMode("replyAll");
               setEmailOpen(true);
@@ -1014,6 +1015,7 @@ export function ReplyComposer({
             type="button"
             className={pill}
             disabled={!threadId}
+            title={threadId ? undefined : "Only for an email thread: this reply starts a new email"}
             onClick={() => {
               selectEmailMode("forward");
               setEmailOpen(true);
@@ -1157,6 +1159,11 @@ export function ReplyComposer({
                   key={mode}
                   type="button"
                   disabled={!threadId && mode !== "reply"}
+                  title={
+                    !threadId && mode !== "reply"
+                      ? "Only for an email thread: this reply starts a new email"
+                      : undefined
+                  }
                   aria-pressed={emailMode === mode}
                   onClick={() => selectEmailMode(mode)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
