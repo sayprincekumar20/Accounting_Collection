@@ -142,7 +142,8 @@ const saveConvos = (c: Convo[]) => {
   }
 };
 
-export function Assistant() {
+/** `inHeader`: the launcher sits in the page header instead of floating over the page (pages that fill the screen). */
+export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -625,9 +626,14 @@ export function Assistant() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open the AI assistant"
-        className="fixed bottom-5 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90"
+        title="AI assistant"
+        className={
+          inHeader
+            ? "flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90"
+            : "fixed bottom-5 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90"
+        }
       >
-        <Bot className="h-6 w-6" />
+        <Bot className={inHeader ? "h-4 w-4" : "h-6 w-6"} />
       </button>
     );
 

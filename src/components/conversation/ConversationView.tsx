@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReplyComposer } from "@/components/collections/ReplyComposer";
 import { getHandlerName } from "@/lib/handler-name";
+import { plural, splitQuoted } from "@/lib/inbox-format";
 import {
   eventLabel,
   groupByDay,
@@ -26,10 +27,10 @@ const CHANNELS = [
 ] as const;
 
 const TONE: Record<string, string> = {
-  reminder: "border-border bg-secondary text-secondary-foreground",
+  reminder: "border-border bg-card text-foreground",
   client: "border-border bg-muted text-foreground",
-  ai: "border-primary/20 bg-primary/10 text-foreground",
-  ai_draft: "border-dashed border-primary/40 bg-background text-foreground",
+  ai: "border-ai-strong/15 bg-ai-soft text-foreground",
+  ai_draft: "border-dashed border-ai-strong/50 bg-background text-foreground",
   ar: "border-transparent bg-primary text-primary-foreground",
   call: "border-border bg-muted text-foreground",
 };
@@ -45,11 +46,15 @@ export function ConversationView({
   clientName,
   phone,
   email,
+  pane = false,
 }: {
   clientId: string;
   clientName?: string;
   phone?: string;
   email?: string;
+  /** Shown as the inbox's right pane: fills its height, messages scroll on their own (opening at the newest), the
+   * reply box stays at the bottom, and there is no channel filter (the inbox list has the one channel filter). */
+  pane?: boolean;
 }) {
   const qc = useQueryClient();
   const [channel, setChannel] = useState("");
@@ -78,6 +83,14 @@ export function ConversationView({
   const toPhone = phone ?? contact.data?.phone ?? "";
   const toEmail = email ?? contact.data?.email ?? "";
 
+  // Open at the newest message.
+  const scroller = useRef<HTMLDivElement>(null);
+  const count = data?.events.length ?? 0;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight });
+  }, [count, channel]);
+
   if (isLoading)
     return <p className="p-4 text-sm text-muted-foreground">Loading the conversation…</p>;
   if (error || !data)
@@ -87,10 +100,10 @@ export function ConversationView({
   const now = data.now;
   const facts = [
     now.waiting_since ? `Client waiting for an answer for ${ago(now.waiting_since)}` : "",
-    now.open_escalations ? `${now.open_escalations} open escalation(s)` : "",
+    now.open_escalations ? plural(now.open_escalations, "open escalation") : "",
     now.active_promise ? `Promised to pay by ${now.active_promise.date}` : "",
-    now.holds ? `${now.holds} on hold while we verify` : "",
-    now.drafts_waiting ? `${now.drafts_waiting} AI draft(s) to review` : "",
+    now.holds ? `${plural(now.holds, "promise")} on hold while we verify` : "",
+    now.drafts_waiting ? `${plural(now.drafts_waiting, "AI draft")} to review` : "",
     now.last_failed_send ? `Last send failed ${ago(now.last_failed_send)} ago` : "",
   ].filter(Boolean);
 
@@ -102,17 +115,29 @@ export function ConversationView({
     });
     await qc.invalidateQueries({ queryKey: key });
   };
+  // Reply on the latest email thread with its subject ("Re: ..."), so Reply all and Forward work too.
+  const lastEmail = [...data.events]
+    .reverse()
+    .find((e) => e.channel === "email" && e.detail["thread_id"]);
+  const lastSubject = String(
+    [...data.events].reverse().find((e) => e.channel === "email" && e.detail["subject"])?.detail[
+      "subject"
+    ] ?? "",
+  );
+  const replySubject = lastSubject
+    ? `Re: ${lastSubject.replace(/^(?:(?:re|fwd?):\s*)+/i, "")}`
+    : "";
   const composerChannel = draft
     ? replyChannel(data.events, draft.channel)
     : replyChannel(data.events, channel);
 
   return (
-    <div className="flex flex-col">
-      <div className="border-b border-border px-4 py-2.5 text-sm">
+    <div className={pane ? "flex h-full flex-col" : "flex flex-col"}>
+      <div className="shrink-0 border-b border-border px-4 py-2.5 text-sm">
         <span className="font-semibold">Now: </span>
         {facts.length ? facts.join(" · ") : "Nothing waiting on us."}
       </div>
-      <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2">
+      <div className={pane ? "hidden" : "flex flex-wrap gap-1.5 border-b border-border px-4 py-2"}>
         {CHANNELS.map(([id, label]) => (
           <button
             key={id}
@@ -128,29 +153,37 @@ export function ConversationView({
           </button>
         ))}
       </div>
-      <ol className="space-y-5 p-4">
-        {events.length === 0 ? (
-          <li className="text-sm text-muted-foreground">Nothing here yet.</li>
-        ) : null}
-        {groupByDay(events).map((g) => (
-          <li key={g.day}>
-            <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {g.day}
-            </p>
-            <ul className="space-y-3">
-              {g.events.map((e) => (
-                <Entry
-                  key={e.ref}
-                  e={e}
-                  onUse={(id, text) => setDraft({ id, text, channel: e.channel })}
-                  onDismiss={dismiss}
-                />
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
-      <div className="border-t border-border p-4">
+      <div ref={scroller} className={pane ? "min-h-0 flex-1 overflow-y-auto" : ""}>
+        <ol className="space-y-5 p-4">
+          {events.length === 0 ? (
+            <li className="text-sm text-muted-foreground">Nothing here yet.</li>
+          ) : null}
+          {groupByDay(events).map((g) => (
+            <li key={g.day}>
+              <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {g.day}
+              </p>
+              <ul className="space-y-3">
+                {g.events.map((e) => (
+                  <Entry
+                    key={e.ref}
+                    e={e}
+                    onUse={(id, text) => setDraft({ id, text, channel: e.channel })}
+                    onDismiss={dismiss}
+                  />
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div
+        className={
+          pane
+            ? "max-h-[60%] shrink-0 overflow-y-auto border-t border-border p-3"
+            : "border-t border-border p-4"
+        }
+      >
         <ReplyComposer
           key={`${draft ? `draft-${draft.id}` : composerChannel}-${toEmail}`}
           channel={composerChannel}
@@ -161,6 +194,8 @@ export function ConversationView({
           clientName={clientName ?? ""}
           email={toEmail}
           phone={toPhone}
+          {...(lastEmail ? { threadId: String(lastEmail.detail["thread_id"]) } : {})}
+          {...(replySubject ? { subject: replySubject } : {})}
           onSent={() => {
             setDraft(null);
             void qc.invalidateQueries({ queryKey: key });
@@ -182,7 +217,7 @@ function Entry({
 }) {
   const status = statusLabel(e.status);
   const statusTag = status ? (
-    <span className={BAD.has(e.status) ? "font-semibold text-warning" : ""}>{status}</span>
+    <span className={BAD.has(e.status) ? "font-semibold text-warning-strong" : ""}>{status}</span>
   ) : null;
   const head = (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -211,7 +246,9 @@ function Entry({
   }
 
   const outbound = e.kind !== "client" && e.kind !== "call";
-  const { text, files } = splitFiles(e.text);
+  const { text: whole, files } = splitFiles(e.text);
+  const { body, quoted } = e.channel === "email" ? splitQuoted(whole) : { body: whole, quoted: "" };
+  const text = body || (quoted ? "" : whole);
   const draftId = Number(e.detail["draft_id"]) || 0;
   return (
     <li className={`flex flex-col gap-1 ${outbound ? "items-end" : "items-start"}`}>
@@ -222,6 +259,14 @@ function Entry({
           className={`max-w-[85%] whitespace-pre-wrap rounded-xl border px-3.5 py-2.5 text-sm ${TONE[e.kind] ?? TONE["client"]}`}
         >
           {text}
+          {quoted ? <Quoted text={quoted} /> : null}
+        </div>
+      ) : quoted ? (
+        <div
+          data-bubble
+          className="max-w-[85%] rounded-xl border border-border px-3.5 py-2 text-sm"
+        >
+          <Quoted text={quoted} />
         </div>
       ) : null}
       {files.length ? (
@@ -244,7 +289,7 @@ function Entry({
           <button
             type="button"
             className="rounded-md bg-primary px-2.5 py-1 font-medium text-primary-foreground"
-            onClick={() => onUse(draftId, text)}
+            onClick={() => onUse(draftId, whole)}
           >
             Use as reply
           </button>
@@ -258,5 +303,22 @@ function Entry({
         </div>
       ) : null}
     </li>
+  );
+}
+
+function Quoted({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="text-xs font-semibold underline opacity-80"
+      >
+        {open ? "Hide quoted text" : "Show quoted text"}
+      </button>
+      {open ? <p className="mt-1 whitespace-pre-wrap text-xs opacity-75">{text}</p> : null}
+    </div>
   );
 }

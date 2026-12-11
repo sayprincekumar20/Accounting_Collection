@@ -5,10 +5,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/components/collections/ReplyComposer", () => ({
-  ReplyComposer: (p: { channel: string; clientId?: string; prefill?: string; draftId?: number }) =>
+  ReplyComposer: (p: {
+    channel: string;
+    clientId?: string;
+    prefill?: string;
+    draftId?: number;
+    threadId?: string;
+    subject?: string;
+  }) =>
     createElement(
       "div",
-      { "data-testid": "composer" },
+      { "data-testid": "composer", "data-thread": `${p.threadId ?? ""}|${p.subject ?? ""}` },
       `${p.channel}|${p.clientId}|${p.prefill ?? ""}|${p.draftId ?? ""}`,
     ),
 }));
@@ -154,6 +161,33 @@ describe("ConversationView", () => {
       expect(screen.getByTestId("composer").textContent).toBe(
         "viber|ZOHO FORM TEST ACCOUNT___1|Draft answer here|7",
       ),
+    );
+  });
+  it("folds quoted email text, and replies on the email thread with Re: subject", async () => {
+    const quotedEmail = ev({
+      channel: "email",
+      text: "Paid na po.\n\nOn Tue, 10 Dec 2026 at 9:00 AM AR <ar@x.co> wrote:\n> old text",
+      detail: { subject: "RE: Statement of account", thread_id: "t-9" },
+      at: "2026-12-11T03:00:00+00:00",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ...timeline,
+          events: [...timeline.events, quotedEmail],
+          now: { ...timeline.now, open_escalations: 2 },
+        }),
+      ),
+    );
+    show();
+    await screen.findByText("Paid na po.");
+    expect(screen.queryByText(/old text/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
+    expect(screen.getByText(/old text/)).toBeTruthy();
+    expect(screen.getByText(/2 open escalations/)).toBeTruthy();
+    expect(screen.getByTestId("composer").getAttribute("data-thread")).toBe(
+      "t-9|Re: Statement of account",
     );
   });
 });

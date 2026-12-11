@@ -2,18 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts }),
   Link: ({ children }: { children: ReactNode }) => createElement("a", null, children),
 }));
 vi.mock("@/components/AppShell", () => ({
-  AppShell: ({ children, actions }: { children: ReactNode; actions?: ReactNode }) =>
+  AppShell: ({ children, actions }: { children: ReactNode; actions?: ReactNode; fill?: boolean }) =>
     createElement("div", null, actions, children),
 }));
 vi.mock("@/components/conversation/ConversationView", () => ({
-  ConversationView: (p: { clientId: string }) =>
+  ConversationView: (p: { clientId: string; onBack?: () => void }) =>
     createElement("div", { "data-testid": "panel" }, `conversation of ${p.clientId}`),
 }));
 const { Route } = await import("../src/routes/conversations");
@@ -44,8 +44,9 @@ const row = (id: string, over: Record<string, unknown>) => ({
 });
 const items = [
   row("Bravo", { last: last("ai", "AI answered") }),
-  row("Alpha", { waiting_since: "2026-12-10T01:00:00+00:00", open_escalations: 1 }),
+  row("ALPHA TRADING INC.", { waiting_since: "2026-12-10T01:00:00+00:00", open_escalations: 1 }),
   row("Charlie", { drafts_waiting: 2, last: last("ai_draft", "a draft", "email") }),
+  row("Delta", { match: "…invoice 29092, we paid", last: last("client", "older words") }),
 ];
 let urls: string[] = [];
 
@@ -56,10 +57,13 @@ beforeEach(() => {
     vi.fn(async (url: string) => {
       urls.push(String(url));
       const state = new URL(String(url), "https://d.example").searchParams.get("state");
-      const shown = state === "drafts" ? items.filter((i) => i.drafts_waiting) : items;
+      const q = new URL(String(url), "https://d.example").searchParams.get("q");
+      const shown =
+        q === "zzqx" ? [] : state === "drafts" ? items.filter((i) => i.drafts_waiting) : items;
       return Response.json({
         items: shown,
         counts: { waiting: 1, escalated: 1, drafts: 1, promised: 0, failed: 0 },
+        total: shown.length,
       });
     }),
   );
@@ -77,26 +81,78 @@ const show = () =>
     ),
   );
 
+beforeEach(() => {
+  try {
+    localStorage.clear();
+  } catch {
+    /* no storage */
+  }
+});
+
 describe("Messages: all clients", () => {
-  it("one row per client, those waiting for us first", async () => {
+  it("clients waiting on AR in their own section first, names readable", async () => {
     show();
-    await screen.findByText("Alpha");
+    await screen.findByText("Alpha Trading Inc.");
+    expect(screen.getByRole("heading", { name: "Needs reply (1)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "All conversations" })).toBeTruthy();
     const names = screen
       .getAllByTestId("conv-row")
       .map((r) => within(r).getByTestId("name").textContent);
-    expect(names).toEqual(["Alpha", "Bravo", "Charlie"]);
+    expect(names).toEqual(["Alpha Trading Inc.", "Bravo", "Charlie", "Delta"]);
   });
-  it("a card filters to its clients", async () => {
+  it("each row shows a date, with the full date on hover", async () => {
     show();
-    await screen.findByText("Alpha");
-    fireEvent.click(screen.getByRole("button", { name: /AI drafts/ }));
+    await screen.findByText("Bravo");
+    const time = within(screen.getAllByTestId("conv-row")[1]!).getByTestId("when");
+    expect(time.getAttribute("title")).toMatch(/2026/);
+    expect(time.getAttribute("datetime")).toBe("2026-12-11T01:00:00+00:00");
+  });
+  it("a stat chip filters to its clients, zero stats are hidden", async () => {
+    show();
+    await screen.findByText("Bravo");
+    expect(screen.queryByRole("button", { name: /promise/i })).toBeNull();
+    const chip = screen.getByRole("button", { name: /AI draft to review/ });
+    fireEvent.click(chip);
     await screen.findByText("a draft");
     expect(urls.at(-1)).toContain("state=drafts");
-    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /AI draft to review/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.queryByText("Bravo")).toBeNull();
   });
-  it("clicking a row opens the client's conversation beside the list", async () => {
+  it("one channel filter on the list, Calls not Voice", async () => {
+    show();
+    await screen.findByText("Bravo");
+    fireEvent.click(screen.getByRole("radio", { name: "Calls" }));
+    await waitFor(() => expect(urls.at(-1)).toContain("channel=voice"));
+    expect(screen.queryByRole("combobox", { name: "Channel" })).toBeNull();
+  });
+  it("search says what matched in the messages, and an empty result offers to clear it", async () => {
+    show();
+    await screen.findByText("…invoice 29092, we paid");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search clients" }), {
+      target: { value: "zzqx" },
+    });
+    await waitFor(() => expect(urls.at(-1)).toContain("q=zzqx"), { timeout: 2000 });
+    await screen.findByText(/No clients match/);
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    await screen.findByText("Bravo");
+  });
+  it("clicking a row marks it selected and opens the conversation beside the list", async () => {
     show();
     fireEvent.click(await screen.findByText("Bravo"));
     expect(screen.getByTestId("panel").textContent).toBe("conversation of Bravo___1");
+    const row = screen.getAllByTestId("conv-row")[1]!;
+    expect(within(row).getByRole("button").getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Back to all clients" }));
+    expect(screen.queryByTestId("panel")).toBeNull();
+  });
+  it("a client who wrote last is unread until opened", async () => {
+    show();
+    await screen.findByText("Delta");
+    const delta = () => screen.getAllByTestId("conv-row")[3]!;
+    expect(within(delta()).getByLabelText("Unread")).toBeTruthy();
+    fireEvent.click(within(delta()).getByRole("button"));
+    expect(within(delta()).queryByLabelText("Unread")).toBeNull();
   });
 });
