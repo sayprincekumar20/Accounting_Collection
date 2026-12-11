@@ -8,11 +8,8 @@ import { useAccountFilter } from "@/components/collections/AccountFilters";
 import { useState, useEffect, useMemo } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
-import {
-  LogFilterBar,
-  matchesLogFilters,
-  useLogFilters,
-} from "@/components/collections/LogFilters";
+import { LogFilterBar } from "@/components/collections/LogFilters";
+import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { Panel, StatusPill, RefreshButton } from "@/components/collections/Bits";
 
 export const Route = createFileRoute("/clients/")({

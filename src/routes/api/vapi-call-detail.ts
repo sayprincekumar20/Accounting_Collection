@@ -6,6 +6,7 @@ import {
   extractClientName,
   extractSummaryAndSatisfaction,
   parseTranscript,
+  type VapiCall,
 } from "@/lib/vapi-server";
 
 // Direct Vapi API call — replaces the old N8N_WEBHOOK_BASE_URL proxy.
@@ -25,7 +26,20 @@ export const Route = createFileRoute("/api/vapi-call-detail")({
             });
           }
 
-          const call = await vapiFetch<any>(`/call/${encodeURIComponent(callId)}`);
+          const call = await vapiFetch<
+            VapiCall & {
+              id: string;
+              startedAt?: string;
+              createdAt?: string;
+              endedAt?: string;
+              customer?: { number?: string };
+              status?: string;
+              endedReason?: string;
+              cost?: number;
+              recordingUrl?: string;
+              artifact?: { recordingUrl?: string } | null;
+            }
+          >(`/call/${encodeURIComponent(callId)}`);
           const { callSummary, satisfaction } = extractSummaryAndSatisfaction(call);
 
           const startedAt = call.startedAt || call.createdAt || "";

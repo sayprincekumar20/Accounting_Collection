@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, withDaySeparators } from "../src/components/collections/ChatScroll";
+import { dayLabel, withDaySeparators } from "../src/lib/chat-scroll";
 
 const at = (iso: string) => new Date(iso).getTime();
 const days = (list: { at: number }[]) =>

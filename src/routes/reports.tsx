@@ -7,7 +7,8 @@ import { AppShell } from "@/components/AppShell";
 import { BatchReports } from "@/components/reports/BatchReports";
 import { PeriodReports } from "@/components/reports/PeriodReports";
 import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
-import { LogFilterBar, useLogFilters } from "@/components/collections/LogFilters";
+import { LogFilterBar } from "@/components/collections/LogFilters";
+import { useLogFilters } from "@/lib/log-filters";
 
 export const Route = createFileRoute("/reports")({
   head: () => ({

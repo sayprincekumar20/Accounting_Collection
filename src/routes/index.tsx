@@ -4,11 +4,8 @@ import { SkeletonCards } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
 import { useMemo, useRef } from "react";
-import {
-  LogFilterBar,
-  matchesLogFilters,
-  useLogFilters,
-} from "@/components/collections/LogFilters";
+import { LogFilterBar } from "@/components/collections/LogFilters";
+import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { AppShell } from "@/components/AppShell";
 import { ArInsights } from "@/components/collections/ArInsights";
 import {

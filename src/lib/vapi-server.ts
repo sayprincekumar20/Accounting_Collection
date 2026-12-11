@@ -13,7 +13,37 @@ async function authHeaders() {
   return { Authorization: `Bearer ${(await getEnv("VAPI_PRIVATE_KEY")) || ""}` };
 }
 
-export async function vapiFetch<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+/** The parts of a Vapi call object this dashboard reads (Vapi sends much more). */
+type Vars = { client_id?: string; client_name?: string; [k: string]: unknown };
+interface VapiScores {
+  summary?: string;
+  satisfaction_clarity?: number | null;
+  satisfaction_tone?: number | null;
+  satisfaction_resolution?: number | null;
+  satisfaction_overall?: number | null;
+  clarity?: number | null;
+  tone?: number | null;
+  resolution?: number | null;
+  overall?: number | null;
+}
+interface VapiMessage {
+  role?: string;
+  message?: unknown;
+}
+export interface VapiCall {
+  assistantOverrides?: { variableValues?: Vars } | null;
+  variableValues?: Vars | null;
+  metadata?: Vars | null;
+  artifact?: {
+    structuredOutputs?: Record<string, { result?: VapiScores | null } | null> | null;
+    messages?: VapiMessage[] | null;
+    transcript?: string | null;
+  } | null;
+  analysis?: { summary?: string; structuredData?: VapiScores | null } | null;
+  transcript?: string | null;
+}
+
+export async function vapiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${VAPI_API}${path}`, {
     ...init,
     headers: { ...(await authHeaders()), ...(init.headers || {}) },
@@ -32,7 +62,7 @@ export async function vapiFetch<T = any>(path: string, init: RequestInit = {}): 
  * VERIFY against one real call payload from your Vapi dashboard before trusting
  * this in production; adjust the lookup chain if the actual key differs.
  */
-export function extractClientId(call: any): string {
+export function extractClientId(call: VapiCall | null | undefined): string {
   return (
     call?.assistantOverrides?.variableValues?.client_id ||
     call?.variableValues?.client_id ||
@@ -41,7 +71,7 @@ export function extractClientId(call: any): string {
   );
 }
 
-export function extractClientName(call: any): string {
+export function extractClientName(call: VapiCall | null | undefined): string {
   return (
     call?.assistantOverrides?.variableValues?.client_name ||
     call?.variableValues?.client_name ||
@@ -59,15 +89,20 @@ export function extractClientName(call: any): string {
  * call.analysis.summary for these calls; the summary lives inside this same
  * structured output alongside the scores, not on the analysis object at all.
  */
-export function extractSummaryAndSatisfaction(call: any): {
+export function extractSummaryAndSatisfaction(call: VapiCall | null | undefined): {
   callSummary: string | undefined;
-  satisfaction: { clarity: number | null; tone: number | null; resolution: number | null; overall: number | null } | null;
+  satisfaction: {
+    clarity: number | null;
+    tone: number | null;
+    resolution: number | null;
+    overall: number | null;
+  } | null;
 } {
   const structuredOutputs = call?.artifact?.structuredOutputs;
-  let result: any = null;
+  let result: VapiScores | null = null;
   if (structuredOutputs && typeof structuredOutputs === "object") {
     for (const value of Object.values(structuredOutputs)) {
-      const r = (value as any)?.result;
+      const r = value?.result;
       if (r && typeof r === "object") {
         result = r;
         break;
@@ -107,27 +142,40 @@ export function extractSummaryAndSatisfaction(call: any): {
  * earlier (unverified) approach and is why the transcript viewer was
  * coming back empty.
  */
-export function parseTranscript(call: any): { role: "assistant" | "client"; text: string }[] {
+export function parseTranscript(
+  call: VapiCall | null | undefined,
+): { role: "assistant" | "client"; text: string }[] {
   const messages = call?.artifact?.messages;
   if (Array.isArray(messages) && messages.length > 0) {
-    return messages
-      .filter((m: any) => m?.message && typeof m.message === "string" && m.message.trim().length > 0)
-      // "system" is the instructions given TO the assistant, not something spoken during
-      // the call - it must never appear in the transcript. Same for tool/function call
-      // messages, which aren't spoken dialogue either.
-      .filter((m: any) => {
-        const roleRaw = String(m.role || "").toLowerCase();
-        return roleRaw !== "system" && roleRaw !== "tool" && roleRaw !== "function" && roleRaw !== "tool_calls";
-      })
-      .map((m: any) => {
-        const roleRaw = String(m.role || "").toLowerCase();
-        const role: "assistant" | "client" = roleRaw === "bot" || roleRaw === "assistant" ? "assistant" : "client";
-        return { role, text: m.message.trim() };
-      });
+    return (
+      messages
+        .filter(
+          (m): m is VapiMessage & { message: string } =>
+            typeof m?.message === "string" && m.message.trim().length > 0,
+        )
+        // "system" is the instructions given TO the assistant, not something spoken during
+        // the call - it must never appear in the transcript. Same for tool/function call
+        // messages, which aren't spoken dialogue either.
+        .filter((m) => {
+          const roleRaw = String(m.role || "").toLowerCase();
+          return (
+            roleRaw !== "system" &&
+            roleRaw !== "tool" &&
+            roleRaw !== "function" &&
+            roleRaw !== "tool_calls"
+          );
+        })
+        .map((m) => {
+          const roleRaw = String(m.role || "").toLowerCase();
+          const role: "assistant" | "client" =
+            roleRaw === "bot" || roleRaw === "assistant" ? "assistant" : "client";
+          return { role, text: m.message.trim() };
+        })
+    );
   }
 
   // Fallback: some older calls may only have the flat transcript string.
-  const transcript: string | undefined = call?.transcript || call?.artifact?.transcript;
+  const transcript = call?.transcript || call?.artifact?.transcript || undefined;
   if (!transcript) return [];
 
   const lines = transcript.split("\n").filter((l: string) => l.trim().length > 0);
@@ -136,7 +184,8 @@ export function parseTranscript(call: any): { role: "assistant" | "client"; text
     const match = line.match(/^(AI|Assistant|User|Customer|Client|Bot)\s*:\s*(.*)$/i);
     if (match) {
       const roleRaw = match[1]?.toLowerCase() || "";
-      const role: "assistant" | "client" = roleRaw === "ai" || roleRaw === "assistant" || roleRaw === "bot" ? "assistant" : "client";
+      const role: "assistant" | "client" =
+        roleRaw === "ai" || roleRaw === "assistant" || roleRaw === "bot" ? "assistant" : "client";
       turns.push({ role, text: (match[2] || "").trim() });
     } else if (turns.length > 0) {
       const last = turns[turns.length - 1];

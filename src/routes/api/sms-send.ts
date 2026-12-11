@@ -7,7 +7,11 @@ export const Route = createFileRoute("/api/sms-send")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const body = (await request.json()) as { phone?: string; message?: string; clientId?: string };
+          const body = (await request.json()) as {
+            phone?: string;
+            message?: string;
+            clientId?: string;
+          };
           const phone = String(body.phone || "").trim();
           const message = String(body.message || "").trim();
 
@@ -20,10 +24,13 @@ export const Route = createFileRoute("/api/sms-send")({
 
           const phoneId = (await getEnv("TELERIVET_SMS_PHONE_ID")) || "";
           if (!phoneId) {
-            return new Response(JSON.stringify({ error: "TELERIVET_SMS_PHONE_ID is not configured" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
+            return new Response(
+              JSON.stringify({ error: "TELERIVET_SMS_PHONE_ID is not configured" }),
+              {
+                status: 400,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
           }
 
           const sent = await sendTelerivetMessage({
