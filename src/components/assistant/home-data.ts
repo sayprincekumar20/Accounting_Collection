@@ -16,8 +16,13 @@ export interface HomeHealthEvent {
   suggested_fix: string;
   last_seen: string;
 }
+export type { MorningBrief } from "@/lib/assistant/brief";
+import type { MorningBrief } from "@/lib/assistant/brief";
+
 export interface HomeData {
   today: string;
+  /** The morning brief: only while the reminder engine runs on the backend. */
+  brief?: MorningBrief | null;
   stats: {
     overdue_accounts: number | null;
     open_escalations: number | null;
@@ -50,5 +55,6 @@ export const EXAMPLE_COMMANDS: { label: string; prompt: string }[] = [
     label: "Check workflows",
     prompt: "Check the workflows and tell me what needs attention and what to do.",
   },
-  { label: "Show AR reports", prompt: "List the latest AR reports." },
+  { label: "Who is due today", prompt: "Who is due for a text or a call today, and why that day?" },
+  { label: "This week's report", prompt: "Give me this week's report compared with last week." },
 ];

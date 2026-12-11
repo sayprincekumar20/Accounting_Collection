@@ -77,7 +77,7 @@ function invoicesOf(c: Row): Invoice[] {
   return out;
 }
 
-async function loadCore() {
+export async function loadCore() {
   const [clients, approvals, queue] = await Promise.all([
     rows(T.clients),
     rows(T.approvals),
@@ -111,7 +111,7 @@ async function loadCore() {
 }
 
 /** Find one client by id or (part of) name among active clients. */
-function findClient(active: Row[], ref: string): Row | undefined {
+export function findClient(active: Row[], ref: string): Row | undefined {
   const r = ref.trim().toLowerCase();
   return (
     active.find((c) => s(c["client_id"]).toLowerCase() === r) ||
@@ -945,3 +945,4 @@ registerAction({
 
 // Escalations + system notifications: diagnose, recover, record (kept as two separate kinds).
 import "./issue-tools";
+import "./client-engine-tools";

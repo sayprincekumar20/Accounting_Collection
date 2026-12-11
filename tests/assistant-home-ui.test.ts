@@ -84,3 +84,26 @@ describe("AssistantHome", () => {
     expect(html).toContain("Today&#x27;s priorities");
   });
 });
+
+describe("AssistantHome: morning brief", () => {
+  const brief = {
+    today: "2026-12-11",
+    due_today: [{ client: "Today Co", text: "PENDING", call: "WAITING_SCHEDULE" }],
+    not_reached: [{ client: "Hard To Reach", reason: "no answer", attempts: 3 }],
+    new_escalations: [{ client: "New Case", reason: "paid claim" }],
+    drafts_waiting: 2,
+  };
+  it("shows who is due today, calls not reached, new escalations and replies waiting", () => {
+    const html = render({ data: { ...data, brief } });
+    expect(html).toContain("Today&#x27;s brief");
+    for (const t of ["Due today", "Today Co", "Not reached by Grace", "Hard To Reach", "New escalations", "New Case", "Replies to review", ">2<"])
+      expect(html).toContain(t);
+  }); // prettier-ignore
+  it("is not shown while the reminder engine is not on the backend", () => {
+    expect(render({})).not.toContain("Today&#x27;s brief");
+  });
+  it("a source that could not be read shows a dash, not zero", () => {
+    const html = render({ data: { ...data, brief: { ...brief, drafts_waiting: null } } });
+    expect(html).toMatch(/Replies to review[^]*?—/);
+  });
+});

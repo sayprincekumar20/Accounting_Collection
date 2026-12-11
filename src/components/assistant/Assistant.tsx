@@ -330,7 +330,17 @@ export function Assistant() {
               if (Object.keys(search).length) setLogFilters(String(ev["to"]), search);
               void navigate({ to: String(ev["to"]) as "/" });
             } else if (ev["op"] === "refresh") void qc.invalidateQueries();
-            else if (ev["op"] === "reminder" && ev["client_id"]) {
+            else if (ev["op"] === "download_report" && ev["date"]) {
+              const kind = ev["kind"] === "weekly" ? "weekly" : "daily";
+              void import("@/lib/period-report-download")
+                .then((m) => m.downloadPeriodReport(kind, String(ev["date"])))
+                .catch((err: unknown) =>
+                  patchLast((m) => ({
+                    ...m,
+                    content: `${m.content}\n\n_The download failed: ${err instanceof Error ? err.message : String(err)}_`,
+                  })),
+                );
+            } else if (ev["op"] === "reminder" && ev["client_id"]) {
               const ch = String(ev["channel"] ?? "").toUpperCase();
               const reminder: { clientId: string; channel?: ReminderChannel } = {
                 clientId: String(ev["client_id"]),
@@ -729,7 +739,17 @@ export function Assistant() {
                 ) : null}
                 {m.role === "assistant" ? (
                   <div className="assistant-md">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        // Links (a statement preview, a page) open in a new tab: the chat stays where it is.
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noreferrer">
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
                       {m.content || (busy && i === active.messages.length - 1 ? "…" : "")}
                     </ReactMarkdown>
                   </div>

@@ -26,12 +26,15 @@ export interface ActionResult {
   workingSet?: { ids: string[]; label: string };
   /** Optional UI operation for the dashboard (navigate / refresh). */
   ui?: {
-    op: "navigate" | "refresh" | "reminder";
+    op: "navigate" | "refresh" | "reminder" | "download_report";
     to?: string | undefined;
     search?: Record<string, string> | undefined;
     /** op "reminder": open the reminder composer for this client (and channel). */
     client_id?: string | undefined;
     channel?: string | undefined;
+    /** op "download_report": which report the browser downloads as Excel. */
+    kind?: "daily" | "weekly" | undefined;
+    date?: string | undefined;
   };
   /** One line for the audit log. */
   summary: string;
