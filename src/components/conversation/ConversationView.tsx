@@ -164,14 +164,25 @@ export function ConversationView({
                 {g.day}
               </p>
               <ul className="space-y-3">
-                {g.events.map((e) => (
-                  <Entry
-                    key={e.ref}
-                    e={e}
-                    onUse={(id, text) => setDraft({ id, text, channel: e.channel })}
-                    onDismiss={dismiss}
-                  />
-                ))}
+                {g.events.map((e) =>
+                  e.kind === "followup" ? (
+                    <FollowUp
+                      key={e.ref}
+                      e={e}
+                      clientId={clientId}
+                      active={now.call_followup?.queue_id === e.detail["queue_id"]}
+                      phone={toPhone}
+                      onChanged={() => void qc.invalidateQueries()}
+                    />
+                  ) : (
+                    <Entry
+                      key={e.ref}
+                      e={e}
+                      onUse={(id, text) => setDraft({ id, text, channel: e.channel })}
+                      onDismiss={dismiss}
+                    />
+                  ),
+                )}
               </ul>
             </li>
           ))}
@@ -327,5 +338,193 @@ function Quoted({ text }: { text: string }) {
       </button>
       {open ? <p className="mt-1 whitespace-pre-wrap text-xs opacity-75">{text}</p> : null}
     </div>
+  );
+}
+
+const OUTCOMES = [
+  ["talked", "Talked to the client"],
+  ["no_answer", "No answer"],
+  ["promised", "Promised to pay"],
+] as const;
+
+/** Grace's call and its retry went unanswered: a friendly note for AR, never an escalation. */
+function FollowUp({
+  e,
+  clientId,
+  active,
+  phone,
+  onChanged,
+}: {
+  e: ConvEvent;
+  clientId: string;
+  active: boolean;
+  phone: string;
+  onChanged: () => void;
+}) {
+  const [history, setHistory] = useState(false);
+  const [logging, setLogging] = useState(false);
+  const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number][0]>("talked");
+  const [date, setDate] = useState("");
+  const [note, setNote] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const attempts = (e.detail["attempts"] as { at: string; outcome: string; why: string }[]) ?? [];
+  const number = String(e.detail["contact_number"] || phone || "");
+
+  const post = async (url: string, body: Record<string, unknown>, ok: string) => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const j = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
+      if (!r.ok) throw new Error(j.error || j.detail || "That did not work");
+      setMsg(ok);
+      onChanged();
+      return true;
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "That did not work");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="mx-auto w-full max-w-[90%] rounded-xl border border-border bg-card px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="font-semibold text-foreground">Call follow-up</span>
+        <span>{timeOf(e.at)}</span>
+        {!active ? <span>· followed up</span> : null}
+      </div>
+      <p className="mt-1">{e.text}</p>
+      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+        {active && number ? (
+          <a
+            href={`tel:${number.replace(/[^\d+]/g, "")}`}
+            className="rounded-md bg-primary px-2.5 py-1 font-semibold text-primary-foreground"
+          >
+            Call manually
+          </a>
+        ) : null}
+        {active ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setLogging(!logging)}
+              className="rounded-md border border-input px-2.5 py-1 font-semibold"
+            >
+              Log a manual call
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void post(
+                  "/api/engine",
+                  { action: "call-again", id: Number(e.detail["queue_id"]), who: getHandlerName() },
+                  "Grace will call again.",
+                )
+              }
+              className="rounded-md border border-input px-2.5 py-1 font-semibold disabled:opacity-50"
+            >
+              Ask Grace to call again
+            </button>
+          </>
+        ) : null}
+        <button
+          type="button"
+          aria-expanded={history}
+          onClick={() => setHistory(!history)}
+          className="rounded-md border border-input px-2.5 py-1 font-semibold"
+        >
+          Call history
+        </button>
+      </div>
+      {history ? (
+        <ol className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+          {attempts.map((a, k) => (
+            <li key={a.at}>
+              Call {k + 1}:{" "}
+              {new Date(a.at).toLocaleString("en-PH", {
+                timeZone: "Asia/Manila",
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+              {" · "}
+              {a.why ? a.why.replace(/-/g, " ") : "no answer"}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {logging ? (
+        <form
+          className="mt-3 space-y-2 rounded-lg border border-border p-3 text-xs"
+          onSubmit={async (ev) => {
+            ev.preventDefault();
+            const ok = await post(
+              "/api/client-conversation",
+              {
+                action: "manual-call",
+                client_id: clientId,
+                outcome,
+                ...(outcome === "promised" ? { promise_date: date } : {}),
+                note: note.trim(),
+                by: getHandlerName(),
+              },
+              "Call saved.",
+            );
+            if (ok) setLogging(false);
+          }}
+        >
+          <div role="radiogroup" aria-label="How did the call go?" className="flex flex-wrap gap-3">
+            {OUTCOMES.map(([id, label]) => (
+              <label key={id} className="flex items-center gap-1">
+                <input
+                  type="radio"
+                  name={`outcome-${e.ref}`}
+                  checked={outcome === id}
+                  onChange={() => setOutcome(id)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {outcome === "promised" ? (
+            <label className="block">
+              Promised date
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(x) => setDate(x.target.value)}
+                className="ml-2 rounded border border-input px-1.5 py-0.5"
+              />
+            </label>
+          ) : null}
+          <label className="block">
+            Note
+            <textarea
+              value={note}
+              onChange={(x) => setNote(x.target.value)}
+              maxLength={1000}
+              rows={2}
+              className="mt-1 block w-full rounded border border-input px-2 py-1"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy || (outcome === "promised" && !date)}
+            className="rounded-md bg-primary px-3 py-1 font-semibold text-primary-foreground disabled:opacity-50"
+          >
+            Save call
+          </button>
+        </form>
+      ) : null}
+      {msg ? <p className="mt-2 text-xs text-muted-foreground">{msg}</p> : null}
+    </li>
   );
 }

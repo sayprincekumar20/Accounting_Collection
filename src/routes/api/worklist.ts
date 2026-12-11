@@ -12,7 +12,7 @@ const ESCALATIONS = "ANfkZZDIrDuC4RjK";
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
-const STATUSES = ["OPEN", "IN_PROGRESS", "DONE"];
+const STATUSES = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "DONE"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -63,6 +63,7 @@ export const Route = createFileRoute("/api/worklist")({
                   ? s(e["status"]).toUpperCase()
                   : "OPEN",
                 handled_by: s(e["handled_by"]),
+                resolved_by: s(e["resolved_by"]),
                 handled_at: s(e["handled_at"]),
                 ar_note: s(e["ar_note"]),
                 // Full text saved with the escalation (what the client said / the call excerpt) and its type.
@@ -96,7 +97,7 @@ export const Route = createFileRoute("/api/worklist")({
           // Saved through the engine chosen by the switch (n8n 27_Worklist_Update, or the backend). Data only.
           const { updated } = await saveIssueStatus({
             entryId,
-            status: status as "OPEN" | "IN_PROGRESS" | "DONE",
+            status: status as "OPEN" | "IN_PROGRESS" | "WAITING_FOR_CUSTOMER" | "DONE",
             handledBy: s(b.handled_by).trim(),
             note: s(b.note).trim(),
           });

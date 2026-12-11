@@ -100,9 +100,16 @@ function Modal({
 }
 
 const STATUS_TONE: Record<string, string> = {
-  OPEN: "bg-destructive/12 text-destructive",
-  IN_PROGRESS: "bg-warning/15 text-warning",
+  OPEN: "bg-danger-soft text-danger-strong",
+  IN_PROGRESS: "bg-warning-soft text-warning-strong",
+  WAITING_FOR_CUSTOMER: "bg-muted text-foreground",
   DONE: "bg-success/12 text-success",
+};
+const STATUS_WORD: Record<string, string> = {
+  OPEN: "Open",
+  IN_PROGRESS: "In progress",
+  WAITING_FOR_CUSTOMER: "Waiting for customer",
+  DONE: "Resolved",
 };
 const STATE_TONE: Record<string, string> = {
   BROKEN: "bg-destructive/12 text-destructive",
@@ -342,9 +349,10 @@ export function EscalationBadge({
         body: JSON.stringify({ entry_id: e.entry_id, status, handled_by: who, note }),
       });
       if (!r.ok) throw new Error("Saving failed");
-      await qc.invalidateQueries({ queryKey: ["worklist"] });
-      await qc.invalidateQueries({ queryKey: ["client-escalations"] });
-      setMsg(`Saved: ${e.ref ? "Ref " + e.ref : "escalation"} is now ${status.replace("_", " ")}.`);
+      await qc.invalidateQueries(); // every page showing escalations refreshes now
+      setMsg(
+        `Saved: ${e.ref ? "Ref " + e.ref : "escalation"} is now ${STATUS_WORD[status] ?? status}.`,
+      );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Saving failed");
     } finally {
@@ -418,7 +426,7 @@ export function EscalationBadge({
                         <span
                           className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_TONE[e.status] ?? STATUS_TONE["OPEN"]}`}
                         >
-                          {(e.status || "OPEN").replace("_", " ")}
+                          {STATUS_WORD[e.status || "OPEN"] ?? e.status}
                         </span>
                         <span
                           className={
@@ -479,7 +487,7 @@ export function EscalationBadge({
                         onClick={() => void setStatus(e, "DONE")}
                         className="rounded-lg bg-primary px-2.5 py-1 font-semibold text-primary-foreground disabled:opacity-50"
                       >
-                        Mark done
+                        Resolve
                       </button>
                     ) : (
                       <button

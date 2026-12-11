@@ -28,7 +28,7 @@ registerAction({
   params: z.object({
     kind: z.enum(["customer", "system", "both"]).optional(),
     status: z
-      .enum(["OPEN", "IN_PROGRESS", "DONE", "NOT_DONE"])
+      .enum(["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "DONE", "NOT_DONE"])
       .optional()
       .describe("default NOT_DONE"),
     limit: z.number().int().min(1).max(100).optional(),
@@ -118,7 +118,7 @@ registerAction({
   needsConfirmation: true,
   params: z.object({
     issue: z.string().min(3).max(200).describe("Ref or entry id"),
-    status: z.enum(["OPEN", "IN_PROGRESS", "DONE"]),
+    status: z.enum(["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "DONE"]),
     note: z.string().max(600).optional(),
     resolution: z
       .string()

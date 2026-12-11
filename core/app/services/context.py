@@ -1,7 +1,7 @@
 """Storing what clients said, what they promised and what needed a person. Never writes to Zoho or sends anything."""
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -84,35 +84,44 @@ def add_promise(
 
 
 CLOSED = re.compile(r"\b(closed|closing down|close down|out of business|sarado|nagsara|shut down)\b", re.I)
-MERGE_WINDOW = timedelta(minutes=30)
 
 
 def mentions_closed(text: str) -> bool:
     return bool(CLOSED.search(text or ""))
 
 
+ACTIVE = ("open", "in_progress", "waiting_customer")
+
+
 def escalate(
     session: Session, *, actor: str, client_id: str, client_name: str, channel: str, reason: str, summary: str
 ) -> str:
-    """Adds to the client's escalation from the last 30 minutes when there is one, so one conversation is one case for AR
-    (a promise, a flag and a notify in the same call must not become three cases); otherwise opens a new one."""
+    """One case per client issue: while the company has an unresolved escalation this cycle, anything new (any channel) is
+    added to it, so the same issue raised by email and then by Viber is one case for AR. A case waiting for the customer
+    goes back to open when the customer writes. Otherwise a new case is opened."""
     key = company_key(client_id)
-    since = datetime.now(UTC) - MERGE_WINDOW
     cur = session.scalar(
         select(Escalation)
-        .where(Escalation.company_key == key, Escalation.channel == channel, Escalation.status == "open",
-               Escalation.created_at >= since)
+        .where(
+            Escalation.company_key == key,
+            Escalation.status.in_(ACTIVE),
+            Escalation.created_at >= cycle_start(),
+        )
         .order_by(Escalation.id.desc())
-    )  # fmt: skip
+    )
     if cur is None:
         return add_escalation(
             session, actor=actor, client_id=client_id, client_name=client_name, channel=channel, reason=reason,
             summary=summary,
         )  # fmt: skip
-    if summary and summary not in cur.summary:
-        cur.summary = f"{cur.summary}\n{summary}".strip()[:8000]
+    text = summary or reason
+    if text and text not in cur.summary:
+        tag = f"[{channel.upper()}] " if channel and channel.lower() != (cur.channel or "").lower() else ""
+        cur.summary = f"{cur.summary}\n{tag}{text}".strip()[:8000]
+    if cur.status == "waiting_customer":
+        cur.status = "open"
     audit.record(session, actor=actor, action="context.escalation", subject_type="client", subject_id=client_id,
-                 detail={"ref": cur.ref, "merged": True})  # fmt: skip
+                 detail={"ref": cur.ref, "merged": True, "channel": channel})  # fmt: skip
     session.commit()
     return cur.ref
 
@@ -160,6 +169,7 @@ def update_escalation(
     if status:
         row.status = status
         row.resolved_at = datetime.now(UTC) if status == "resolved" else None
+        row.resolved_by = actor[:120] if status == "resolved" else ""
     if assigned_to is not None:
         row.assigned_to = assigned_to
     audit.record(

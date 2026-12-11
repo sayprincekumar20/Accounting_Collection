@@ -120,7 +120,7 @@ def post_escalation(
 
 
 class EscalationPatch(BaseModel):
-    status: Literal["open", "in_progress", "resolved"] | None = None
+    status: Literal["open", "in_progress", "waiting_customer", "resolved"] | None = None
     assigned_to: str | None = Field(default=None, max_length=120)
 
 
@@ -145,7 +145,7 @@ def _esc(e: Escalation) -> dict[str, Any]:
 
 @router.get("/escalations")
 def list_escalations(
-    status: Literal["open", "in_progress", "resolved"] | None = None,
+    status: Literal["open", "in_progress", "waiting_customer", "resolved"] | None = None,
     limit: int = 200,
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:

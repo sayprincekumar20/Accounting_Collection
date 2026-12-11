@@ -213,6 +213,7 @@ function OpenEscalationsBadge() {
       return ((await r.json()).items ?? []) as { status?: string }[];
     },
     refetchInterval: 300000,
+    refetchOnWindowFocus: true,
   });
   const open = (data ?? []).filter((e) => (e.status || "OPEN") !== "DONE").length;
   if (!open) return null;

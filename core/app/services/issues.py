@@ -36,7 +36,11 @@ def update_status(
     if mine is not None:  # an escalation that lives in this backend: no n8n involved
         return _update_own(session, mine, status=status, note=note, actor=actor, dry_run=dry_run, now=now)
     rows = n8n.get_rows("escalations", "entry_id", entry_id)
-    data = status_update_data(status, actor, note, now)
+    legacy = {
+        "RESOLVED": "DONE",
+        "WAITING_FOR_CUSTOMER": "IN_PROGRESS",
+    }  # n8n's table knows only its three statuses
+    data = status_update_data(legacy.get(status.upper(), status), actor, note, now)
     detail = {
         "entry_id": entry_id,
         "from": (rows[0].get("status") if rows else None),
@@ -127,7 +131,13 @@ def record_event(
     return {"ok": True, "dry_run": False}
 
 
-OWN_STATUS = {"OPEN": "open", "IN_PROGRESS": "in_progress", "DONE": "resolved"}
+OWN_STATUS = {
+    "OPEN": "open",
+    "IN_PROGRESS": "in_progress",
+    "WAITING_FOR_CUSTOMER": "waiting_customer",
+    "RESOLVED": "resolved",
+    "DONE": "resolved",  # the dashboard's older name for resolved
+}
 
 
 def _update_own(
@@ -144,8 +154,13 @@ def _update_own(
     }
     if not dry_run:
         row.status = new
-        row.assigned_to = actor[:120]
-        row.ar_note = note[:500]
+        if new != "resolved" or not row.assigned_to:
+            row.assigned_to = actor[
+                :120
+            ]  # whoever works the case owns it; resolving does not change the owner
+        row.resolved_by = actor[:120] if new == "resolved" else ""
+        if note or new == "resolved":
+            row.ar_note = note[:500]
         row.resolved_at = now if new == "resolved" else None
     audit.record(
         session,

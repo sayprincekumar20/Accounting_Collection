@@ -184,7 +184,7 @@ export async function sendReminderViaN8n(input: {
  */
 export async function updateIssueStatus(
   entryId: string,
-  status: "OPEN" | "IN_PROGRESS" | "DONE",
+  status: "OPEN" | "IN_PROGRESS" | "WAITING_FOR_CUSTOMER" | "DONE",
   handledBy: string,
   note: string,
 ): Promise<number> {

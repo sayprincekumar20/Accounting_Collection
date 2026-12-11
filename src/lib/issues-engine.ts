@@ -16,7 +16,7 @@ async function engineMode() {
   return messages === "core" ? "core" : own;
 }
 
-export type IssueStatus = "OPEN" | "IN_PROGRESS" | "DONE";
+export type IssueStatus = "OPEN" | "IN_PROGRESS" | "WAITING_FOR_CUSTOMER" | "DONE";
 export interface IssueEventIn {
   issue_id: string;
   issue_kind: "ESCALATION" | "SYSTEM";

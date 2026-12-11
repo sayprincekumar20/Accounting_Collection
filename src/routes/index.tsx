@@ -1,3 +1,4 @@
+import { CallFollowUps } from "@/components/collections/CallFollowUps";
 import { weekFigures, weekQueue } from "@/lib/overview-calc";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonCards } from "@/components/collections/Skeleton";
@@ -476,6 +477,8 @@ function Overview() {
       </div>
 
       <ArInsights />
+
+      <CallFollowUps />
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2 space-y-5">

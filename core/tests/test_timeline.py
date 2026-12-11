@@ -133,7 +133,14 @@ def test_conversations_one_row_per_company_with_counts(db):
     assert (
         zoho["waiting_since"] == (T0 + timedelta(minutes=1)).isoformat() and zoho["last"]["channel"] == "sms"
     )
-    assert out["counts"] == {"waiting": 1, "escalated": 0, "drafts": 1, "promised": 0, "failed": 0}
+    assert out["counts"] == {
+        "waiting": 1,
+        "escalated": 0,
+        "drafts": 1,
+        "promised": 0,
+        "failed": 0,
+        "followup": 0,
+    }
     assert [i["company_key"] for i in conversations(db, state="waiting")["items"]] == [
         "zoho form test account"
     ]

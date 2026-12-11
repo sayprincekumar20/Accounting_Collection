@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.cycle import manila_today
+from app.engine.voice_rules import is_retryable
 from app.models import ClientFlag, Escalation, Promise
 from app.services import context as svc
 
@@ -201,7 +202,10 @@ def end_of_call(session: Session, *, model: Any, body: dict[str, Any]) -> dict[s
                           "source": "live", "author": "grace"})  # fmt: skip
     safety = False
     talked = "user:" in transcript.lower() or "customer:" in transcript.lower()
-    if not escalated and talked and len(transcript) > 150 and model is not None:
+    # A call nobody answered (no answer, busy, voicemail...) is a call follow-up for AR, never an escalation, even when a
+    # voicemail greeting put words in the transcript.
+    unanswered = is_retryable(ended, transcript)
+    if not escalated and not unanswered and talked and len(transcript) > 150 and model is not None:
         needs, why = classify_followup(model, transcript, promised)
         if needs:
             svc.add_escalation(session, actor="voice", client_id=client_id, client_name=name, channel="voice",
