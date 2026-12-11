@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+// The Overview page as an AR manager reads it: this week's figures from the backend, each source on its own.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (opts: Record<string, unknown>) => opts,
+  Link: ({ children, to }: { children: ReactNode; to: string }) => createElement("a", { href: to }, children),
+})); // prettier-ignore
+vi.mock("@/components/AppShell", () => ({
+  AppShell: ({ children, subtitle }: { children: ReactNode; subtitle?: string }) =>
+    createElement("div", null, createElement("p", null, subtitle), children),
+}));
+vi.mock("@/components/collections/ArInsights", () => ({ ArInsights: () => null }));
+const { Route } = await import("../src/routes/index");
+const Page = (Route as unknown as { component: () => ReactNode }).component;
+
+const sum = (x: number) => ({
+  approvals: { batches: 1, clients: x, invoices: 2, amount: 1000 * x },
+  texts: { sent: x, failed: 0, fallback: 0, delivered: 0, by_channel: {} },
+  calls: { placed: x, picked_up: 1, not_reached: 0 },
+  replies: { total: 2, by_channel: {} },
+  promises: x,
+  escalations: { opened: 0, resolved: 0 },
+  collected: { amount: 600 * x, invoices: x },
+}); // prettier-ignore
+let broken = "";
+beforeEach(() => {
+  broken = "";
+  globalThis.fetch = (async (url: string) => {
+    const u = String(url);
+    if (broken && u.includes(broken)) return new Response("<html>502</html>", { status: 502 });
+    const j = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (u.startsWith("/api/clients-list"))
+      return j({ clients: [{ client_id: "A", client_name: "Alpha", collection_amount: 1000, overdue_total: 400 }, { client_id: "B", client_name: "Beta", collection_amount: 1000, overdue_total: 0 }] }); // prettier-ignore
+    if (u.startsWith("/api/reminder-queue-list"))
+      return j({ queue: [
+        { client_id: "A", client_name: "Alpha", kind: "TEXT", queue_status: "PENDING", collection_amount: 1000 },
+        { client_id: "A", client_name: "Alpha", kind: "CALL", queue_status: "WAITING_SCHEDULE", collection_amount: 1000 },
+        { client_id: "B", client_name: "Beta", kind: "TEXT", queue_status: "WAITING_APPROVAL", collection_amount: 1000 },
+      ] }); // prettier-ignore
+    if (u.startsWith("/api/period-report"))
+      return j({
+        week_start: "2026-12-07",
+        week_end: "2026-12-13",
+        summary: sum(4),
+        previous: sum(2),
+        clients: [],
+        days: [],
+      });
+    if (u.startsWith("/api/engine?view=status"))
+      return j({ blocked: true, blocked_by: ["OUTBOUND_LOCKED"] });
+    if (u.startsWith("/api/engine?view=plan"))
+      return j({ week_start: "2026-12-07", days: [{ date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), clients: [{ client: "Alpha", planned_by: "default", text: "PENDING", call: "WAITING_SCHEDULE" }] }], no_day_left: [] }); // prettier-ignore
+    if (u.startsWith("/api/channel-counters")) return j({ counters: [] });
+    if (u.startsWith("/api/promise-history")) return j({ promises: [] });
+    return j({});
+  }) as typeof fetch;
+});
+afterEach(() => cleanup());
+
+const mount = () =>
+  render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Page)));
+
+describe("Overview", () => {
+  it("shows this week from the backend: approved, contacted, waiting, promises, collected, sending status", async () => {
+    mount();
+    expect(await screen.findByText("Approved this week")).toBeTruthy();
+    expect(screen.getByText("Collected this week")).toBeTruthy();
+    expect(await screen.findByText("PHP 2,400.00")).toBeTruthy(); // collected this week
+    expect(screen.getByText(/last week PHP 1,200\.00/)).toBeTruthy();
+    expect(screen.getByText("Sending")).toBeTruthy();
+    expect(screen.getByText("Locked")).toBeTruthy();
+    expect(screen.getByText("Waiting to be contacted")).toBeTruthy();
+    expect(screen.getAllByText(/Week of Dec 7 – Dec 13/).length).toBeGreaterThan(0);
+  });
+  it("counts the overdue share and leaves out the n8n-era cards", async () => {
+    mount();
+    await screen.findByText("Approved this week");
+    expect(await screen.findByText(/20% of outstanding/)).toBeTruthy();
+    expect(screen.queryByText(/n8n/)).toBeNull();
+    expect(screen.queryByText("Contacted manually today")).toBeNull();
+    expect(screen.queryByText("Daily run summary")).toBeNull();
+  });
+  it("due today lists the clients of today's plan", async () => {
+    mount();
+    expect(await screen.findByText("Due today")).toBeTruthy();
+    expect(await screen.findByText("Alpha")).toBeTruthy();
+  });
+  it("one source that fails does not blank the page: the rest shows and says what is missing", async () => {
+    broken = "/api/period-report";
+    mount();
+    expect(
+      await screen.findByText(/Some figures could not be loaded: this week's report/),
+    ).toBeTruthy();
+    expect(screen.getByText("PHP 2,000.00")).toBeTruthy(); // total outstanding still shown
+    expect(screen.queryByText("Could not load overview data.")).toBeNull();
+  });
+});

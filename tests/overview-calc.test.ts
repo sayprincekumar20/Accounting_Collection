@@ -42,3 +42,66 @@ describe("promiseForCall (Voice 'Promises to pay - confirmed on a call')", () =>
     expect(promiseForCall([p({ recorded_at: "2026-11-11T07:00:00Z" })], call)).toBeUndefined();
   });
 });
+
+describe("this week's queue, by client (reminder engine)", () => {
+  it("counts each approved client once; not-approved and skipped clients are not in the queue", async () => {
+    const { weekQueue } = await import("../src/lib/overview-calc");
+    const r = (id: string, kind: string, st: string, amt = 100) => ({
+      client_id: id,
+      kind,
+      queue_status: st,
+      collection_amount: amt,
+    });
+    const q = weekQueue([
+      r("A", "TEXT", "PENDING"), r("A", "CALL", "WAITING_SCHEDULE"),
+      r("B", "TEXT", "SENT", 50), r("B", "CALL", "LOCKED", 50),
+      r("C", "TEXT", "SUPPRESSED"), r("C", "CALL", "SUPPRESSED"),
+      r("D", "TEXT", "CALL_NOT_REACHED"), r("D", "CALL", "CALL_NOT_REACHED"),
+      r("E", "TEXT", "WAITING_APPROVAL"), r("F", "TEXT", "SKIPPED"), r("G", "TEXT", "STALE"),
+    ]); // prettier-ignore
+    expect(q).toEqual({
+      approved: 4,
+      waiting: 1,
+      waitingAmount: 100,
+      contacted: 1,
+      paused: 1,
+      needsAttention: 1,
+    });
+  });
+  it("a client is contacted once its text or its call went out", async () => {
+    const { weekQueue } = await import("../src/lib/overview-calc");
+    const q = weekQueue([
+      { client_id: "A", kind: "TEXT", queue_status: "DELIVERED", collection_amount: 1 },
+      { client_id: "A", kind: "CALL", queue_status: "WAITING_SCHEDULE", collection_amount: 1 },
+    ]);
+    expect(q.contacted).toBe(1);
+    expect(q.waiting).toBe(0);
+  });
+});
+
+describe("week figures from the backend's weekly report", () => {
+  it("this week and the change from last week", async () => {
+    const { weekFigures } = await import("../src/lib/overview-calc");
+    const sum = (x: number) => ({
+      approvals: { batches: 1, clients: x, invoices: 2, amount: 1000 * x },
+      texts: { sent: x, failed: 0, fallback: 0, delivered: 0, by_channel: {} },
+      calls: { placed: x, picked_up: 1, not_reached: 0 },
+      replies: { total: x, by_channel: {} },
+      promises: x,
+      escalations: { opened: 0, resolved: 0 },
+      collected: { amount: 500 * x, invoices: x },
+    }); // prettier-ignore
+    const f = weekFigures({ week_start: "2026-12-07", week_end: "2026-12-13", summary: sum(4), previous: sum(2) });
+    expect(f).toMatchObject({
+      week: "Dec 7 – Dec 13",
+      approved: { now: 4, before: 2 },
+      approvedAmount: 4000,
+      collected: { now: 2000, before: 1000 },
+      texts: { now: 4, before: 2 },
+      callsAnswered: { now: 1, before: 1 },
+      promises: { now: 4, before: 2 },
+      replies: { now: 4, before: 2 },
+    });
+    expect(weekFigures(null)).toBeNull();
+  }); // prettier-ignore
+});
