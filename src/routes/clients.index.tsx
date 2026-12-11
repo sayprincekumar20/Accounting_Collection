@@ -275,7 +275,6 @@ function ClientsPage() {
           ? `Accounts with an open balance · updated ${new Date(dataUpdatedAt).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}`
           : "Accounts with an open balance"
       }
-      assistantInHeader
       actions={
         <div className="flex items-center gap-2">
           <RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />
