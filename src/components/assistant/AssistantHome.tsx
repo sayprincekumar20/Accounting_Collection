@@ -34,7 +34,7 @@ interface Props {
 export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Props) {
   const [showHealth, setShowHealth] = useState(false);
   const s = data?.stats;
-  const urgent = data?.detail.health.urgent ?? 0;
+  const urgent = data?.detail?.health?.urgent ?? 0;
   const issuesTone =
     (s?.workflow_issues ?? 0) === 0
       ? ""
@@ -94,7 +94,7 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
             Live numbers are unavailable right now. You can still ask me anything.
           </p>
         ) : null}
-        {data?.errors.length ? (
+        {data?.errors?.length ? (
           <p className="mt-2 text-xs text-muted-foreground">
             Some numbers could not be loaded: {data.errors.join(", ")}.
           </p>
@@ -121,7 +121,7 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
 
       {data?.brief ? <Brief brief={data.brief} onAsk={onAsk} /> : null}
 
-      {showHealth && data?.health_events.length ? (
+      {showHealth && data?.health_events?.length ? (
         <div className="space-y-2 rounded-xl border border-border p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Open workflow problems

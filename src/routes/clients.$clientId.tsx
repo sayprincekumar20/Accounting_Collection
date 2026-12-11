@@ -194,7 +194,7 @@ function ClientDetail() {
   if (isLoading) return <DetailSkeleton />;
   if (isError) {
     return (
-      <AppShell title="Couldn't load this client" assistantInHeader>
+      <AppShell title="Couldn't load this client">
         <div className="surface-card p-6 text-sm">
           <p className="font-semibold text-destructive">
             Something went wrong loading this client's data.
@@ -230,7 +230,6 @@ function ClientDetail() {
     <AppShell
       title={name}
       {...(client.parent_name ? { subtitle: `Branch of ${displayName(client.parent_name)}` } : {})}
-      assistantInHeader
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       <div className="mx-auto max-w-[1440px]">
@@ -562,7 +561,7 @@ function MoreMenu({ clientId, clientName }: { clientId: string; clientName: stri
 
 function DetailSkeleton() {
   return (
-    <AppShell title="Loading client…" assistantInHeader>
+    <AppShell title="Loading client…">
       <div className="mx-auto max-w-[1440px]" aria-busy="true">
         <div className="h-4 w-48 animate-pulse rounded bg-muted" />
         <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">

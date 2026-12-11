@@ -120,7 +120,10 @@ export function AppShell({
           className={
             fill
               ? "z-10 shrink-0 border-b border-border bg-background px-4 py-2.5 md:px-6"
-              : "sticky top-0 z-10 border-b border-border bg-background/85 px-5 py-4 backdrop-blur md:px-8"
+              : assistantInHeader
+                ? // no backdrop blur here: it would trap the assistant's floating panel inside the header
+                  "sticky top-0 z-10 border-b border-border bg-background px-5 py-4 md:px-8"
+                : "sticky top-0 z-10 border-b border-border bg-background/85 px-5 py-4 backdrop-blur md:px-8"
           }
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
