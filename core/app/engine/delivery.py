@@ -141,6 +141,11 @@ def _attempts(session: Session, row: ReminderQueue) -> list[ReminderAttempt]:
     )
 
 
+def fallback(session: Session, row: ReminderQueue, code: str) -> str:
+    """Move a reminder to its next channel (or mark it failed when none is left). Also used when an email bounces."""
+    return _fallback(session, row, code)
+
+
 def _fallback(session: Session, row: ReminderQueue, code: str) -> str:
     prior = _attempts(session, row)
     tried = {a.channel for a in prior} | {row.channel}

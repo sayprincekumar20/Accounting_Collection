@@ -397,9 +397,9 @@ export function ListReview({ reviewId, sessionId, getUserName }: Props) {
                 <li>{toApprove.length} will be approved for this week first (Monday to Sunday).</li>
               ) : null}
               <li>
-                Each client then gets the text reminder (email, or Viber with SMS fallback) and a
-                call from Grace on its planned day (its preferred day, otherwise Wednesday to
-                Friday).
+                Each client then gets the text reminder (by email first, or Viber/SMS when there is
+                no email; a failed or bounced email moves to Viber, SMS, then WhatsApp) and a call
+                from Grace on its planned day (its preferred day, otherwise Wednesday to Friday).
               </li>
               <li>
                 Calls go out about one a minute (roughly {unique.length} minute

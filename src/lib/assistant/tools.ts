@@ -918,7 +918,7 @@ registerAction({
 registerAction({
   id: "contact_clients",
   description:
-    "Contact clients NOW (replaces the former Zoho Cliq /call): Zoho refresh, fresh statement PDF, text (email, or Viber with SMS fallback) and a call from Grace. Max 20 per request. Only clients approved this cycle are contacted; promise, Sales Team, 5+ branches and the 4-day cooldown are checked. Returns the plan (who will be contacted, who is skipped and why). Use force only when the user explicitly asks to repeat a client already reached this week.",
+    "Contact clients NOW (replaces the former Zoho Cliq /call): Zoho refresh, fresh statement PDF, text (by email first, or Viber/SMS when there is no email; a failed or bounced email moves to Viber, SMS, then WhatsApp) and a call from Grace. Max 20 per request. Only clients approved this cycle are contacted; promise, Sales Team, 5+ branches and the 4-day cooldown are checked. Returns the plan (who will be contacted, who is skipped and why). Use force only when the user explicitly asks to repeat a client already reached this week.",
   kind: "write",
   permission: "ar",
   engine: "n8n",

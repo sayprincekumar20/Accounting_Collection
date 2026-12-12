@@ -9,7 +9,7 @@ from typing import Any, Protocol
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import CrmContact, EmailBounce
+from app.models import CrmContact, EmailBounce, EngineCycle, ReminderQueue
 
 ADDRESS = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 OURS = re.compile(r"rareglobalfood\.com$|mailer-daemon|postmaster|no-?reply", re.IGNORECASE)
@@ -40,6 +40,32 @@ def parse_bounce(*, message_id: str, subject: str, snippet: str, internal_ms: in
     }  # fmt: skip
 
 
+def fall_back_after_bounce(session: Session, parsed: dict[str, Any]) -> int:
+    """A reminder email to this address that went out this cycle before the bounce: try the next channel the same week
+    (Viber, SMS, then WhatsApp; needs a mobile, else it is marked failed). Returns how many reminders moved on."""
+    from app.engine.delivery import fallback
+
+    cycle_id = session.scalar(select(EngineCycle.id).order_by(EngineCycle.start_at.desc()).limit(1))
+    if cycle_id is None:
+        return 0
+    rows = session.scalars(
+        select(ReminderQueue).where(
+            ReminderQueue.cycle_id == cycle_id,
+            ReminderQueue.kind == "TEXT",
+            ReminderQueue.channel == "email",
+            ReminderQueue.status.in_(("SENT", "DELIVERED")),
+            func.lower(ReminderQueue.contact_email) == parsed["address"],
+        )
+    ).all()
+    moved = 0
+    for row in rows:
+        if row.sent_at is not None and row.sent_at > parsed["bounced_at"]:
+            continue  # the bounce is about an earlier email, not this reminder
+        if fallback(session, row, "EMAIL_BOUNCED") == "FALLBACK":
+            moved += 1
+    return moved
+
+
 def record_bounce(session: Session, parsed: dict[str, Any]) -> bool:
     """True when it was new."""
     if session.get(EmailBounce, parsed["message_id"]) is not None:
@@ -67,7 +93,7 @@ def poll_bounces(session: Session, mail: Mailbox, since_days: int = 14) -> dict[
     if not mail.configured():
         return {"skipped": "gmail not configured"}
     items = mail.bounce_messages(since_days)
-    new = 0
+    new = fell_back = 0
     for m in items:
         parsed = parse_bounce(
             message_id=str(m["id"]),
@@ -77,8 +103,9 @@ def poll_bounces(session: Session, mail: Mailbox, since_days: int = 14) -> dict[
         )
         if parsed and record_bounce(session, parsed):
             new += 1
+            fell_back += fall_back_after_bounce(session, parsed)
     session.commit()
-    return {"seen": len(items), "recorded": new}
+    return {"seen": len(items), "recorded": new, "fell_back": fell_back}
 
 
 def bounced_addresses(session: Session) -> dict[str, str]:
