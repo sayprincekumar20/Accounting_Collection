@@ -137,4 +137,17 @@ describe("Contact Approvals: invoice selection", () => {
     await waitFor(() => expect(posted).not.toBeNull());
     expect(posted!.items[0]).toMatchObject({ approved: true, excluded_invoices: [] });
   });
+
+  it("one tick per invoice: no separate PDF, Text and Call boxes, and no per-channel choices are saved", async () => {
+    mount();
+    await screen.findByText("ZOHO FORM TEST ACCOUNT");
+    fireEvent.click(screen.getByText("Show 3 invoice(s)"));
+    expect(screen.queryByLabelText(/^pdf for invoice/)).toBeNull();
+    expect(screen.queryByLabelText(/^text for invoice/)).toBeNull();
+    expect(screen.queryByLabelText(/^call for invoice/)).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Include" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted!.items[0]).not.toHaveProperty("invoice_plan");
+  });
 });

@@ -264,38 +264,10 @@ function ApprovalsPage() {
     setMsg("");
     setUnticked((prev) => ({ ...prev, [i.client_id]: next }));
   };
-  // CHANNELS PER INVOICE: what the agents may do for each ticked invoice (PDF statement, text, call). Default: all.
-  type Choice = { pdf: boolean; text: boolean; call: boolean };
-  const [plan, setPlan] = useState<Record<string, Record<string, Choice>>>({});
-  const choiceOf = (i: Item, num: string): Choice =>
-    plan[i.client_id]?.[num] ?? i.invoice_plan?.[num] ?? { pdf: true, text: true, call: true };
-  const toggleChannel = (i: Item, num: string, ch: keyof Choice) => {
-    const now = choiceOf(i, num);
-    setPlan((prev) => ({
-      ...prev,
-      [i.client_id]: { ...(prev[i.client_id] ?? {}), [num]: { ...now, [ch]: !now[ch] } },
-    }));
-  };
   // 5+ BRANCHES: text and call stay locked unless Accounting unlocks the client. The unlock is saved together with
   // the approval and ends with the cycle (the next cycle starts locked again).
   const [unlockLocal, setUnlockLocal] = useState<Record<string, boolean>>({});
   const unlockedOf = (i: Item) => unlockLocal[i.client_id] ?? i.allow_multibranch === true;
-  const channelsFor = (i: Item) => ({
-    choiceOf: (n: string) => choiceOf(i, n),
-    onToggle: (n: string, ch: keyof Choice) => {
-      toggleChannel(i, n, ch);
-    },
-    pdfOnly: i.multibranch && !unlockedOf(i),
-  });
-  // Sent only when Accounting changed a choice for this client: otherwise the save stays as before.
-  const planToSend = (i: Item) =>
-    plan[i.client_id]
-      ? Object.fromEntries(
-          i.invoices
-            .filter((v) => !untickedOf(i).has(v.number))
-            .map((v) => [v.number, choiceOf(i, v.number)]),
-        )
-      : undefined;
   const sentAmount = (i: Item) =>
     i.invoices.filter((v) => !untickedOf(i).has(v.number)).reduce((t, v) => t + v.balance, 0);
 
@@ -327,7 +299,6 @@ function ApprovalsPage() {
             note,
             ...(approve && i.multibranch ? { allow_multibranch: unlockedOf(i) } : {}),
             ...(approve ? { excluded_invoices: [...untickedOf(i)] } : {}),
-            ...(approve && planToSend(i) ? { invoice_plan: planToSend(i) } : {}),
           })),
         }),
       });
@@ -337,11 +308,6 @@ function ApprovalsPage() {
       }
       setSelected(new Set());
       setUnticked((prev) => {
-        const n = { ...prev };
-        for (const i of list) delete n[i.client_id];
-        return n;
-      });
-      setPlan((prev) => {
         const n = { ...prev };
         for (const i of list) delete n[i.client_id];
         return n;
@@ -534,7 +500,6 @@ function ApprovalsPage() {
                               toggleInvoice(i, n);
                             },
                           }}
-                          channels={channelsFor(i)}
                         />
                       </td>
                     </tr>
@@ -947,7 +912,6 @@ function ApprovalsPage() {
                                       toggleInvoice(i, n);
                                     },
                                   }}
-                                  channels={channelsFor(i)}
                                 />
                               </td>
                             </tr>

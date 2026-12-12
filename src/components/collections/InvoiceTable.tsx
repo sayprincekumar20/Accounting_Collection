@@ -46,19 +46,11 @@ export function InvoiceToggle({
 export function InvoiceTable({
   invoices,
   selectable,
-  channels,
 }: {
   invoices: InvoiceRow[];
-  /** Contact Approvals: tick boxes; only ticked invoices are sent (statement, texts, email, calls). */
+  /** Contact Approvals: one tick per invoice. A ticked invoice is on the statement PDF and in the text and Grace's call;
+   * an unticked one is left out of all of them. */
   selectable?: { unticked: Set<string>; onToggle: (invoiceNumber: string) => void } | undefined;
-  /** What Accounting lets the agents do per invoice. `pdfOnly` (5+ branches): text and call cannot be ticked. */
-  channels?:
-    | {
-        choiceOf: (invoiceNumber: string) => { pdf: boolean; text: boolean; call: boolean };
-        onToggle: (invoiceNumber: string, channel: "pdf" | "text" | "call") => void;
-        pdfOnly: boolean;
-      }
-    | undefined;
 }) {
   if (!invoices.length)
     return <p className="py-1 text-xs text-muted-foreground">No open invoices.</p>;
@@ -68,21 +60,13 @@ export function InvoiceTable({
         <thead>
           <tr className="text-left text-muted-foreground">
             {selectable ? (
-              <th className="py-1 pr-2" title="Ticked invoices are sent to the client">
-                Send
+              <th
+                className="py-1 pr-2"
+                title="Ticked invoices go on the statement PDF and in the text and Grace's call"
+              >
+                Include
               </th>
             ) : null}
-            {selectable && channels
-              ? (["PDF", "Text", "Call"] as const).map((h) => (
-                  <th
-                    key={h}
-                    className="py-1 pr-2"
-                    title={`Let the agent send this invoice by ${h.toLowerCase()}`}
-                  >
-                    {h}
-                  </th>
-                ))
-              : null}
             <th className="py-1 pr-3">Invoice</th>
             <th className="py-1 pr-3">Branch</th>
             <th className="py-1 pr-3">Date</th>
@@ -105,6 +89,7 @@ export function InvoiceTable({
                   <input
                     type="checkbox"
                     aria-label={`Send invoice ${v.number}`}
+                    title="Include this invoice (statement, text and call)"
                     checked={!selectable.unticked.has(v.number)}
                     onChange={() => {
                       selectable.onToggle(v.number);
@@ -113,27 +98,6 @@ export function InvoiceTable({
                   />
                 </td>
               ) : null}
-              {selectable && channels
-                ? (["pdf", "text", "call"] as const).map((ch) => {
-                    const off = selectable.unticked.has(v.number);
-                    const locked = channels.pdfOnly && ch !== "pdf";
-                    return (
-                      <td key={ch} className="py-1 pr-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`${ch} for invoice ${v.number}`}
-                          checked={!off && !locked && channels.choiceOf(v.number)[ch]}
-                          disabled={off || locked}
-                          title={locked ? "5+ branches: PDF only" : undefined}
-                          onChange={() => {
-                            channels.onToggle(v.number, ch);
-                          }}
-                          className="h-4 w-4 accent-primary"
-                        />
-                      </td>
-                    );
-                  })
-                : null}
               <td className="py-1 pr-3 font-semibold">
                 {v.number}
                 {selectable?.unticked.has(v.number) ? (
