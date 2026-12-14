@@ -32,13 +32,13 @@ import { useChatScroll } from "@/lib/chat-scroll";
 export const Route = createFileRoute("/whatsapp")({
   head: () => ({
     meta: [
-      { title: "WhatsApp Inbox | Rare Global Food Collections" },
+      { title: "WhatsApp Inbox | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Real WhatsApp conversations for every overdue client, synced live from Twilio via n8n.",
       },
-      { property: "og:title", content: "WhatsApp Inbox | Rare Global Food Collections" },
+      { property: "og:title", content: "WhatsApp Inbox | Rare Global Food Finance Hub" },
     ],
   }),
   component: WhatsAppInbox,

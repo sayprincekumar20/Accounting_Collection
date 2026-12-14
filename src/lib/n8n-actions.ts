@@ -1,5 +1,5 @@
 // Actions executed through the n8n backend, shared by the dashboard buttons and the AI assistant.
-//  - approveClients: Contact Approvals (28): approval valid for the current week (Mon-Sun).
+//  - approveClients: Collection Approvals (28): approval valid for the current week (Mon-Sun).
 //  - contactClients: the contact command (21 -> 22 / 26): Zoho refresh, PDF, text, call, with all the usual
 //    checks (approval, Sales Team, promise, 5+ branches, cooldown). Replaces the Zoho Cliq /call command:
 //    Cliq no longer knows this key.
@@ -25,7 +25,7 @@ export async function approveClients(
   items: ApprovalItem[],
   origin: ApprovalOrigin = { source: "assistant" },
 ): Promise<{ ok: boolean; saved: number }> {
-  // Same engine and switch as the Contact Approvals screen (n8n, shadow or the backend).
+  // Same engine and switch as the Collection Approvals screen (n8n, shadow or the backend).
   const out = await saveApprovals(
     items.slice(0, 500) as unknown as ApprovalItems,
     approvedBy.slice(0, 80),

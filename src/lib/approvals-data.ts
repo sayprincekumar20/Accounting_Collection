@@ -1,4 +1,4 @@
-// Shared loader for the Contact Approvals list: every active client with unpaid invoices, its contact, amounts,
+// Shared loader for the Collection Approvals list: every active client with unpaid invoices, its contact, amounts,
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { approvalCounts } from "@/lib/cycle";

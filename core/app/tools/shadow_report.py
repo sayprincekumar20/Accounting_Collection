@@ -20,7 +20,7 @@ from app.models import AuditLog
 
 DRY_RUN_ACTIONS = ("approvals.dry_run", "escalation.status_dry_run", "issue.event_dry_run")
 LABELS = {
-    "approvals.dry_run": "approvals (Contact Approvals)",
+    "approvals.dry_run": "approvals (Collection Approvals)",
     "escalation.status_dry_run": "escalation status changes",
     "issue.event_dry_run": "issue history lines",
 }

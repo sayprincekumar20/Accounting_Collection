@@ -31,7 +31,7 @@ SWITCH = "wave2.statements"
 
 class StatementRequest(BaseModel):
     client_id: str = Field(min_length=1, max_length=250)
-    # Invoice numbers unticked in Contact Approvals: they are left out of the statement.
+    # Invoice numbers unticked in Collection Approvals: they are left out of the statement.
     excluded_invoices: list[str] = Field(default_factory=list, max_length=500)
 
 

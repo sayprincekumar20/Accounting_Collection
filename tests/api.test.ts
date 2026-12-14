@@ -308,7 +308,7 @@ describe("GET /api/client-timeline", () => {
   });
 });
 
-describe("Contact Approvals: 5+ branch accounts", () => {
+describe("Collection Approvals: 5+ branch accounts", () => {
   it("flags parent companies with 5 or more branches (across contacts) and leaves smaller ones approvable", async () => {
     const CL = "rJpqXxmxhqJnlLrJ";
     tables[CL] = [
@@ -356,7 +356,7 @@ describe("cycleStart (reminder week = Monday 00:00 to Sunday 23:59 Manila)", asy
   });
 });
 
-describe("Contact Approvals: approval valid for one cycle, contact status this cycle", () => {
+describe("Collection Approvals: approval valid for one cycle, contact status this cycle", () => {
   const LOGS = "a32Z5oGcNi0xzefb";
   it("an approval from a previous cycle is expired (Pending again)", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [client("Old Co___o@x.co")];
@@ -529,7 +529,7 @@ describe("GET /api/channel-counters", () => {
   });
 });
 
-describe("Sales Team rule on Contact Approvals", () => {
+describe("Sales Team rule on Collection Approvals", () => {
   it("returns sales_team true / false / null (not yet refreshed)", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [
       client("In Team___a@x.co", { sales_team: true }),
@@ -589,7 +589,7 @@ describe("authorship: SMS fallback after a failed Viber is an automated reminder
   });
 });
 
-describe("Contact Approvals: collection schedule from CRM", () => {
+describe("Collection Approvals: collection schedule from CRM", () => {
   it("returns the client's collection schedule", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [
       client("Sched Co___s@x.co", { collection_schedule: "Monday, Friday" }),

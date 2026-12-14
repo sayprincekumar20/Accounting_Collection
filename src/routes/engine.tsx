@@ -8,7 +8,7 @@ import { downloadCsv } from "@/lib/csv";
 import { FIX_CSV_HEADER, fixCsvRows, type EngineFixItem } from "@/lib/engine-fix";
 
 export const Route = createFileRoute("/engine")({
-  head: () => ({ meta: [{ title: "Reminder Engine | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Reminder Engine | Rare Global Food Finance Hub" }] }),
   component: EnginePage,
 });
 

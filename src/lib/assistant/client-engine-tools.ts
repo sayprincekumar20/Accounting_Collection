@@ -76,7 +76,7 @@ function explain(row: Row | undefined, kind: "text" | "call"): { status: string;
   const day = s(row["planned_day"]).slice(0, 10);
   const sent = s(row["sent_date"]).slice(0, 10);
   const why: Record<string, string> = {
-    WAITING_APPROVAL: "Not approved for this week on Contact Approvals.",
+    WAITING_APPROVAL: "Not approved for this week on Collection Approvals.",
     WAITING_SCHEDULE:
       s(row["reason_code"]) === "NO_DAY_LEFT" || !day
         ? "Approved, but no sending day is left this week (Monday to Friday)."

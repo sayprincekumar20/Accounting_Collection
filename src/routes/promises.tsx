@@ -9,7 +9,7 @@ import { Pager } from "@/components/collections/Pager";
 import { usePaged } from "@/lib/use-paged";
 
 export const Route = createFileRoute("/promises")({
-  head: () => ({ meta: [{ title: "Payment Promises | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Payment Promises | Rare Global Food Finance Hub" }] }),
   component: PromisesPage,
 });
 

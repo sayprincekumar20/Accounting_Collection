@@ -1,5 +1,5 @@
 // AI assistant home screen: pure calculations (no network), so they can be unit-tested.
-// The numbers use the same definitions as the dashboard pages (Contact Approvals, Promises, Escalations).
+// The numbers use the same definitions as the dashboard pages (Collection Approvals, Promises, Escalations).
 import { escalationType, type EscalationType } from "@/lib/escalation-type";
 import { isNotReachedReason } from "@/lib/escalation-alerts";
 import { isSystemRow } from "@/lib/escalation-alerts";
@@ -11,7 +11,7 @@ const ms = (v: unknown) => new Date(s(v)).getTime() || 0;
 export const manilaDay = (d: Date) =>
   new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 10);
 
-/** The fields of a Contact Approvals item that the home screen needs. */
+/** The fields of a Collection Approvals item that the home screen needs. */
 export interface HomeClient {
   client_id: string;
   overdue: number;

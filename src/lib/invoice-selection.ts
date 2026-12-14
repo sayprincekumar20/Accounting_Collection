@@ -1,4 +1,4 @@
-// Invoice selection (Contact Approvals). n8n keeps a client's UNTICKED invoices out of branches_data (in
+// Invoice selection (Collection Approvals). n8n keeps a client's UNTICKED invoices out of branches_data (in
 // excluded_invoices_data) so everything it sends uses only the ticked ones. The dashboard shows the REAL full
 // balance: the excluded invoices are put back here, marked `excluded: true`, and `selection` tells what is sent.
 // Same data shape as n8n's selRestore (workflows 28 and 00).

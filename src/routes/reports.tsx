@@ -4,19 +4,19 @@ import { AppShell } from "@/components/AppShell";
 import { BatchReports } from "@/components/reports/BatchReports";
 import { PeriodReport } from "@/components/reports/PeriodReports";
 
-// Reports: three sections. Approval batch reports (one per approval: Contact Approvals, the AI assistant chat, or a
+// Reports: three sections. Approval batch reports (one per approval: Collection Approvals, the AI assistant chat, or a
 // list uploaded to the AI assistant), the Daily report and the Weekly report (Monday to Sunday). All from the
 // reminder engine; only invoices the AR team approved count.
 export const Route = createFileRoute("/reports")({
   head: () => ({
     meta: [
-      { title: "Reports | Rare Global Food Collections" },
+      { title: "Reports | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Approval batch reports, the daily report and the weekly report from the reminder engine, with Excel downloads.",
       },
-      { property: "og:title", content: "Reports | Rare Global Food Collections" },
+      { property: "og:title", content: "Reports | Rare Global Food Finance Hub" },
     ],
   }),
   component: ReportsPage,

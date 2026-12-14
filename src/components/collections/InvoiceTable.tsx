@@ -1,4 +1,4 @@
-// Open invoices of one client (Contact Approvals, 5+ branch accounts, Other Accounts): the same table everywhere.
+// Open invoices of one client (Collection Approvals, 5+ branch accounts, Other Accounts): the same table everywhere.
 export interface InvoiceRow {
   branch: string;
   number: string;
@@ -10,7 +10,7 @@ export interface InvoiceRow {
   po: string;
   /** Zoho Inventory "Date Counter" (payment terms often run from it); empty = not yet countered / not refreshed. */
   counter?: string;
-  /** Unticked at approval: not sent to the client this cycle (Contact Approvals invoice selection). */
+  /** Unticked at approval: not sent to the client this cycle (Collection Approvals invoice selection). */
   excluded?: boolean;
 }
 
@@ -48,7 +48,7 @@ export function InvoiceTable({
   selectable,
 }: {
   invoices: InvoiceRow[];
-  /** Contact Approvals: one tick per invoice. A ticked invoice is on the statement PDF and in the text and Grace's call;
+  /** Collection Approvals: one tick per invoice. A ticked invoice is on the statement PDF and in the text and Grace's call;
    * an unticked one is left out of all of them. */
   selectable?: { unticked: Set<string>; onToggle: (invoiceNumber: string) => void } | undefined;
 }) {

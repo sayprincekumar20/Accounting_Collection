@@ -1,6 +1,6 @@
-// SERVER-ONLY. Saves Contact Approvals through the engine chosen by the switch "wave1.approvals":
+// SERVER-ONLY. Saves Collection Approvals through the engine chosen by the switch "wave1.approvals":
 // n8n (today's workflow 28), shadow (n8n + a dry run in the backend) or core (the backend). Used by the
-// Contact Approvals screen AND the AI assistant, so both always follow the same switch.
+// Collection Approvals screen AND the AI assistant, so both always follow the same switch.
 import { requireSecret } from "@/lib/env";
 import { coreFetch, switchMode } from "@/lib/core-client";
 

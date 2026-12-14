@@ -31,13 +31,13 @@ import { useChatScroll, withDaySeparators } from "@/lib/chat-scroll";
 export const Route = createFileRoute("/sms")({
   head: () => ({
     meta: [
-      { title: "SMS Inbox | Rare Global Food Collections" },
+      { title: "SMS Inbox | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Real SMS conversations for every overdue client, synced live from Telerivet via n8n.",
       },
-      { property: "og:title", content: "SMS Inbox | Rare Global Food Collections" },
+      { property: "og:title", content: "SMS Inbox | Rare Global Food Finance Hub" },
     ],
   }),
   component: SmsInbox,

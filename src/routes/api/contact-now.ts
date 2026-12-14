@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { contactClients } from "@/lib/n8n-actions";
 
-// Contact clients now (dashboard: Contact Approvals, AI assistant): the same process as the former Zoho Cliq
+// Contact clients now (dashboard: Collection Approvals, AI assistant): the same process as the former Zoho Cliq
 // /call (Zoho refresh -> PDF -> email / Viber / SMS -> Grace's call) with all its checks. Approval must exist.
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {

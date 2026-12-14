@@ -1,4 +1,4 @@
-"""The client groups of Contact Approvals, defined once so every page and every sender uses the same rules:
+"""The client groups of Collection Approvals, defined once so every page and every sender uses the same rules:
 
 - OVERDUE        Sales Team clients with fewer than 5 branches and an overdue amount
 - CURRENT        the same clients with nothing overdue (only current invoices)

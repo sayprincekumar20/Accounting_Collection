@@ -21,7 +21,7 @@ import {
 // both on screen and each scrolls on its own; on a phone the list and the conversation take turns.
 
 export const Route = createFileRoute("/conversations")({
-  head: () => ({ meta: [{ title: "Messages | Rare Global Food" }] }),
+  head: () => ({ meta: [{ title: "Messages | Rare Global Food Finance Hub" }] }),
   component: ConversationsPage,
 });
 

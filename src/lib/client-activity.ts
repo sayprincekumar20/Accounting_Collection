@@ -3,7 +3,7 @@ import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/n8n-datatable";
 
 // Last contact per client (weekly run or /call): latest text sent, latest call placed and its result.
 // Matched on the company part of client_id (before "___"), so a client whose contact changed keeps
-// its earlier activity. Shared by the Clients list and Contact Approvals.
+// its earlier activity. Shared by the Clients list and Collection Approvals.
 export type Act = Record<string, unknown>;
 export interface ClientActivity {
   last_text_at: string;

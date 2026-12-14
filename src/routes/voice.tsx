@@ -30,13 +30,13 @@ import {
 export const Route = createFileRoute("/voice")({
   head: () => ({
     meta: [
-      { title: "Voice Call Logs | Rare Global Food Collections" },
+      { title: "Voice Call Logs | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "AI voice call logs — call ID, assistant, customer number, ended reason, recording and full transcript, synced live from Vapi.",
       },
-      { property: "og:title", content: "Voice Call Logs | Rare Global Food Collections" },
+      { property: "og:title", content: "Voice Call Logs | Rare Global Food Finance Hub" },
     ],
   }),
   component: VoiceLogs,

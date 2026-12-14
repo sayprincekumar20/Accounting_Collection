@@ -19,7 +19,7 @@ import { StatementActions } from "@/components/collections/StatementActions";
 export const Route = createFileRoute("/approvals")({
   validateSearch: (search: Record<string, unknown>): { tab?: "multibranch" } =>
     search["tab"] === "multibranch" ? { tab: "multibranch" } : {},
-  head: () => ({ meta: [{ title: "Contact Approvals | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Collection Approvals | Rare Global Food Finance Hub" }] }),
   component: ApprovalsPage,
 });
 
@@ -521,7 +521,7 @@ function ApprovalsPage() {
   );
   return (
     <AppShell
-      title="Contact Approvals"
+      title="Collection Approvals"
       subtitle="Accounting approves which clients may be texted and called this week (Mon to Sun) · each is contacted on its preferred day, otherwise Wednesday to Friday"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
