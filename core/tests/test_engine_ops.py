@@ -509,3 +509,53 @@ def test_a_to_do_a_person_dismissed_does_not_come_back_the_next_day(db):
     db.commit()
     detect_silence(db, NOW + timedelta(days=1))
     assert alerts(db) == [] and r.id
+
+
+def _counting_probe(result):
+    calls = []
+
+    def probe(now):
+        calls.append(now)
+        return list(result)
+
+    return calls, probe
+
+
+def test_a_daily_check_runs_once_per_manila_day(db):
+    """The OpenAI key check runs once a day; the other checks still run every time."""
+    calls, probe = _counting_probe([])
+    other_calls, other = _counting_probe([])
+    probes = [("OpenAI", probe), ("Gmail", other)]
+    run_checks(db, NOON, probes, daily={"OpenAI"})
+    run_checks(db, NOON + timedelta(minutes=30), probes, daily={"OpenAI"})
+    run_checks(db, NOON + timedelta(hours=5), probes, daily={"OpenAI"})
+    assert len(calls) == 1 and len(other_calls) == 3
+    run_checks(db, NOON + timedelta(days=1), probes, daily={"OpenAI"})
+    assert len(calls) == 2
+
+
+def test_a_daily_alert_stays_open_between_its_daily_checks(db):
+    found = [{"key": "probe:openai_key", "severity": "urgent", "title": "OpenAI: key not accepted", "detail": "", "affected": "", "fix": ""}]  # fmt: skip
+    calls, probe = _counting_probe(found)
+    run_checks(db, NOON, [("OpenAI", probe)], daily={"OpenAI"})
+    run_checks(db, NOON + timedelta(minutes=30), [("OpenAI", probe)], daily={"OpenAI"})
+    assert len(calls) == 1
+    assert [a.key for a in alerts(db)] == [
+        "probe:openai_key"
+    ]  # not cleared just because it was not re-checked
+    found.clear()  # fixed: the next day's check clears it
+    run_checks(db, NOON + timedelta(days=1), [("OpenAI", probe)], daily={"OpenAI"})
+    assert alerts(db) == []
+
+
+def test_the_health_job_checks_openai_once_a_day(db, monkeypatch):
+    from app.engine import jobs
+
+    seen = {}
+    monkeypatch.setattr(jobs, "_mode", lambda session: "core")
+    monkeypatch.setattr(jobs, "build_probes", lambda settings: [])
+    monkeypatch.setattr(
+        jobs, "run_checks", lambda session, now, probes, daily=(): seen.update(daily=set(daily)) or {}
+    )
+    jobs.health_check_job(db)
+    assert seen["daily"] == {"OpenAI"}

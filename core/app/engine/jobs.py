@@ -55,7 +55,8 @@ def close_out_job(session: Session) -> dict[str, Any]:
 
 @_guarded
 def health_check_job(session: Session) -> dict[str, Any]:
-    return run_checks(session, datetime.now(UTC), build_probes(get_settings()))
+    # the OpenAI key check needs only a daily look; the provider checks AR acts on right away stay every run
+    return run_checks(session, datetime.now(UTC), build_probes(get_settings()), daily={"OpenAI"})
 
 
 @_guarded
