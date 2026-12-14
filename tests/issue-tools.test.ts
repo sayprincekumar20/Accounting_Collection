@@ -1,14 +1,12 @@
-process.env.N8N_CONTACT_SECRET = "test-contact";
-process.env.N8N_WORKLIST_SECRET = "test-worklist";
-process.env.N8N_API_KEY = "test-api-key";
+process.env.CORE_URL = "https://core.example";
+process.env.CORE_API_KEY = "core-key";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tables: Record<string, Record<string, unknown>[]> = {};
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   RECENT_60_DAYS: { sinceDays: 60, dateColumn: "timestamp" },
   fetchAllDataTableRows: async (id: string) => tables[id] ?? [],
   fetchDataTable: async (id: string) => ({ rows: tables[id] ?? [], truncated: false }),
-  insertDataTableRows: async () => undefined,
   clearDataTableCache: () => {},
   truncationHeaders: () => ({}),
 }));
@@ -16,11 +14,17 @@ const { runAction } = await import("../src/lib/assistant/registry");
 await import("../src/lib/assistant/tools");
 
 const ESC = "ANfkZZDIrDuC4RjK",
-  CLIENTS = "rJpqXxmxhqJnlLrJ",
-  LOG = "ZDKnz6I2mnaNmVze";
+  CLIENTS = "rJpqXxmxhqJnlLrJ";
 const ctx = { userName: "Tester", sessionId: "s1", page: "/", workingSet: [] as string[] };
 const calls: { url: string; body: Record<string, unknown> }[] = [];
-const hook = (name: string) => calls.filter((c) => c.url.includes(`/webhook/${name}`));
+let history: Record<string, unknown>[] = [];
+// Backend calls by path (history events, status updates, Grace's call again).
+const PATHS: Record<string, string> = {
+  "issue-log": "/v1/issues/events",
+  "worklist-update": "/v1/escalations/status",
+  "call-now": "/call-again",
+};
+const hook = (name: string) => calls.filter((c) => c.url.split("?")[0]!.endsWith(PATHS[name]!));
 
 const system = {
   entry_id: "SYSTEM___workflow-error-1",
@@ -71,21 +75,19 @@ beforeEach(() => {
       overdue_total: 9000,
     },
   ];
-  tables[LOG] = [];
+  history = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : {} });
-      if (String(url).includes("/api/v1/executions/"))
-        return new Response("forbidden", { status: 403 });
-      if (String(url).includes("/webhook/worklist-update"))
-        return new Response(JSON.stringify({ ok: true, updated: 1 }), { status: 200 });
-      if (String(url).includes("/webhook/recovery-action"))
-        return new Response(JSON.stringify({ ok: true, message: "Statement PDF regenerated" }), {
-          status: 200,
+      const u = String(url);
+      if (u.includes("/v1/issues/history")) return Response.json({ items: history });
+      if (u.endsWith("/v1/escalations/status")) return Response.json({ ok: true, updated: 1 });
+      if (u.includes("/v1/engine/queue?"))
+        return Response.json({
+          rows: [{ id: 9, group_key: "ACME___a@b.co", status: "CALL_NOT_REACHED" }],
         });
-      if (String(url).includes("/webhook/call-now"))
-        return new Response(JSON.stringify({ ok: true, reply: "Call started" }), { status: 200 });
+      if (u.endsWith("/call-again")) return Response.json({ result: "STARTED" });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }),
   );
@@ -115,11 +117,9 @@ describe("diagnose_issue", () => {
     };
     expect(d.kind).toBe("SYSTEM");
     expect(d.diagnosis.category).toBe("Google Drive API quota");
-    expect(calls.some((c) => c.url.endsWith("/api/v1/executions/160724?includeData=true"))).toBe(
-      true,
-    );
+    expect(calls.some((c) => c.url.includes("n8n"))).toBe(false);
     expect(d.execution).toMatchObject({ available: false });
-    expect(d.execution.note).toContain("execution:read");
+    expect(d.execution.note).toContain("retired");
     expect(d.recorded_in_history).toBe(true);
     expect(hook("issue-log")[0]!.body).toMatchObject({
       issue_id: "SYSTEM___workflow-error-1",
@@ -127,12 +127,12 @@ describe("diagnose_issue", () => {
       event: "DIAGNOSIS",
     });
     // the same diagnosis again within 6 hours: not recorded twice
-    tables[LOG] = [
+    history = [
       {
-        issue_id: "SYSTEM___workflow-error-1",
         event: "DIAGNOSIS",
         summary: String(hook("issue-log")[0]!.body["summary"]),
-        timestamp: new Date().toISOString(),
+        actor: "AI",
+        at: new Date().toISOString(),
       },
     ];
     calls.length = 0;
@@ -197,34 +197,23 @@ describe("changes only after confirmation, and recorded", () => {
       summary: "Done: Waited for the quota, re-ran",
     });
   });
-  it("run_recovery asks first; then runs the allowed action for the escalation's client and records it", async () => {
+  it("run_recovery asks first; then calls the client again through the engine and records it", async () => {
     const first = await runAction(
       "run_recovery",
-      { action: "refresh_client_from_zoho", issue: "ESC-ACME-1" },
+      { action: "call_again", issue: "ESC-ACME-1" },
       ctx,
     );
     expect(first.needsConfirmation).toBeTruthy();
-    expect(hook("recovery-action")).toHaveLength(0);
-    await runAction(
-      "run_recovery",
-      { action: "regenerate_statement_pdf", issue: "ESC-ACME-1" },
-      ctx,
-      true,
-    );
-    expect(hook("recovery-action")[0]!.body).toMatchObject({
-      action: "regenerate_statement_pdf",
-      client_id: "ACME___a@b.co",
-      requested_by: "Tester",
-    });
+    expect(hook("call-now")).toHaveLength(0);
+    await runAction("run_recovery", { action: "call_again", issue: "ESC-ACME-1" }, ctx, true);
+    expect(hook("call-now")[0]!.url).toBe("https://core.example/v1/engine/queue/9/call-again");
     expect(hook("issue-log")[0]!.body).toMatchObject({
       event: "ACTION",
       issue_kind: "ESCALATION",
       issue_id: "ACME-ESC-1",
     });
-    await runAction("run_recovery", { action: "call_again", client: "ACME" }, ctx, true);
-    expect(hook("call-now")[0]!.body).toMatchObject({ client_id: "ACME___a@b.co" });
   });
-  it("anything outside the allow-list is refused before it reaches n8n", async () => {
+  it("anything outside the allow-list is refused before anything runs", async () => {
     const r = await runAction(
       "run_recovery",
       { action: "send_all_reminders", client: "ACME" },
@@ -232,6 +221,6 @@ describe("changes only after confirmation, and recorded", () => {
       true,
     );
     expect(r.ok).toBe(false);
-    expect(hook("recovery-action")).toHaveLength(0);
+    expect(calls.filter((c) => !c.url.includes("/v1/dashboard-log"))).toHaveLength(0);
   });
 });

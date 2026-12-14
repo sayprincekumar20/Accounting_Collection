@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/tables";
 import { companyKey, cycleStart } from "@/lib/client-activity";
 import { approvalCounts } from "@/lib/cycle";
 import { isNotReachedAlert } from "@/lib/authorship";

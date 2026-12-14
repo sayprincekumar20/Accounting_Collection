@@ -3,7 +3,7 @@
 // client with activity that week (each client through its latest approval before the week ended); the remarks it
 // carries are saved in the backend so next week shows them as "remarks from last week".
 import { coreFetch } from "@/lib/core-client";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { AR_COLUMNS, batchReportRows, companyKey, type Cell } from "./batch-report";
 import { computeBatches } from "./batch-report-server";
 import {

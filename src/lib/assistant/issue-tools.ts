@@ -3,12 +3,12 @@
 // actions after the user confirms, and record diagnosis, actions and resolution in the issue's history.
 import { z } from "zod";
 import { registerAction } from "./registry";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isNotReachedReason, isSystemRow } from "@/lib/escalation-alerts";
 import { escalationType } from "@/lib/escalation-type";
 import { parseSystemFailure, diagnoseSystem } from "@/lib/issue-diagnosis";
 import { ISSUE_TABLES, diagnoseIssue, findIssue, recordDiagnosis } from "@/lib/issue-server";
-import { callNow, logIssueEvent, runRecoveryAction, updateIssueStatus } from "@/lib/n8n-actions";
+import { callNow, logIssueEvent, runRecoveryAction, updateIssueStatus } from "@/lib/actions";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -83,7 +83,7 @@ registerAction({
 registerAction({
   id: "diagnose_issue",
   description:
-    "Diagnose ONE escalation or system notification by its Ref (e.g. ESC-..., SYSTEM-20261118-070033) or id. Customer escalation: the reason, facts (balance, promise, hand-off, failed sends), the client's last messages, and the recommended next steps. System notification: workflow, failed node, error, the n8n execution, likely root cause, fixes, recurrence in 7 days, related health alerts. Includes the issue's history and the recovery actions that fit. The diagnosis is recorded in the issue's history. Always say which kind it is.",
+    "Diagnose ONE escalation or system notification by its Ref (e.g. ESC-..., SYSTEM-20261118-070033) or id. Customer escalation: the reason, facts (balance, promise, hand-off, failed sends), the client's last messages, and the recommended next steps. System notification: workflow, failed node, error, likely root cause, fixes, recurrence in 7 days, related health alerts. Includes the issue's history and the recovery actions that fit. The diagnosis is recorded in the issue's history. Always say which kind it is.",
   kind: "read",
   permission: "viewer",
   needsConfirmation: false,

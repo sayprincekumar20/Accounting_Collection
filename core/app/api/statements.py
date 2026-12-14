@@ -8,11 +8,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
+from app.client_tables import ClientTables
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import ReminderAttempt, ReminderQueue, Statement
-from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
 from app.services.statement_pdf import statement_filename
 from app.services.statements import (
@@ -53,7 +53,7 @@ def _dump(s: Statement) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _data(n8n: N8nTables, body: StatementRequest) -> dict[str, Any]:
+def _data(n8n: ClientTables, body: StatementRequest) -> dict[str, Any]:
     try:
         return current_statement(n8n, body.client_id, body.excluded_invoices)
     except ClientNotFound as exc:
@@ -64,7 +64,7 @@ def _data(n8n: N8nTables, body: StatementRequest) -> dict[str, Any]:
 
 @router.post("/statements/preview")
 def preview(
-    body: StatementRequest, _actor: str = Depends(acting_user), n8n: N8nTables = Depends(get_n8n_tables)
+    body: StatementRequest, _actor: str = Depends(acting_user), n8n: ClientTables = Depends(get_client_tables)
 ) -> Response:
     """The statement as the client would receive it, with a PREVIEW watermark. Nothing is saved anywhere."""
     data = _data(n8n, body)
@@ -79,7 +79,7 @@ def confirm(
     body: ConfirmRequest,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
-    n8n: N8nTables = Depends(get_n8n_tables),
+    n8n: ClientTables = Depends(get_client_tables),
     store: LocalStatementStore = Depends(get_store),
 ) -> dict[str, Any]:
     require_core_or_dry_run(session, SWITCH, False)

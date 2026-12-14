@@ -1,5 +1,5 @@
 // SERVER-ONLY. Loads everything a batch report needs and computes each client's outcome.
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { vapiFetch } from "@/lib/vapi-server";
 import {
   batchClientRows,

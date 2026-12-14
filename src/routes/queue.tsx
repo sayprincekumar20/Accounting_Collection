@@ -34,7 +34,7 @@ export const Route = createFileRoute("/queue")({
       {
         name: "description",
         content:
-          "Pending, sent and failed overdue reminders with preferred channel and fallback channel per client, synced live from n8n.",
+          "Pending, sent and failed overdue reminders with preferred channel and fallback channel per client, from the reminder engine.",
       },
       { property: "og:title", content: "Reminder Queue | Rare Global Food Finance Hub" },
     ],

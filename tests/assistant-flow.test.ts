@@ -60,8 +60,8 @@ const items = [
 vi.mock("@/lib/approvals-data", () => ({
   loadApprovalItems: async () => ({ items, cycle_start: "x" }),
 }));
-vi.mock("@/lib/n8n-datatable", () => ({ clearDataTableCache: vi.fn() }));
-vi.mock("@/lib/n8n-actions", () => ({ approveClients: vi.fn(), contactClients: vi.fn() }));
+vi.mock("@/lib/tables", () => ({ clearDataTableCache: vi.fn() }));
+vi.mock("@/lib/actions", () => ({ approveClients: vi.fn(), contactClients: vi.fn() }));
 vi.mock("@/lib/assistant/registry", () => ({ audit: vi.fn() }));
 
 import { Assistant } from "../src/components/assistant/Assistant";

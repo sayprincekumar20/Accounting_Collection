@@ -97,7 +97,7 @@ vi.mock("../src/lib/core-client", () => ({
     });
   }),
 }));
-vi.mock("../src/lib/n8n-datatable", () => ({ fetchAllDataTableRows: vi.fn(async () => []) }));
+vi.mock("../src/lib/tables", () => ({ fetchAllDataTableRows: vi.fn(async () => []) }));
 vi.mock("../src/lib/batch-report-server", () => ({
   computeBatches: vi.fn(async () => {
     const all: Batch[] = [after, latest, older];

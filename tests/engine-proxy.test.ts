@@ -47,13 +47,12 @@ describe("engine views", () => {
     );
     expect(calls[0]!.url).toBe(`${CORE}/v1/engine/queue?status=SENT&kind=TEXT&q=famous`);
   });
-  it("reads readiness and the shadow comparison from the backend, read-only", async () => {
+  it("reads readiness from the backend, read-only; the old n8n comparison is gone", async () => {
     await engineView("readiness", new URLSearchParams());
-    await engineView("shadow-compare", new URLSearchParams());
     expect(calls.map((c) => [c.url, c.init?.method])).toEqual([
       [`${CORE}/v1/engine/readiness`, "GET"],
-      [`${CORE}/v1/engine/shadow-compare`, "GET"],
     ]);
+    expect((await engineView("shadow-compare", new URLSearchParams())).status).toBe(400);
   });
   it("reads the week's contact plan from the backend, read-only", async () => {
     await engineView("plan", new URLSearchParams());

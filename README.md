@@ -70,7 +70,6 @@ Every secret and setting is read from the environment (`process.env`). The full 
 | Area                         | Variables                                                                                                |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Login                        | `DASHBOARD_USER`, `DASHBOARD_PASSWORD`, `DASHBOARD_SESSION_SECRET`                                       |
-| n8n                          | `N8N_API_KEY`, `N8N_APPROVAL_SECRET`, `N8N_CONTACT_SECRET`, `N8N_WA_REMINDER_KEY`, `N8N_WORKLIST_SECRET` |
 | AI assistant                 | `OPENAI_API_KEY`, `OPENAI_MODEL` (optional, default `gpt-4.1`)                                           |
 | Gmail                        | `GMAIL_BUSINESS_EMAIL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`                  |
 | Google Picker                | `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_CLIENT_ID`, `GOOGLE_PICKER_APP_ID`                               |

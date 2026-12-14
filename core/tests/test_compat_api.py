@@ -322,3 +322,21 @@ def test_promise_rows_carry_their_status():
     pr = promise_row(Promise(id=3, client_id="ACME___a@b.co", company_key="acme", promise_date=date(2026, 12, 24),
                              reason="investigation_hold", channel="email", status="cancelled", created_at=WHEN))  # fmt: skip
     assert pr["status"] == "cancelled" and pr["reason"] == "investigation_hold"
+
+
+def test_email_bounces_come_from_the_backend_with_the_client_they_belong_to(db, client, monkeypatch):
+    from app.api import compat
+    from app.models import EmailBounce
+
+    db.add(EmailBounce(message_id="g1", address="Ap@Acme.ph", reason_code="NO_MAILBOX", reason="No such mailbox",
+                       bounced_at=datetime(2026, 12, 10, 1, tzinfo=UTC)))  # fmt: skip
+    db.add(EmailBounce(message_id="g2", address="nobody@x.ph", reason_code="NO_MAILBOX", reason="gone",
+                       bounced_at=datetime(2026, 12, 10, 2, tzinfo=UTC)))  # fmt: skip
+    db.commit()
+    monkeypatch.setattr(compat, "build_clients", lambda s, cfg, day: [
+        {"client_id": "ACME___ap@acme.ph", "email": "ap@acme.ph; boss@acme.ph"}])  # fmt: skip
+    rows = client.get("/v1/compat/tables/email_bounces").json()["rows"]
+    assert rows == [
+        {"client_id": "ACME___ap@acme.ph", "address": "ap@acme.ph", "reason": "No such mailbox",
+         "bounced_at": "2026-12-10T01:00:00+00:00"},
+    ]  # fmt: skip

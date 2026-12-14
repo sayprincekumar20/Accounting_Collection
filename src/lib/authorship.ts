@@ -6,7 +6,7 @@
 //  - ar_team  : anything else we sent from the same inbox / number, i.e. a person in AR
 //  - client   : the client
 //  - system   : delivery failures (mailer-daemon, postmaster, no-reply)
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isSystemRow } from "@/lib/escalation-alerts";
 
 const CONVERSATIONS_TABLE_ID = "2WtfkEaHiBSzgItW";

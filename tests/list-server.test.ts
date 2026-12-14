@@ -10,8 +10,8 @@ const items: Record<string, unknown>[] = [];
 vi.mock("@/lib/approvals-data", () => ({
   loadApprovalItems: async () => ({ items, cycle_start: "2026-11-11T00:00:00Z" }),
 }));
-vi.mock("@/lib/n8n-datatable", () => ({ clearDataTableCache: vi.fn() }));
-vi.mock("@/lib/n8n-actions", () => ({
+vi.mock("@/lib/tables", () => ({ clearDataTableCache: vi.fn() }));
+vi.mock("@/lib/actions", () => ({
   approveClients: (...a: unknown[]) => approve(...a),
   contactClients: (...a: unknown[]) => contact(...a),
 }));

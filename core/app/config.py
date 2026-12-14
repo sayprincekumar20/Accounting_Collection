@@ -13,14 +13,6 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://rgf:rgf@localhost:5432/rgf_core"
     # Shared secret sent by the dashboard server as X-API-Key. Empty means every protected endpoint refuses.
     service_api_key: str = ""
-    # One-time import of the n8n data tables only.
-    n8n_base_url: str = "https://rareglobalfood.app.n8n.cloud"
-    n8n_api_key: str = ""
-    # n8n webhooks the backend still calls while a wave is not moved yet (statement PDFs, sending).
-    n8n_webhook_base: str = "https://rareglobalfood.app.n8n.cloud/webhook"
-    n8n_contact_secret: str = ""
-    # Read-only n8n workflow 36 that hands over the Zoho CRM Accounts (until the backend holds its own Zoho keys).
-    accounts_feed_secret: str = ""
     # THE OUTBOUND LOCK. While False nothing in this backend may send a message or place a call (SMS, Viber,
     # WhatsApp, email, voice). Every module that can reach a client must call app.outbound.ensure_allowed() first.
     # It is switched on only by an explicit decision of the owner, per environment.
@@ -83,7 +75,7 @@ class Settings(BaseSettings):
     vapi_phone_number_id: str = ""
     # Invoices whose open balance is below this % of the invoice total are not chased (withholding-tax leftovers).
     min_balance_pct: float = 1.1
-    # The backend's own read-only Zoho API client (replaces the n8n feeds when all three secrets are set).
+    # The backend's own read-only Zoho API client (all three secrets must be set).
     zoho_client_id: str = ""
     zoho_client_secret: str = ""
     zoho_refresh_token: str = ""

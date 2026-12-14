@@ -4,9 +4,7 @@
 // permission level (for future roles; one shared login today), a confirmation flag (write actions run
 // only after the user confirms in the chat) and an execute function. Every execution is audit-logged.
 import { z } from "zod";
-import { insertDataTableRows } from "@/lib/n8n-datatable";
 import { saveDashboardLog } from "@/lib/logs-engine";
-import { switchMode } from "@/lib/core-client";
 
 export type ActionKind = "read" | "write" | "ui";
 export type Permission = "viewer" | "ar" | "admin";
@@ -55,9 +53,9 @@ export interface ActionDef<S extends z.ZodTypeAny = z.ZodTypeAny> {
   execute: (args: z.infer<S>, ctx: ActionContext) => Promise<ActionResult>;
 }
 
-/** Is the reminder engine on the backend (wave4.reminders = core)? */
+/** The reminder engine runs on the backend (n8n is retired). Kept so callers need not change. */
 export async function onCoreEngine(): Promise<boolean> {
-  return (await switchMode("wave4.reminders")) === "core";
+  return true;
 }
 
 const availableOn = (a: ActionDef, core: boolean) =>
@@ -127,8 +125,6 @@ export async function toolDefinitions(): Promise<
     }));
 }
 
-const AUDIT_TABLE = "n5ryqNbBAlp69rWV";
-
 export async function audit(
   ctx: ActionContext,
   actionId: string,
@@ -148,17 +144,8 @@ export async function audit(
     status,
     result_summary: summary.slice(0, 500),
   };
-  // Through the engine chosen by the switch "wave1.logs" (n8n workflow 24_Dashboard_Log, or the backend). The
-  // dashboard's n8n API key can read the data tables but direct writes were silently refused, so the log stayed
-  // empty; a direct insert is kept as the last fallback.
   try {
     await saveDashboardLog(row);
-    return;
-  } catch (e) {
-    console.error("[assistant] audit log failed (engine):", e);
-  }
-  try {
-    await insertDataTableRows(AUDIT_TABLE, [row]);
   } catch (e) {
     console.error("[assistant] audit log failed:", e);
   }

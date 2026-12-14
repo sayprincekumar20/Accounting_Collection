@@ -16,7 +16,6 @@ from app.api import (
     context,
     conversations,
     engine,
-    groups,
     health,
     issues,
     logs,
@@ -75,7 +74,6 @@ def create_app() -> FastAPI:
     app.include_router(conversations.router)
     app.include_router(audit.router)
     app.include_router(switches.router)
-    app.include_router(groups.router)
     app.include_router(approvals.router)
     app.include_router(context.router)
     app.include_router(agent.router)

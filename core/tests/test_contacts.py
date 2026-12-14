@@ -131,39 +131,6 @@ def test_contact_sync_needs_the_zoho_keys(client, db):
     assert client.post("/v1/contacts/sync", json={}, headers=H).status_code == 503
 
 
-def test_contact_parity_compares_email_or_phone_per_client():
-    from app.tools.contact_parity import classify, compare, tail
-
-    assert tail("0917 123 4567") == tail("+63 917 123 4567") == "9171234567"
-    b = [
-        {
-            "customer_id": "c1",
-            "email": "A@x.ph",
-            "phone": "639171234567",
-            "contact_person": "Ana",
-            "contact_source": "x",
-        }
-    ]
-    assert classify({"email": "a@x.ph", "phone": ""}, b) == "same"
-    assert classify({"email": "", "phone": "09171234567"}, b) == "same"
-    assert classify({"email": "z@x.ph", "phone": "0999999999"}, b) == "different"
-    assert classify({"email": "", "phone": ""}, b) == "n8n has no contact, backend has one"
-    assert (
-        classify({"email": "a@x.ph"}, [{"email": "", "phone": ""}]) == "backend has no contact, n8n has one"
-    )
-    assert classify({"email": "a@x.ph"}, []).startswith("no backend customer")
-    rows = [{"client_name": "R", "branch_customer_ids": "c1", "email": "a@x.ph"}, {"status": "INACTIVE"}]
-    assert compare(rows, b)["result"] == {"same": 1}
-
-
-def test_directory_summary_counts_the_contact_sources():
-    from app.tools.contact_parity import summary
-
-    full = {"customers": 2, "with_email": 1, "with_phone": 1, "without_contact_details": 1, "not_linked_to_crm": 1,
-            "inventory_not_read_yet": 0, "rows": [{"contact_source": "none"}, {"contact_source": "parent account (Accounting)"}]}  # fmt: skip
-    assert summary(full)["contact_chosen_from"] == {"none": 1, "parent account (Accounting)": 1}
-
-
 def test_clients_built_endpoint_groups_by_parent_and_contact(client, db):
     from app.models import CrmAccount, CrmContact, InventoryCustomer, Invoice
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   fetchAllDataTableRows: async () => [],
   RECENT_60_DAYS: {},
 }));

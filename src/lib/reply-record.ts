@@ -1,6 +1,6 @@
 import { coreFetch } from "@/lib/core-client";
 import { companyKey } from "@/lib/client-activity";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 
 // AR replies: they may go only to a phone or email on file for a client (email may also go to our own
 // @rareglobalfood.com addresses), and each one sent is recorded in that client's conversation with who sent it.

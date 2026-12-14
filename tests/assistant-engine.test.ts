@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tables: Record<string, Record<string, unknown>[]> = {};
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   RECENT_60_DAYS: { sinceDays: 60, dateColumn: "timestamp" },
   fetchAllDataTableRows: async (id: string) => tables[id] ?? [],
   fetchDataTable: async (id: string) => ({ rows: tables[id] ?? [], truncated: false }),
@@ -13,7 +13,6 @@ vi.mock("../src/lib/n8n-datatable", () => ({
 }));
 const { runAction, toolDefinitions } = await import("../src/lib/assistant/registry");
 await import("../src/lib/assistant/tools");
-const { clearSwitchCache } = await import("../src/lib/core-client");
 
 const CORE = "https://core.example";
 const ctx = { userName: "Tester", sessionId: "s1", page: "/", workingSet: [] as string[] };
@@ -28,7 +27,6 @@ beforeEach(() => {
   calls = [];
   process.env["CORE_URL"] = CORE;
   process.env["CORE_API_KEY"] = "core-key";
-  clearSwitchCache();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -48,7 +46,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env["CORE_URL"];
   delete process.env["CORE_API_KEY"];
-  clearSwitchCache();
 });
 
 const data = async (id: string, args: Record<string, unknown> = {}) => {
@@ -140,20 +137,13 @@ describe("tools that went through the retired n8n flows", () => {
     );
     const r = await runAction("contact_clients", { clients: ["A"] }, ctx, true);
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/reminder engine/);
+    expect(r.error).toMatch(/Unknown action/);
   });
   it("run_recovery offers only call_again on the engine", async () => {
     const tool = (await toolDefinitions()).find((t) => t.function.name === "run_recovery")!;
     const action = (tool.function.parameters as { properties: { action: { enum: string[] } } }).properties.action;
     expect(action.enum).toEqual(["call_again"]);
   }); // prettier-ignore
-  it("on n8n the old tools stay and the engine-only ones are hidden", async () => {
-    mode = "n8n";
-    clearSwitchCache();
-    const names = (await toolDefinitions()).map((t) => t.function.name);
-    expect(names).toEqual(expect.arrayContaining(RETIRED));
-    expect(names).not.toContain("contact_plan");
-  });
 });
 
 const CLIENTS = "rJpqXxmxhqJnlLrJ";

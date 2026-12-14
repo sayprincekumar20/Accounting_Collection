@@ -4,7 +4,7 @@ import pytest
 from pypdf import PdfReader
 from sqlalchemy import select
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
 from app.api.statements import get_store
 from app.domain.common import dumps
 from app.main import create_app
@@ -46,7 +46,7 @@ def text_of(pdf: bytes) -> str:
 def world(db, client, tmp_path):
     tables = FakeTables({"clients": [client_row()]})
     store = LocalStatementStore(str(tmp_path))
-    client.app.dependency_overrides[get_n8n_tables] = lambda: tables
+    client.app.dependency_overrides[get_client_tables] = lambda: tables
     client.app.dependency_overrides[get_store] = lambda: store
     return client, tables, db, store, tmp_path
 

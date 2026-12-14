@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 
 // Direct n8n Data Table REST API call -- replaces the old N8N_WEBHOOK_BASE_URL
 // webhook proxy. Pure read, no longer counts against workflow execution quota.

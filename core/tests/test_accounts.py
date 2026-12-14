@@ -80,40 +80,49 @@ def test_import_options_and_filter(client, db):
     ]
 
 
-def _feed(client, accounts, complete=True, status=200):
+def _zoho(monkeypatch, accounts=None, fail=False):
+    """Zoho read directly with the backend's own keys (no n8n feed)."""
     import httpx
 
-    from app.api.accounts import get_feed_client
+    from app.api import zoho as zoho_api
+    from app.config import get_settings
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.headers["x-feed-secret"] == "feed-secret"
-        return httpx.Response(status, json={"accounts": accounts, "complete": complete})
+    for k in ("ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN"):
+        monkeypatch.setenv(k, "x")
+    get_settings.cache_clear()
 
-    client.app.dependency_overrides[get_feed_client] = lambda: httpx.Client(
-        transport=httpx.MockTransport(handler)
-    )
+    class Fake:
+        def accounts(self):
+            if fail:
+                raise httpx.ConnectError("down")
+            return accounts
+
+    monkeypatch.setattr(zoho_api, "zoho_factory", lambda s: Fake())
 
 
-def test_sync_reads_the_feed_and_never_drops_more_than_half(client, db, monkeypatch):
+def test_sync_reads_zoho_and_never_drops_more_than_half(client, db, monkeypatch):
     from app.config import get_settings
     from app.models import CrmAccount
 
-    monkeypatch.setenv("ACCOUNTS_FEED_SECRET", "feed-secret")
-    get_settings.cache_clear()
     try:
-        _feed(client, ACC)
+        _zoho(monkeypatch, ACC)
         r = client.post("/v1/accounts/sync", json={"dry_run": True}, headers=H).json()
         assert r["would_import"] == len(ACC) and db.query(CrmAccount).count() == 0
         assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 409  # switch not on core
         _set_core(db)
         assert client.post("/v1/accounts/sync", json={}, headers=H).json()["imported"] == len(ACC)
-        _feed(client, ACC[:1])
+        _zoho(monkeypatch, ACC[:1])
         assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 409
-        _feed(client, ACC, status=500)
+        _zoho(monkeypatch, ACC, fail=True)
         assert client.post("/v1/accounts/sync", json={}, headers=H).status_code == 502
     finally:
-        client.app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_sync_without_zoho_keys_is_a_clear_503(client, db):
+    _set_core(db)
+    r = client.post("/v1/accounts/sync", json={}, headers=H)
+    assert r.status_code == 503 and "ZOHO_CLIENT_ID" in r.json()["detail"]
 
 
 def test_match_uses_the_clients_sent_not_the_stored_copy(client, db):

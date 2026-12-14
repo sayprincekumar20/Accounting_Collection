@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isSystemRow } from "@/lib/escalation-alerts";
 
 // System notifications that used to be posted to Zoho Cliq #sales (error alerts, /call run results,

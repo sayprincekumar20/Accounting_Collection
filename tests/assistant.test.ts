@@ -1,18 +1,13 @@
-process.env.N8N_APPROVAL_SECRET = "test-approval";
-process.env.N8N_CONTACT_SECRET = "test-contact";
-process.env.N8N_WORKLIST_SECRET = "test-worklist";
-process.env.N8N_WA_REMINDER_KEY = "test-wa";
+process.env.CORE_URL = "https://core.example";
+process.env.CORE_API_KEY = "core-key";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 const tables: Record<string, Record<string, unknown>[]> = {};
-const inserted: { table: string; rows: Record<string, unknown>[] }[] = [];
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   RECENT_60_DAYS: { sinceDays: 60, dateColumn: "timestamp" },
   fetchAllDataTableRows: async (id: string) => tables[id] ?? [],
   fetchDataTable: async (id: string) => ({ rows: tables[id] ?? [], truncated: false }),
-  insertDataTableRows: async (table: string, rows: Record<string, unknown>[]) =>
-    void inserted.push({ table, rows }),
   clearDataTableCache: () => {},
   truncationHeaders: () => ({}),
 }));
@@ -62,7 +57,6 @@ const client = (
 
 beforeEach(() => {
   for (const k of Object.keys(tables)) delete tables[k];
-  inserted.length = 0;
 });
 
 describe("Action Registry", () => {
@@ -86,9 +80,14 @@ describe("Action Registry", () => {
     const r2 = await runAction("test_write", { amount: 5 }, ctx(), true);
     expect(r2).toMatchObject({ ok: true, result: { data: { done: 5 } } });
   });
-  it("audits every run (status, user, action)", async () => {
+  it("audits every run (status, user, action) in the backend", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
     await runAction("test_write", { amount: 2 }, ctx(), true);
-    const rows = inserted.flatMap((i) => i.rows);
+    const rows = fetchMock.mock.calls
+      .filter((c) => String(c[0]).endsWith("/v1/dashboard-log"))
+      .map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    vi.unstubAllGlobals();
     expect(
       rows.some(
         (r) =>
@@ -180,9 +179,9 @@ describe("navigate (UI action)", () => {
   });
 });
 
-/** Backend ACTION calls only (the audit log goes through its own webhook and is not an action). */
+/** Backend ACTION calls only (the audit log is not an action). */
 const actionCalls = (m: { mock: { calls: unknown[][] } }) =>
-  m.mock.calls.filter((c) => !String(c[0]).includes("/webhook/dashboard-log")) as unknown as [
+  m.mock.calls.filter((c) => !String(c[0]).endsWith("/v1/dashboard-log")) as unknown as [
     string,
     RequestInit,
   ][];
@@ -212,27 +211,17 @@ describe("Phase 2 write actions (confirmation required, real backend calls mocke
     );
     expect(r.ok).toBe(true);
     const [url, init] = actionCalls(fetchMock)[0]!;
-    expect(url).toContain("/webhook/contact-approval-update");
+    expect(url).toBe("https://core.example/v1/approvals");
     const body = JSON.parse(String(init.body));
     expect(body.items.map((i: { client_id: string }) => i.client_id)).toEqual(["Team Co___a@x.co"]);
     expect((r.result?.data as { not_sales_team: string[] }).not_sales_team).toEqual(["Other Co"]);
-    // the action is recorded in the assistant audit log (through the n8n log webhook)
-    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/webhook/dashboard-log"))).toBe(
-      true,
-    );
+    // the action is recorded in the assistant audit log
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/v1/dashboard-log"))).toBe(true);
     vi.unstubAllGlobals();
   });
-  it("approve_clients: unlocks text and call for 5+ branch clients only when asked (backend gets it, n8n never)", async () => {
+  it("approve_clients: unlocks text and call for 5+ branch clients only when asked", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [client("Team Co___a@x.co", 1000, 0, { sales_team: true })];
-    process.env["CORE_URL"] = "https://core.example";
-    process.env["CORE_API_KEY"] = "core-key";
-    const { clearSwitchCache } = await import("../src/lib/core-client");
-    clearSwitchCache();
-    const fetchMock = vi.fn(async (url: string) =>
-      String(url).endsWith("/v1/switches")
-        ? Response.json({ items: [{ key: "wave1.approvals", mode: "core" }] })
-        : Response.json({ ok: true, saved: 1, warnings: [] }),
-    );
+    const fetchMock = vi.fn(async () => Response.json({ ok: true, saved: 1, warnings: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const sent = async (extra: Record<string, unknown>) => {
       fetchMock.mockClear();
@@ -249,40 +238,6 @@ describe("Phase 2 write actions (confirmation required, real backend calls mocke
     };
     expect((await sent({})).allow_multibranch).toBe(false);
     expect((await sent({ allow_multibranch: true })).allow_multibranch).toBe(true);
-    vi.unstubAllGlobals();
-    delete process.env["CORE_URL"];
-    delete process.env["CORE_API_KEY"];
-    clearSwitchCache();
-  });
-  it("contact_clients: needs confirmation; then starts the contact process for the working set", async () => {
-    tables["rJpqXxmxhqJnlLrJ"] = [
-      client("Team Co___a@x.co", 1000, 0),
-      client("Mid Co___b@x.co", 1000, 0),
-    ];
-    const fetchMock = vi.fn(
-      async () => new Response(JSON.stringify({ reply: "Running now (2)" }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    expect(
-      (
-        await runAction(
-          "contact_clients",
-          { use_working_set: true },
-          ctx(["Team Co___a@x.co", "Mid Co___b@x.co"]),
-        )
-      ).needsConfirmation,
-    ).toBeTruthy();
-    expect(actionCalls(fetchMock)).toHaveLength(0); // nothing is sent before Confirm
-    const r = await runAction(
-      "contact_clients",
-      { use_working_set: true },
-      ctx(["Team Co___a@x.co", "Mid Co___b@x.co"]),
-      true,
-    );
-    expect((r.result?.data as { plan: string }).plan).toBe("Running now (2)");
-    const [url, init] = actionCalls(fetchMock)[0]!;
-    expect(url).toContain("/webhook/cliq-call-command");
-    expect(String(JSON.parse(String(init.body)).text).split("\n")).toEqual(["Team Co", "Mid Co"]);
     vi.unstubAllGlobals();
   });
 });

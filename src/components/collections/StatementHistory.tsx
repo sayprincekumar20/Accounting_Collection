@@ -30,8 +30,7 @@ export function StatementHistory(props: {
 }) {
   const { clientId, fileId, at } = props;
   const { data } = useStatements();
-  const mode = data?.mode ?? "n8n";
-  if (mode === "n8n") return <StatementLink fileId={fileId} at={at} />;
+  if (data?.mode !== "core") return <StatementLink fileId={fileId} at={at} />;
   const got =
     data?.received?.find((r) => r.client_id === clientId) ??
     data?.received?.find((r) => company(r.client_id) === company(clientId));

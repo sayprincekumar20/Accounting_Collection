@@ -1,5 +1,5 @@
 import { endedReasonLabel } from "@/lib/retry-schedule";
-import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows, RECENT_60_DAYS } from "@/lib/tables";
 
 // Last contact per client (weekly run or /call): latest text sent, latest call placed and its result.
 // Matched on the company part of client_id (before "___"), so a client whose contact changed keeps

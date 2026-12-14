@@ -19,19 +19,19 @@ export interface ReceivedStatement extends LatestStatement {
   sent_at: string;
 }
 export interface StatementsInfo {
-  mode: "n8n" | "shadow" | "core";
+  mode: "core" | "off";
   latest: LatestStatement[];
   received?: ReceivedStatement[];
 }
 
-/** The mode of the switch and the latest confirmed statement of each client (one request shared by every row). */
+/** Whether the backend answered, and the latest confirmed statement of each client (one request shared by every row). */
 export function useStatements() {
   return useQuery({
     queryKey: ["statements"],
     staleTime: 30_000,
     queryFn: async (): Promise<StatementsInfo> => {
       const res = await fetch("/api/statements");
-      if (!res.ok) return { mode: "n8n", latest: [], received: [] };
+      if (!res.ok) return { mode: "off", latest: [], received: [] };
       return (await res.json()) as StatementsInfo;
     },
   });

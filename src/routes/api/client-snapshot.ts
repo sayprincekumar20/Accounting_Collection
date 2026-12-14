@@ -1,6 +1,6 @@
 import { approvalCounts } from "@/lib/cycle";
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
 import { isSystemRow } from "@/lib/escalation-alerts";
 import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";

@@ -2,14 +2,14 @@
 // review table and runs "Approve + contact" with the same rules re-checked on the server (the browser's
 // selection is never trusted on its own).
 import { loadApprovalItems } from "@/lib/approvals-data";
-import { clearDataTableCache } from "@/lib/n8n-datatable";
-import { approveClients, contactClients } from "@/lib/n8n-actions";
+import { clearDataTableCache } from "@/lib/tables";
+import { approveClients, contactClients } from "@/lib/actions";
 import { audit, type ActionContext } from "./registry";
 import {
   assessClient,
   buildIndex,
   matchRows,
-  n8nNorm,
+  normName,
   summarize,
   type ContactListResult,
   type FileRow,
@@ -115,7 +115,7 @@ export async function runContactList(input: {
     }
     const a = assessClient(c, {
       match: "exact",
-      sameNameCount: sameName.get(n8nNorm(c.client_name)) ?? 1,
+      sameNameCount: sameName.get(normName(c.client_name)) ?? 1,
       groupSize: 1,
       fileAmount: null,
     });

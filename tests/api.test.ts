@@ -1,12 +1,10 @@
-process.env.N8N_APPROVAL_SECRET = "test-approval";
-process.env.N8N_CONTACT_SECRET = "test-contact";
-process.env.N8N_WORKLIST_SECRET = "test-worklist";
-process.env.N8N_WA_REMINDER_KEY = "test-wa";
+process.env.CORE_URL = "https://core.example";
+process.env.CORE_API_KEY = "core-key";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mocked data tables (by table id) and a mocked fetch for the n8n webhooks. No real data, no network.
+// Mocked data tables (by table id) and a mocked fetch for the backend. No real data, no network.
 const tables: Record<string, Record<string, unknown>[]> = {};
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   RECENT_60_DAYS: { sinceDays: 60, dateColumn: "timestamp" },
   fetchAllDataTableRows: async (id: string) => tables[id] ?? [],
   fetchDataTable: async (id: string) => ({ rows: tables[id] ?? [], truncated: false }),
@@ -144,17 +142,16 @@ describe("POST /api/contact-approvals", () => {
     const r = await call("contact-approvals", "POST", "/", "{oops");
     expect([400, 500]).toContain(r.status);
   });
-  it("forwards approvals to n8n with the secret header", async () => {
+  it("saves approvals in the backend as the person who approved", async () => {
     const r = await call("contact-approvals", "POST", "/", {
       approved_by: "Maria",
       items: [{ client_id: "A___x", client_name: "A", approved: true }],
     });
     expect(r.status).toBe(200);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/webhook/contact-approval-update");
-    expect((init.headers as Record<string, string>)["x-approval-secret"]).toBeTruthy();
+    expect(url).toBe("https://core.example/v1/approvals");
+    expect((init.headers as Record<string, string>)["X-Acting-User"]).toBe("Maria");
     expect(JSON.parse(String(init.body))).toMatchObject({
-      approved_by: "Maria",
       items: [{ client_id: "A___x", approved: true }],
     });
   });
@@ -168,7 +165,7 @@ describe("POST /api/contact-approvals", () => {
       JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).items,
     ).toHaveLength(500);
   });
-  it("reports a failure (500) when n8n rejects the save", async () => {
+  it("reports a failure (500) when the backend rejects the save", async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false }), { status: 403 }));
     expect(
       (
@@ -189,7 +186,7 @@ describe("POST /api/worklist", () => {
     ).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("saves a valid update through n8n (secret header, upper-cased status)", async () => {
+  it("saves a valid update in the backend (upper-cased status, the person's name)", async () => {
     const r = await call("worklist", "POST", "/", {
       entry_id: "E1",
       status: "done",
@@ -197,12 +194,12 @@ describe("POST /api/worklist", () => {
       note: "paid",
     });
     expect(r.status).toBe(200);
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["x-worklist-secret"]).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://core.example/v1/escalations/status");
+    expect((init.headers as Record<string, string>)["X-Acting-User"]).toBe("Maria");
     expect(JSON.parse(String(init.body))).toMatchObject({
       entry_id: "E1",
       status: "DONE",
-      handled_by: "Maria",
       note: "paid",
     });
   });
@@ -214,7 +211,7 @@ describe("POST /api/worklist", () => {
       404,
     );
   });
-  it("returns 500 when n8n is down", async () => {
+  it("returns 500 when the backend is down", async () => {
     fetchMock.mockRejectedValueOnce(new Error("network"));
     expect((await call("worklist", "POST", "/", { entry_id: "E1", status: "OPEN" })).status).toBe(
       500,
@@ -464,68 +461,24 @@ describe("Last contact: source of a text sent by /call", () => {
 });
 
 describe("GET /api/reminder-queue-list", () => {
-  it("shows queue rows of retired (INACTIVE) or missing clients as STALE", async () => {
-    tables["rJpqXxmxhqJnlLrJ"] = [
-      client("Live Co___l@x.co"),
-      client("Old Co___old@x.co", { status: "INACTIVE" }),
-    ];
-    tables["LixqhIFzsJKk3dll"] = [
-      {
-        client_id: "Live Co___l@x.co",
-        client_name: "Live Co",
-        queue_status: "WAITING_APPROVAL",
-        collection_amount: 100,
-      },
-      {
-        client_id: "Old Co___old@x.co",
-        client_name: "Old Co",
-        queue_status: "WAITING_APPROVAL",
-        collection_amount: 100,
-      },
-      {
-        client_id: "Gone Co___g@x.co",
-        client_name: "Gone Co",
-        queue_status: "SENT",
-        collection_amount: 100,
-      },
-    ];
-    const q = (await (await call("reminder-queue-list", "GET", "/api/reminder-queue-list")).json())
-      .queue as { client_name: string; queue_status: string }[];
-    const by = Object.fromEntries(q.map((r) => [r.client_name, r.queue_status]));
-    expect(by).toEqual({ "Live Co": "WAITING_APPROVAL", "Old Co": "STALE", "Gone Co": "STALE" });
+  it("is the reminder engine's queue from the backend; a backend error is a 502", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ queue: [{ client_name: "Live Co" }] }));
+    const r = await call("reminder-queue-list", "GET", "/api/reminder-queue-list");
+    expect(await r.json()).toEqual({ queue: [{ client_name: "Live Co" }], truncated: false });
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://core.example/v1/compat/queue");
+    fetchMock.mockResolvedValueOnce(new Response("down", { status: 500 }));
+    expect((await call("reminder-queue-list", "GET", "/api/reminder-queue-list")).status).toBe(502);
   });
 });
 
 describe("GET /api/channel-counters", () => {
-  it("counts successful sends from today's message log", async () => {
-    tables["2PaJlounpgxHtv6J"] = [
-      { channel: "SMS", sent_count: 2, daily_limit: 50, date: "2026-11-12" },
-    ];
-    tables["a32Z5oGcNi0xzefb"] = [
-      {
-        channel: "SMS",
-        event_type: "SEND_SUCCESS",
-        timestamp: new Date(Date.now() - 60_000).toISOString(),
-      },
-    ];
-
-    const response = await call("channel-counters", "GET", "/api/channel-counters");
-    const counters = (await response.json()).counters as {
-      channel: string;
-      sent_count: number;
-      counter_sent_count: number;
-    }[];
-
-    expect(counters).toEqual([
-      {
-        channel: "sms",
-        date: "2026-11-12",
-        counter_sent_count: 2,
-        sent_count: 1,
-        daily_limit: 50,
-        last_updated: "",
-      },
-    ]);
+  it("are the reminder engine's own counters from the backend", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ counters: [{ channel: "sms", sent_count: 1 }] }),
+    );
+    const r = await call("channel-counters", "GET", "/api/channel-counters");
+    expect(await r.json()).toEqual({ counters: [{ channel: "sms", sent_count: 1 }] });
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://core.example/v1/compat/counters");
   });
 });
 
@@ -553,20 +506,12 @@ describe("POST /api/contact-now (Approve & contact now for 5+ branch accounts)",
     ).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("runs the /call command as #Sales with the requester's name (max 20 names)", async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ reply: "Running now" }), { status: 200 }),
-    );
+  it("sends nothing: the reminder engine contacts approved clients on its schedule", async () => {
     const names = Array.from({ length: 25 }, (_, i) => `Client ${i}`);
     const r = await call("contact-now", "POST", "/", { requested_by: "Maria", names });
     expect(r.status).toBe(200);
-    expect((await r.json()).reply).toBe("Running now");
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/webhook/cliq-call-command");
-    expect((init.headers as Record<string, string>)["x-cliq-secret"]).toBeTruthy();
-    const body = JSON.parse(String(init.body));
-    expect(body).toMatchObject({ channel_unique_name: "sales", user_name: "Maria (dashboard)" });
-    expect(String(body.text).split("\n")).toHaveLength(20);
+    expect((await r.json()).reply).toMatch(/Nothing was sent/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -806,8 +751,9 @@ describe("Reminder composer: /api/reminder/preview and /api/reminder/send", () =
       client(ID, { pdf_file_id: "PDF1", pdf_generated_date: fresh, sales_team: true, ...extra }),
     ];
   };
-  const n8nCalls = () =>
-    fetchMock.mock.calls.filter((c) => String(c[0]).includes("/webhook/dashboard-reminder"));
+  // Anything that would reach a provider or a sending service (nothing should).
+  const sendCalls = () =>
+    fetchMock.mock.calls.filter((c) => /send|reminder|webhook/.test(String(c[0])));
   const send = (body: Record<string, unknown>) =>
     call("reminder.send", "POST", "/api/reminder/send", {
       client_id: ID,
@@ -838,22 +784,11 @@ describe("Reminder composer: /api/reminder/preview and /api/reminder/send", () =
     expect(p.client.pdf_file_id).toBeUndefined(); // internal reference not sent to the browser
   });
 
-  it("an edited SMS is sent through n8n 25 with the contact key and the edited text", async () => {
+  it("one-off reminders are retired: nothing is sent and the AR team is told why", async () => {
     setClient();
-    const r = await send({
-      channel: "SMS",
-      body: "Hi Ana, friendly reminder: PHP 60.00 is overdue. Please reply with your payment date.",
-    });
-    expect(r.status).toBe(200);
-    const [url, init] = n8nCalls()[0]!;
-    expect(String(url)).toBe("https://rareglobalfood.app.n8n.cloud/webhook/dashboard-reminder");
-    expect((init as RequestInit).headers).toMatchObject({ "x-cliq-secret": "test-contact" });
-    expect(JSON.parse(String((init as RequestInit).body))).toMatchObject({
-      client_id: ID,
-      channel: "SMS",
-      body: "Hi Ana, friendly reminder: PHP 60.00 is overdue. Please reply with your payment date.",
-      requested_by: "Tester",
-    });
+    const r = await send({ channel: "SMS", body: "Hi Ana, please reply with your payment date." });
+    expect((await r.json()).message).toMatch(/Not sent/);
+    expect(sendCalls()).toHaveLength(0);
   });
 
   it("an SMS breaking the channel rules is refused and nothing is sent", async () => {
@@ -861,16 +796,7 @@ describe("Reminder composer: /api/reminder/preview and /api/reminder/send", () =
     const r = await send({ channel: "SMS", body: "Please pay ₱60 now 🙏" });
     expect(r.status).toBe(422);
     expect((await r.json()).errors[0]).toContain("₱ 🙏");
-    expect(n8nCalls()).toHaveLength(0);
-  });
-
-  it("WhatsApp always sends the approved template, whatever the browser sent", async () => {
-    setClient();
-    await send({ channel: "WHATSAPP", body: "something else entirely" });
-    const sent = JSON.parse(String((n8nCalls()[0]![1] as RequestInit).body));
-    expect(sent.body).toMatch(
-      /^Hello Ana, as of .+ your account statement from Rare Global Food Trading Corp\. shows:/,
-    );
+    expect(sendCalls()).toHaveLength(0);
   });
 
   it("hard rules: a client outside the Sales Team is never sent; email needs the statement PDF", async () => {
@@ -881,7 +807,7 @@ describe("Reminder composer: /api/reminder/preview and /api/reminder/send", () =
     setClient({ pdf_file_id: "" });
     const r2 = await send({ channel: "EMAIL", subject: "S", body: "B" });
     expect((await r2.json()).message).toContain("No statement PDF");
-    expect(n8nCalls()).toHaveLength(0);
+    expect(sendCalls()).toHaveLength(0);
   });
 
   it("warnings (e.g. an active payment promise) must be acknowledged first", async () => {
@@ -893,12 +819,12 @@ describe("Reminder composer: /api/reminder/preview and /api/reminder/send", () =
     });
     expect(r.status).toBe(409);
     expect((await r.json()).warnings.join(" ")).toContain("Payment promise");
-    expect(n8nCalls()).toHaveLength(0);
+    expect(sendCalls()).toHaveLength(0);
   });
 });
 
 describe("Escalations module: status changes are recorded in the issue's history", () => {
-  it("a manual Done on a system notification records the resolution (issue-log webhook)", async () => {
+  it("a manual Done on a system notification records the resolution in the backend", async () => {
     fetchMock.mockImplementation(
       async () => new Response(JSON.stringify({ ok: true, updated: 1 }), { status: 200 }),
     );
@@ -911,7 +837,7 @@ describe("Escalations module: status changes are recorded in the issue's history
       ref: "SYSTEM-20261118-070033",
     });
     expect(r.status).toBe(200);
-    const log = fetchMock.mock.calls.find((c) => String(c[0]).includes("/webhook/issue-log"))!;
+    const log = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/v1/issues/events"))!;
     expect(JSON.parse(String((log[1] as RequestInit).body))).toMatchObject({
       issue_id: "SYSTEM___workflow-error-1",
       issue_kind: "SYSTEM",

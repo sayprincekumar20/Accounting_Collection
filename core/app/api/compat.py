@@ -1,12 +1,15 @@
 """Read-only: the old table shapes the Messages page and its badges read. Never writes, never sends."""
 
 import re
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.contacts import build_clients
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.compat_rows import (
@@ -22,6 +25,7 @@ from app.engine.delivery import FALLBACKS
 from app.models import (
     ApprovalBatch,
     ClientMessage,
+    EmailBounce,
     EngineCounter,
     EngineCycle,
     Escalation,
@@ -35,9 +39,25 @@ from app.security import require_service
 
 
 def _history(session: Session, table: str) -> list[dict[str, Any]]:
-    """Rows of the old n8n table, landed by app.tools.import_n8n (empty when nothing was landed)."""
+    """History kept from before the backend (imported once; empty when nothing was imported)."""
     rows = session.scalars(select(N8nRow).where(N8nRow.table_name == table))
     return [r.data for r in rows]
+
+
+def _bounce_rows(session: Session) -> list[dict[str, Any]]:
+    day = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+    owner: dict[str, str] = {}
+    for c in build_clients(session, get_settings(), day):
+        for e in re.split(r"[,;\s]+", str(c.get("email") or "").lower()):
+            if "@" in e:
+                owner.setdefault(e, str(c["client_id"]))
+    out = []
+    for b in session.scalars(select(EmailBounce).order_by(EmailBounce.bounced_at.desc()).limit(LIMIT)):
+        addr = b.address.strip().lower()
+        if addr in owner:
+            out.append({"client_id": owner[addr], "address": addr, "reason": b.reason or b.reason_code,
+                        "bounced_at": b.bounced_at.isoformat()})  # fmt: skip
+    return out
 
 
 router = APIRouter(prefix="/v1/compat", tags=["compat"], dependencies=[Depends(require_service)])
@@ -47,6 +67,10 @@ LIMIT = 20000
 
 @router.get("/tables/{name}")
 def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, Any]:
+    if (
+        name == "email_bounces"
+    ):  # the accounting mailbox's delivery failures, tied to the client whose email bounced
+        return {"rows": _bounce_rows(session)}
     if name == "conversations":
         stmt = select(ClientMessage).order_by(ClientMessage.occurred_at.desc(), ClientMessage.id.desc())
         return {"rows": [conversation_row(m) for m in session.scalars(stmt.limit(LIMIT))]}

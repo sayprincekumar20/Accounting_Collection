@@ -13,16 +13,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.client_tables import ClientTables
 from app.domain.approvals import iso_z
 from app.domain.issues import history_row, status_update_data
 from app.models import Escalation, IssueEvent
-from app.n8n_mirror import N8nTables
 from app.services.approvals import MirrorError
 
 
 def update_status(
     session: Session,
-    n8n: N8nTables,
+    n8n: ClientTables,
     *,
     entry_id: str,
     status: str,
@@ -76,7 +76,7 @@ def update_status(
 
 def record_event(
     session: Session,
-    n8n: N8nTables,
+    n8n: ClientTables,
     *,
     issue_id: str,
     issue_kind: str,

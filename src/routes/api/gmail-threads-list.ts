@@ -7,7 +7,7 @@ import {
   parseSender,
   getGmailBusinessEmail,
 } from "@/lib/gmail-server";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 
 // Direct Gmail API call — replaces the old N8N_WEBHOOK_BASE_URL proxy.
