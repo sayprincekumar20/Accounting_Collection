@@ -106,9 +106,9 @@ export const normalizeName = (raw: string) => nameTokens(raw).join(" ");
 const alnum = (s: string) => s.replace(/[^a-z0-9]/gi, "").length;
 
 /** How the n8n contact command compares names: letters and digits only, lower case (legal endings kept). */
-export const n8nNorm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const N8N_SUFFIX =
+const COMPANY_SUFFIX =
   /^(inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|llc\.?|l\.l\.c\.?|opc\.?)$/i;
 /**
  * The contact command splits a typed list on commas, semicolons and line breaks (keeping legal endings such as
@@ -121,7 +121,7 @@ export function survivesNameSplit(name: string): boolean {
     .filter(Boolean);
   const merged: string[] = [];
   for (const part of parts) {
-    if (N8N_SUFFIX.test(part) && merged.length) merged[merged.length - 1] += ", " + part;
+    if (COMPANY_SUFFIX.test(part) && merged.length) merged[merged.length - 1] += ", " + part;
     else merged.push(part);
   }
   return merged.length === 1;
@@ -383,7 +383,7 @@ export function buildIndex(clients: MatchClient[]): Index {
   });
   const sameName = new Map<string, number>();
   for (const c of clients) {
-    const k = n8nNorm(c.client_name);
+    const k = normName(c.client_name);
     sameName.set(k, (sameName.get(k) ?? 0) + 1);
   }
   return {
@@ -444,7 +444,7 @@ export function matchRows(rows: FileRow[], clients: MatchClient[], now = Date.no
       const c = clients[i]!;
       const a = assessClient(c, {
         match: match === "exact" ? "exact" : "possible",
-        sameNameCount: idx.sameName.get(n8nNorm(c.client_name)) ?? 1,
+        sameNameCount: idx.sameName.get(normName(c.client_name)) ?? 1,
         groupSize: group.length,
         fileAmount: f.amount,
         now,

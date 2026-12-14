@@ -10,9 +10,9 @@ from sqlalchemy import select
 from app.api import approvals as approvals_api
 from app.api import contacts
 from app.api.approvals import get_statement_store
+from app.client_tables import LocalTables, client_tables
 from app.config import Settings, get_settings
 from app.models import Approval, Statement
-from app.n8n_mirror import HttpN8nTables, LocalTables, tables_from_settings
 from app.storage import LocalStatementStore
 
 ACTOR = {"X-Acting-User": "Prince%20Kumar"}
@@ -40,7 +40,7 @@ def world(db, client, tmp_path, monkeypatch):
     monkeypatch.setattr(contacts, "build_clients", lambda session, settings, day: [built_client()])
     store = LocalStatementStore(str(tmp_path))
     client.app.dependency_overrides[get_statement_store] = lambda: store
-    client.app.dependency_overrides[get_settings] = lambda: Settings(n8n_api_key="")
+    client.app.dependency_overrides[get_settings] = lambda: Settings()
     return client, db, store
 
 
@@ -49,8 +49,7 @@ def pdf_text(data: bytes) -> str:
 
 
 def test_without_the_n8n_key_the_tables_come_from_zoho_and_writes_are_dropped():
-    assert isinstance(tables_from_settings(Settings(n8n_api_key="k")), HttpN8nTables)
-    local = tables_from_settings(Settings(n8n_api_key=""), object())
+    local = client_tables(Settings(), object())
     assert isinstance(local, LocalTables)
     local.insert("approvals", [{"x": 1}])
     local.update("clients", "client_id", "a", {"x": 1})

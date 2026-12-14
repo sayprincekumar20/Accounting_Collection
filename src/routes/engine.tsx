@@ -57,19 +57,6 @@ interface Readiness {
   checks: { id: string; ok: boolean; detail: string }[];
   manual: string[];
 }
-interface Compare {
-  error?: string;
-  warning?: string;
-  agree: number;
-  agreement_pct: number;
-  counts: Record<string, number>;
-  differences: {
-    client: string;
-    kind: string;
-    core_reason?: string | null;
-    n8n_status?: string | null;
-  }[];
-}
 type FixItem = EngineFixItem;
 
 const CHANNELS = ["sms", "viber", "whatsapp", "email"];
@@ -79,8 +66,6 @@ const SEVERITY: Record<string, string> = {
   info: "bg-slate-100 text-slate-700",
 };
 const MODE_LABEL: Record<string, string> = {
-  n8n: "n8n is in charge (nothing here sends)",
-  shadow: "Shadow: the engine runs beside n8n and reaches nobody",
   core: "The engine is in charge",
 };
 
@@ -142,11 +127,6 @@ function EnginePage() {
     queryFn: () => get<Readiness>("readiness"),
     ...opts,
   });
-  const compare = useQuery({
-    queryKey: ["engine", "compare"],
-    queryFn: () => get<Compare>("shadow-compare"),
-    ...opts,
-  });
   const qs = Object.entries(filters)
     .filter(([, v]) => v)
     .map(([k, v]) => `&${k}=${encodeURIComponent(v)}`)
@@ -160,7 +140,7 @@ function EnginePage() {
   const act = useEngineAction();
   const s = status.data;
   const refresh = () =>
-    void Promise.all([status, alerts, missed, fix, queue, ready, compare].map((q) => q.refetch()));
+    void Promise.all([status, alerts, missed, fix, queue, ready].map((q) => q.refetch()));
   const kill = (key: string, on: boolean) => {
     const reason = window.prompt(
       on ? `Why stop "${key}"? (recorded)` : `Why turn "${key}" back on? (recorded)`,
@@ -182,7 +162,7 @@ function EnginePage() {
   return (
     <AppShell
       title="Reminder Engine"
-      subtitle="The new backend that will replace the n8n reminders · alerts show here only"
+      subtitle="The reminder engine · alerts show here only"
       actions={<RefreshButton onRefresh={refresh} isFetching={status.isFetching} />}
     >
       <div className="space-y-6">

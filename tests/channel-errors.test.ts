@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/env", () => ({ getEnv: async (k: string) => process.env[k] }));
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   RECENT_60_DAYS: { sinceDays: 60, dateColumn: "timestamp" },
   fetchAllDataTableRows: async () => [],
   fetchDataTable: async () => ({ rows: [], truncated: false }),

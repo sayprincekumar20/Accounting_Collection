@@ -1,10 +1,8 @@
 """Check that a deployment of the backend is healthy and SAFE before anything is switched on.
 
-    python -m app.tools.preflight                       # read-only checks
-    python -m app.tools.preflight --check-write ENTRY   # also test write access to n8n (see below)
+    python -m app.tools.preflight      # read-only checks
 
-Exit code 0 = no FAIL. The write check changes nothing: it saves the SAME note on one escalation row of the test
-account (give its entry_id) and reads it back. It is only needed before a piece moves to `core`.
+Exit code 0 = no FAIL.
 """
 
 import argparse
@@ -21,10 +19,9 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_engine
 from app.models import FeatureSwitch
-from app.n8n_mirror import N8nTables, tables_from_settings
 
 TEST_CLIENT_ID = "ZOHO FORM TEST ACCOUNT___pk8543264@gmail.com"
-EXPECTED_SWITCHES = 13
+EXPECTED_SWITCHES = 7
 
 
 @dataclass
@@ -54,9 +51,7 @@ def _head_revision() -> str | None:
     return ScriptDirectory.from_config(config).get_current_head() or ""
 
 
-def run_checks(
-    session: Session, settings: Settings, n8n: N8nTables | None, *, write_entry: str | None = None
-) -> list[Check]:
+def run_checks(session: Session, settings: Settings) -> list[Check]:
     out: list[Check] = []
 
     # 1. the outbound lock must be on
@@ -132,61 +127,6 @@ def run_checks(
     else:
         out.append(Check("PASS", "switches", summary))
 
-    # 6. n8n: read access
-    if n8n is None:
-        out.append(Check("FAIL", "n8n read access", "N8N_API_KEY is not configured"))
-    else:
-        try:
-            found = n8n.get_rows("clients", "client_id", TEST_CLIENT_ID)
-            out.append(
-                Check("PASS", "n8n read access", "the test account's client row was read")
-                if found
-                else Check("WARN", "n8n read access", "reachable, but the test account's row was not found")
-            )
-        except Exception as exc:
-            out.append(Check("FAIL", "n8n read access", f"cannot read n8n's tables: {str(exc)[:120]}"))
-
-    # 7. n8n: write access (only when asked; only needed before a piece moves to core)
-    if write_entry is None:
-        out.append(
-            Check(
-                "SKIP",
-                "n8n write access",
-                "not checked (only needed before a piece moves to core; use --check-write)",
-            )
-        )
-    elif n8n is None:
-        out.append(Check("FAIL", "n8n write access", "N8N_API_KEY is not configured"))
-    else:
-        try:
-            rows_before = n8n.get_rows("escalations", "entry_id", write_entry)
-            if not rows_before:
-                out.append(Check("FAIL", "n8n write access", "that escalation was not found"))
-            else:
-                note = rows_before[0].get("ar_note")
-                n8n.update(
-                    "escalations", "entry_id", write_entry, {"ar_note": note if note is not None else ""}
-                )
-                after = n8n.get_rows("escalations", "entry_id", write_entry)
-                unchanged = bool(after) and (after[0].get("ar_note") or "") == (note or "")
-                out.append(
-                    Check("PASS", "n8n write access", "a no-change update was accepted")
-                    if unchanged
-                    else Check(
-                        "FAIL", "n8n write access", "the update was refused or changed something unexpected"
-                    )
-                )
-        except Exception as exc:
-            out.append(Check("FAIL", "n8n write access", f"cannot write to n8n's tables: {str(exc)[:120]}"))
-
-    # 8. the n8n webhook key for statement PDFs (only used when a piece is on core)
-    out.append(
-        Check("PASS", "statement PDF key", "set")
-        if settings.n8n_contact_secret
-        else Check(
-            "SKIP", "statement PDF key", "not set: statement PDFs cannot be requested (fine in shadow mode)"
-        )
-    )
     return out
 
 
@@ -198,15 +138,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--check-write", metavar="ENTRY_ID", help="entry_id of a test-account escalation row")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     settings = get_settings()
     with Session(get_engine()) as session:
-        try:
-            n8n: N8nTables | None = tables_from_settings(settings, session)
-        except Exception:
-            n8n = None
-        checks = run_checks(session, settings, n8n, write_entry=args.check_write)
+        checks = run_checks(session, settings)
     print(render(checks))
     return 1 if any(c.status == "FAIL" for c in checks) else 0
 

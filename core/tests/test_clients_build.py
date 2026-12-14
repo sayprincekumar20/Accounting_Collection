@@ -65,38 +65,6 @@ def test_phone_normalisation_and_internal_accounts_follow_n8n():
     assert is_internal("A", "B", "x@rareglobalfood.com") and not is_internal("Resto", "Resto A", "a@x.ph")
 
 
-def test_parity_compares_clients_by_id_and_amount():
-    from app.tools.client_parity import compare
-
-    n8n = [{"client_id": "A___a@x", "collection_amount": 100}, {"client_id": "B___b@x", "collection_amount": 50},
-           {"client_id": "C___c@x", "status": "INACTIVE", "collection_amount": 9}]  # fmt: skip
-    backend = [
-        {"client_id": "A___a@x", "collection_amount": 90},
-        {"client_id": "D___d@x", "collection_amount": 5},
-    ]
-    r = compare(n8n, backend)
-    assert (r["in_both"], r["only_in_n8n"], r["only_in_backend"], r["different_amount"]) == (1, 1, 1, 1)
-
-
-def test_explain_separates_changed_contacts_from_new_and_no_contact():
-    from app.tools.client_parity import explain
-
-    n8n = [{"client_id": "A___old@x", "collection_amount": 1}, {"client_id": "Z___z@x", "collection_amount": 1},
-           {"client_id": "R___r@x", "status": "INACTIVE"}]  # fmt: skip
-    backend = [
-        {"client_id": "A___new@x"},
-        {"client_id": "N___NOCONTACT"},
-        {"client_id": "R___r2@x"},
-        {"client_id": "Q___q@x"},
-    ]
-    e = explain(n8n, backend)
-    ob = e["only_in_backend"]
-    assert ob["same parent exists in n8n with a DIFFERENT contact (contact changed or split)"]["count"] == 1
-    assert ob["parent is retired in n8n"]["count"] == 1 and ob["parent not in n8n at all"]["count"] == 1
-    assert sum(v["count"] for k, v in ob.items() if k.startswith("no contact")) == 1
-    assert e["only_in_n8n"]["parent has nothing open in Zoho now (paid, or a test account)"]["count"] == 1
-
-
 def test_employee_owner_matching_ignores_case_and_spacing_and_empty_list():
     from app.domain.sales_team import is_employee_owner
 

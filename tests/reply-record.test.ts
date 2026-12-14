@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // reply is recorded in the client's conversation with who sent it. No real data, no network.
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
 const tables: Record<string, Record<string, unknown>[]> = {};
-vi.mock("../src/lib/n8n-datatable", () => ({
+vi.mock("../src/lib/tables", () => ({
   fetchAllDataTableRows: async (id: string) => tables[id] ?? [],
 }));
 vi.mock("../src/lib/env", () => ({ getEnv: async (k: string) => process.env[k] }));

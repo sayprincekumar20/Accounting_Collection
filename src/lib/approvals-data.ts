@@ -2,7 +2,7 @@
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
 import { approvalCounts } from "@/lib/cycle";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isEmployeeOwner, isJacksonLim, parseEmployeeOwners } from "@/lib/account-class";
 import { buildActivity, cycleStart, loadActivityTables } from "@/lib/client-activity";
 

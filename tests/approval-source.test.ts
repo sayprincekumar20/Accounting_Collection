@@ -36,7 +36,7 @@ describe("approval source", () => {
     expect(posted[0]).toMatchObject({ source: "dashboard" });
   });
   it("the AI assistant chat and an uploaded list say so, the list with its file name", async () => {
-    const { approveClients } = await import("../src/lib/n8n-actions");
+    const { approveClients } = await import("../src/lib/actions");
     await approveClients("Prince", [item], { source: "assistant" });
     await approveClients("Prince", [item], { source: "assistant_list", note: "List: Dec.xlsx" });
     expect(posted[0]).toMatchObject({ source: "assistant" });

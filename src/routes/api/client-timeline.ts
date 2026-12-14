@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isNotReachedAlert } from "@/lib/authorship";
 
 // One client's full history, newest first: reminders sent, calls placed, messages in and out,

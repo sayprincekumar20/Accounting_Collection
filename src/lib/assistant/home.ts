@@ -1,8 +1,8 @@
 // AI assistant home screen: loads the live numbers (read-only). Each source is loaded on its own, so one
 // failing table only blanks its own number instead of the whole screen.
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { loadApprovalItems } from "@/lib/approvals-data";
-import { coreFetch, switchMode } from "@/lib/core-client";
+import { coreFetch } from "@/lib/core-client";
 import { buildBrief } from "./brief";
 import {
   buildPriorities,
@@ -33,9 +33,8 @@ async function coreJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The morning brief, only while the reminder engine runs on the backend; each source may fail on its own. */
+/** The morning brief from the reminder engine; each source may fail on its own. */
 async function loadBrief(escalations: Row[] | null) {
-  if ((await switchMode("wave4.reminders")) !== "core") return null;
   const [plan, notReached, drafts] = await Promise.allSettled([
     coreJson<{ days?: { date: string; clients?: Row[] }[] }>("/v1/engine/plan"),
     coreJson<{ items?: Row[] }>("/v1/engine/call-not-reached"),

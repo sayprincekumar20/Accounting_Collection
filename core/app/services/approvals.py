@@ -1,4 +1,4 @@
-"""Apply one approval action: record it here, mirror it to n8n's tables, ask n8n for the new statement PDFs."""
+"""Apply one approval action: record it here and make the approved clients' statement PDFs."""
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -8,11 +8,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.client_tables import ClientTables
 from app.domain.approvals import Plan, iso_z, plan_approvals
 from app.domain.common import parse_json
 from app.domain.cycle import cycle_start
 from app.models import Approval, ApprovalBatch, ApprovalHistory
-from app.n8n_mirror import N8nHooks, N8nTables
 
 WORKERS = 8
 
@@ -25,7 +25,7 @@ class MirrorError(RuntimeError):
         self.summary = summary
 
 
-def fetch_client_rows(n8n: N8nTables, client_ids: list[str]) -> dict[str, dict[str, Any]]:
+def fetch_client_rows(n8n: ClientTables, client_ids: list[str]) -> dict[str, dict[str, Any]]:
     unique = list(dict.fromkeys(client_ids))
 
     def one(client_id: str) -> tuple[str, list[dict[str, Any]]]:
@@ -108,7 +108,7 @@ def _store_here(session: Session, plan: Plan) -> None:
         )
 
 
-def _mirror(n8n: N8nTables, plan: Plan) -> None:
+def _mirror(n8n: ClientTables, plan: Plan) -> None:
     """Write the same rows n8n's workflow 28 would have written."""
     # the last row of a company wins; n8n's table has no invoice_plan column, so it is not mirrored
     latest = {
@@ -139,8 +139,7 @@ def _mirror(n8n: N8nTables, plan: Plan) -> None:
 
 def apply_approvals(
     session: Session,
-    n8n: N8nTables,
-    hooks: N8nHooks,
+    n8n: ClientTables,
     items: list[dict[str, Any]],
     *,
     actor: str,
@@ -196,19 +195,13 @@ def apply_approvals(
         session.commit()
         raise MirrorError(f"saved here, but writing to n8n's tables failed: {exc}", summary) from exc
 
-    warnings: list[str] = []
-    requested = 0
-    if make_statements is not None:  # the backend makes the PDFs itself, from the approved invoices
-        made = make_statements(plan.approval_rows)
-        return {
-            "ok": True,
-            "saved": len(items),
-            "pdf_requested": made["made"],
-            "warnings": made["warnings"],
-            **summary,
-        }
-    try:
-        requested = hooks.regenerate_pdfs(plan.pdf_client_ids, actor)
-    except Exception as exc:  # the approval itself is done; the PDF can be made again
-        warnings.append(f"Statement PDFs were not started: {str(exc)[:200]}")
-    return {"ok": True, "saved": len(items), "pdf_requested": requested, "warnings": warnings, **summary}
+    if make_statements is None:  # the statements switch is not on core: no PDF is made here
+        return {"ok": True, "saved": len(items), "pdf_requested": 0, "warnings": [], **summary}
+    made = make_statements(plan.approval_rows)
+    return {
+        "ok": True,
+        "saved": len(items),
+        "pdf_requested": made["made"],
+        "warnings": made["warnings"],
+        **summary,
+    }

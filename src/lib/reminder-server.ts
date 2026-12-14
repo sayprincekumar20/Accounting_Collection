@@ -1,11 +1,11 @@
 // SERVER-ONLY. Reminder composer (AI assistant): the approved template of each channel for one client, the
 // rules that decide whether it may be sent, and the send itself (always re-checked here, never trusted from
 // the browser).
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { loadMatchClients } from "@/lib/assistant/list-server";
 import { outsideOfficeHours } from "@/lib/assistant/list-match";
 import { audit, type ActionContext } from "@/lib/assistant/registry";
-import { sendReminderViaN8n } from "@/lib/n8n-actions";
+import { sendReminder as sendOneReminder } from "@/lib/actions";
 import {
   REMINDER_CHANNELS,
   channelAvailability,
@@ -160,7 +160,7 @@ export async function sendReminder(
     ch !== "WHATSAPP" &&
     (draft.body !== opt.template.body ||
       (ch === "EMAIL" && draft.subject !== opt.template.subject));
-  const r = await sendReminderViaN8n({
+  const r = await sendOneReminder({
     requestedBy: ctx.userName,
     clientId: input.clientId,
     channel: ch,

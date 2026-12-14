@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.api.approvals import get_n8n_hooks, get_n8n_tables
+from app.api.approvals import get_client_tables
 from app.domain.common import dumps, parse_json
 from app.main import create_app
 from app.models import Approval, ApprovalBatch, AuditLog
@@ -33,8 +33,7 @@ def clients_table():
 def world(db, client):
     tables = FakeTables({"clients": clients_table(), "approvals": [], "approval_batches": []})
     hooks = FakeHooks()
-    client.app.dependency_overrides[get_n8n_tables] = lambda: tables
-    client.app.dependency_overrides[get_n8n_hooks] = lambda: hooks
+    client.app.dependency_overrides[get_client_tables] = lambda: tables
     return client, tables, hooks, db
 
 
@@ -75,7 +74,7 @@ def test_dry_run_records_the_plan_and_writes_nothing_anywhere(world):
     assert log.actor == "Prince Kumar" and log.detail["approved"] == 1
 
 
-def test_an_approval_in_core_mode_is_saved_here_mirrored_to_n8n_and_the_pdf_is_requested(world):
+def test_an_approval_in_core_mode_is_saved_here(world):
     client, tables, hooks, db = world
     go_core(client)
     r = client.post("/v1/approvals", json=body(), headers=ACTOR)
@@ -84,7 +83,7 @@ def test_an_approval_in_core_mode_is_saved_here_mirrored_to_n8n_and_the_pdf_is_r
         r.status_code == 200
         and out["ok"]
         and out["saved"] == 1
-        and out["pdf_requested"] == 1
+        and out["pdf_requested"] == 0  # PDFs come from the statements switch (see test_statement_on_approval)
         and out["warnings"] == []
     )
 
@@ -116,7 +115,7 @@ def test_an_approval_in_core_mode_is_saved_here_mirrored_to_n8n_and_the_pdf_is_r
     assert [e["invoice"]["invoice_number"] for e in parse_json(c["excluded_invoices_data"], [])] == [
         "ONGOING TEST"
     ]
-    assert hooks.calls == [([CLIENT], "Prince Kumar")]
+    assert hooks.calls == []  # nothing is asked of n8n any more
 
 
 def test_approving_again_updates_the_company_instead_of_adding_a_second_row_and_removal_restores_the_invoices(
@@ -150,16 +149,6 @@ def test_if_writing_to_n8n_fails_the_approval_stays_saved_here_and_the_caller_is
         == "Prince Kumar"
     )
     assert hooks.calls == []  # no PDF is requested for an approval n8n has not seen
-
-
-def test_a_pdf_hook_problem_is_a_warning_not_a_failure(world):
-    client, tables, hooks, db = world
-    go_core(client)
-    hooks.fail = True
-    r = client.post("/v1/approvals", json=body(), headers=ACTOR)
-    assert r.status_code == 200 and r.json()["pdf_requested"] == 0
-    assert "Statement PDFs were not started" in r.json()["warnings"][0]
-    assert tables.tables["approvals"][0]["approved"] is True
 
 
 def test_unknown_clients_are_reported_and_bad_requests_are_refused(world):

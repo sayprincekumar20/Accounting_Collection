@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { bounceIssue, latestBounces } from "@/lib/contact-bounces";
 import { classifyContact } from "@/lib/contact-issues";
 
@@ -7,7 +7,7 @@ import { classifyContact } from "@/lib/contact-issues";
 // whether the client can still be reached by email / phone (lib/contact-issues.ts).
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
 const ESCALATIONS = "ANfkZZDIrDuC4RjK";
-const BOUNCES = "mVW2GYHfpumghEeP"; // written by the n8n workflow 18_Email_Bounce_Watcher
+const BOUNCES = "mVW2GYHfpumghEeP"; // bounced emails, read from the accounting mailbox by the backend
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const WRONG_PERSON =

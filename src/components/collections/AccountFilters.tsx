@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
-// Channel / Sub Channel / Customer Status / Account Level (CRM Accounts). Hidden while the switch is on n8n.
+// Channel / Sub Channel / Customer Status / Account Level (CRM Accounts). Hidden when the backend cannot answer.
 interface Options {
-  mode: "n8n" | "shadow" | "core";
+  mode: "core" | "off";
   channel?: { value: string; accounts: number }[];
   sub_channel?: { value: string; accounts: number }[];
   status?: { value: string; accounts: number }[];
@@ -18,7 +18,7 @@ const LABELS: Record<keyof AccountFilter, string> = {
   level: "Account Level",
 };
 
-/** `allow(client_id)` is true for every client when no filter is set; the bar is `null` while the switch is on n8n. */
+/** `allow(client_id)` is true for every client when no filter is set; the bar is `null` when the backend cannot answer. */
 export interface FilterableClient {
   client_id: string;
   client_name: string;
@@ -39,7 +39,7 @@ export function useAccountFilter(
     staleTime: 300_000,
     queryFn: async (): Promise<Options> => {
       const r = await fetch("/api/account-filters");
-      return r.ok ? ((await r.json()) as Options) : { mode: "n8n" };
+      return r.ok ? ((await r.json()) as Options) : { mode: "off" };
     },
   });
   const ids = useQuery({
@@ -50,7 +50,7 @@ export function useAccountFilter(
       clients[0]?.client_id ?? "",
       clients.at(-1)?.client_id ?? "",
     ],
-    enabled: active && options.data?.mode !== "n8n" && clients.length > 0,
+    enabled: active && options.data?.mode === "core" && clients.length > 0,
     staleTime: 60_000,
     queryFn: async () => {
       const r = await fetch("/api/account-filters", {
@@ -72,12 +72,12 @@ export function useAccountFilter(
     () => (ids.data?.client_ids ? new Set(ids.data.client_ids) : null),
     [ids.data],
   );
-  const n8nMode = options.data?.mode === "n8n";
+  const off = options.data?.mode !== "core";
   const allow = useCallback(
-    (clientId: string) => !active || n8nMode || !set || set.has(clientId),
-    [active, n8nMode, set],
+    (clientId: string) => !active || off || !set || set.has(clientId),
+    [active, off, set],
   );
-  const shown = options.data && options.data.mode !== "n8n";
+  const shown = options.data?.mode === "core";
   const bar = shown ? (
     <div
       className="flex flex-wrap items-end gap-3 rounded-md border bg-card p-3"

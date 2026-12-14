@@ -2,11 +2,11 @@
 // Every tool reads the same n8n data tables as the dashboard pages and returns compact results.
 import { approvalCounts } from "@/lib/cycle";
 import { z } from "zod";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
 import { onCoreEngine, registerAction, type ActionContext } from "./registry";
 import { engineHealth } from "./engine-tools";
-import { approveClients, contactClients } from "@/lib/n8n-actions";
+import { approveClients, contactClients } from "@/lib/actions";
 import { isOpenEscalation } from "./home-calc";
 import { isNotReachedReason } from "@/lib/escalation-alerts";
 import { isSystemRow } from "@/lib/escalation-alerts";
@@ -622,35 +622,6 @@ registerAction({
 });
 
 registerAction({
-  id: "reports",
-  description:
-    "AR reports already built (from /call, the dashboard and weekly runs): date, requested by, clients, totals, Google Sheet link.",
-  kind: "read",
-  permission: "viewer",
-  engine: "n8n",
-  needsConfirmation: false,
-  params: z.object({ limit: z.number().int().min(1).max(50).optional() }),
-  execute: async (a) => {
-    const list = (await rows(T.reports)).sort((x, y) =>
-      s(y["created_at"]).localeCompare(s(x["created_at"])),
-    );
-    return {
-      data: list.slice(0, a.limit ?? 10).map((r) => ({
-        as_of: s(r["as_of"]),
-        requested_by: s(r["requested_by"]),
-        source: s(r["source"]),
-        clients: n(r["client_count"]),
-        invoices: n(r["invoice_count"]),
-        total: peso(n(r["total"])),
-        overdue: peso(n(r["overdue"])),
-        sheet_url: s(r["sheet_url"]),
-      })),
-      summary: "reports",
-    };
-  },
-});
-
-registerAction({
   id: "run_logs",
   description:
     "Weekly automation run logs (Daily run log): clients processed, queued per channel, skipped, sent, calls, replies, promises, escalations.",
@@ -792,38 +763,6 @@ registerAction({
   execute: async () => ({ data: { ok: true }, ui: { op: "refresh" }, summary: "refresh" }),
 });
 
-registerAction({
-  id: "prepare_reminder",
-  description:
-    "Open the reminder composer for ONE client in the chat: the user picks the channel (email, SMS, Viber, WhatsApp), the channel's pre-approved template is loaded, the user can edit it, and the user sends it after confirming. Use it whenever the user wants to send / write / remind a client on a specific channel. You never send it yourself and never write the message text: the composer does.",
-  kind: "ui",
-  permission: "ar",
-  engine: "n8n",
-  needsConfirmation: false,
-  params: z.object({
-    client: z.string().min(2).max(200).describe("client name or id"),
-    channel: z.enum(["EMAIL", "SMS", "VIBER", "WHATSAPP"]).optional(),
-  }),
-  execute: async (a) => {
-    const { active } = await loadCore();
-    const c = findClient(active, a.client);
-    if (!c)
-      return {
-        data: { ok: false, message: `No client matches "${a.client}".` },
-        summary: "prepare_reminder: client not found",
-      };
-    return {
-      data: {
-        ok: true,
-        opened: s(c["client_name"]),
-        note: "The reminder composer is open in the chat with the approved template; the user edits, confirms and sends it there.",
-      },
-      ui: { op: "reminder", client_id: s(c["client_id"]), channel: a.channel },
-      summary: `prepare_reminder: ${s(c["client_name"])}${a.channel ? " " + a.channel : ""}`,
-    };
-  },
-});
-
 export const ASSISTANT_TOOLS_READY = true;
 
 // ------------------------------------------------------------------ write actions (Phase 2: confirmation required)
@@ -911,35 +850,6 @@ registerAction({
       },
       ui: { op: "refresh" },
       summary: `approve_clients: ${a.approve ? "approved" : "removed"} ${r.saved}`,
-    };
-  },
-});
-
-registerAction({
-  id: "contact_clients",
-  description:
-    "Contact clients NOW (replaces the former Zoho Cliq /call): Zoho refresh, fresh statement PDF, text (by email first, or Viber/SMS when there is no email; a failed or bounced email moves to Viber, SMS, then WhatsApp) and a call from Grace. Max 20 per request. Only clients approved this cycle are contacted; promise, Sales Team, 5+ branches and the 4-day cooldown are checked. Returns the plan (who will be contacted, who is skipped and why). Use force only when the user explicitly asks to repeat a client already reached this week.",
-  kind: "write",
-  permission: "ar",
-  engine: "n8n",
-  needsConfirmation: true,
-  params: z.object({
-    clients: z.array(z.string().min(2).max(200)).max(20).optional().describe("client names or ids"),
-    use_working_set: z.boolean().optional(),
-    force: z.boolean().optional(),
-  }),
-  execute: async (a, ctx) => {
-    const { list, missing } = await resolveClients(a, ctx);
-    const names = [...list.map((c) => s(c["client_name"])), ...missing].slice(0, 20);
-    if (!names.length)
-      return {
-        data: { started: false, message: "No clients given." },
-        summary: "contact_clients: nothing",
-      };
-    const r = await contactClients(ctx.userName, names, !!a.force);
-    return {
-      data: { started: true, plan: r.reply, clients: names },
-      summary: `contact_clients: ${names.length} requested`,
     };
   },
 });

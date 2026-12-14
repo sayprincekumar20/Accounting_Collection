@@ -169,55 +169,26 @@ def zoho_factory(settings: Settings) -> ZohoClient:
     return ZohoClient(settings)
 
 
-def _read_feed(settings: Settings, http: httpx.Client, seen: dict[str, dict[str, Any]]) -> int:
-    """The n8n read-only feed (workflow 37), used until the backend has its own Zoho client."""
-    url = f"{settings.n8n_webhook_base.rstrip('/')}/invoices-feed"
-    calls = 0
-    try:
-        for flt in FEED_FILTERS:
-            page: int | None = 1
-            for _ in range(MAX_CALLS_PER_FILTER):
-                if page is None:
-                    break
-                res = http.post(url, headers={"x-feed-secret": settings.accounts_feed_secret},
-                                json={"filter": flt, "page": page})  # fmt: skip
-                res.raise_for_status()
-                out = res.json()
-                calls += 1
-                for inv in out["invoices"]:
-                    seen[str(inv["invoice_id"])] = inv
-                page = out.get("next_page")
-            else:
-                raise HTTPException(
-                    status_code=502, detail=f"{flt}: more pages than {MAX_CALLS_PER_FILTER} calls, stopped"
-                )
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
-        raise HTTPException(
-            status_code=502, detail=f"The invoices feed could not be read: {str(exc)[:150]}"
-        ) from exc
-    return calls
-
-
 @router.post("/invoices/sync")
 def sync_invoices(
     body: InvoiceSyncRequest, session: Session = Depends(get_session), user: str = Depends(acting_user),
     settings: Settings = Depends(get_settings), http: httpx.Client = Depends(get_feed_client),
 ) -> dict[str, Any]:  # fmt: skip
-    """First load and safety poll: reads every open invoice through the read-only n8n feed (workflow 37), page by page.
-    Open invoices that are no longer in the list (paid or voided since) are closed here. Never writes to Zoho."""
+    """First load and safety poll: reads every open invoice from Zoho (read-only). Open invoices that are no longer in
+    the list (paid or voided since) are closed here. Never writes to Zoho."""
     require_core_or_dry_run(session, SWITCH, body.dry_run)
     seen: dict[str, dict[str, Any]] = {}
     calls = 0
-    if direct_enabled(settings):
-        try:
-            for _flt, inv in zoho_factory(settings).open_invoices():
-                seen[str(inv["invoice_id"])] = inv
-        except (httpx.HTTPError, ZohoError, KeyError) as exc:
-            raise HTTPException(status_code=502, detail=f"Zoho could not be read: {str(exc)[:150]}") from exc
-    else:
-        if not settings.accounts_feed_secret:
-            raise HTTPException(status_code=503, detail="ACCOUNTS_FEED_SECRET is not configured")
-        calls = _read_feed(settings, http, seen)
+    if not direct_enabled(settings):
+        raise HTTPException(
+            status_code=503,
+            detail="The Zoho keys (ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN) are not set",
+        )
+    try:
+        for _flt, inv in zoho_factory(settings).open_invoices():
+            seen[str(inv["invoice_id"])] = inv
+    except (httpx.HTTPError, ZohoError, KeyError) as exc:
+        raise HTTPException(status_code=502, detail=f"Zoho could not be read: {str(exc)[:150]}") from exc
     open_now = list(session.scalars(select(Invoice).where(Invoice.deleted.is_(False), Invoice.balance > 0)))
     gone = [i for i in open_now if i.invoice_id not in seen and i.status != "void"]
     if open_now and len(gone) > max(20, len(open_now) * 0.5):

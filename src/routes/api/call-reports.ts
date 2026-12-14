@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 
 // AR reports built after each /call run (n8n 25_Call_Run_Report), newest first.
 const CALL_REPORTS_TABLE_ID = "bqDZYdPyb3JaFAsM";

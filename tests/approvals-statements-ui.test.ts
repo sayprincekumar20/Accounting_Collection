@@ -28,14 +28,14 @@ const client = (over: Record<string, unknown> = {}) => ({
   call_this_cycle: false, last_text_at: "", last_text_channel: "", last_text_source: "", last_call_at: "", last_call_source: "", last_call_result: "", ...over,
 }); // prettier-ignore
 
-let mode = "n8n";
+let mode = "off";
 let latest: Record<string, unknown>[] = [];
 let items: Record<string, unknown>[] = [];
 let posts: Record<string, unknown>[] = [];
 let confirmStatus = 200;
 
 beforeEach(() => {
-  mode = "n8n";
+  mode = "off";
   latest = [];
   items = [
     client({ approved: true, approved_by: "Prince", approved_at: new Date().toISOString() }),
@@ -76,26 +76,11 @@ const mount = async () => {
 };
 
 describe("Collection Approvals: statement preview and confirmation", () => {
-  it("while the backend is switched off there are no statement buttons at all", async () => {
+  it("while the backend cannot answer there are no statement buttons at all", async () => {
     await mount();
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText("Preview statement")).toBeNull();
     expect(screen.queryByText(/PDF not confirmed/)).toBeNull();
-  });
-
-  it("in shadow mode the team can preview but not confirm", async () => {
-    mode = "shadow";
-    await mount();
-    fireEvent.click(await screen.findByText("Preview statement"));
-    expect(await screen.findByTitle("Statement preview")).toBeTruthy();
-    expect(screen.queryByText("Confirm this PDF")).toBeNull();
-    expect(screen.queryByText(/PDF not confirmed/)).toBeNull();
-    expect(posts[0]).toMatchObject({
-      action: "preview",
-      client_id: CLIENT_ID,
-      approved_by: "Prince",
-      excluded_invoices: [],
-    });
   });
 
   it("the preview is made for the invoices that are ticked right now", async () => {

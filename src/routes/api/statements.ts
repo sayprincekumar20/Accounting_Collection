@@ -1,10 +1,7 @@
 // Statement preview and confirmation (Collection Approvals), through the new backend. Nothing here sends a message.
-// Behind the switch "wave2.statements": while it is on n8n the screen shows nothing new. Shadow = preview only,
-// core = preview and confirm.
 import { createFileRoute } from "@tanstack/react-router";
-import { coreFetch, switchMode } from "@/lib/core-client";
+import { coreFetch } from "@/lib/core-client";
 
-const SWITCH = "wave2.statements";
 const s = (v: unknown) => (v == null ? "" : String(v));
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -15,14 +12,14 @@ const json = (body: unknown, status = 200) =>
 export const Route = createFileRoute("/api/statements")({
   server: {
     handlers: {
-      /** What the screen needs: the mode of the switch and the latest confirmed statement of each client. */
+      /** What the screen needs: the latest confirmed statement of each client. */
       GET: async ({ request }) => {
-        const mode = await switchMode(SWITCH);
+        const mode = "core";
         const file = new URL(request.url).searchParams.get("file");
         const history = new URL(request.url).searchParams.get("history");
         if (history !== null) {
           // Every statement PDF of one client, newest first.
-          if (mode === "n8n" || !history || history.length > 250) return json({ items: [] });
+          if (!history || history.length > 250) return json({ items: [] });
           try {
             const res = await coreFetch(`/v1/statements?client_id=${encodeURIComponent(history)}`, {
               method: "GET",
@@ -40,7 +37,6 @@ export const Route = createFileRoute("/api/statements")({
         if (file !== null) {
           // The confirmed PDF itself, named "<customer> - Statement - <date>.pdf".
           if (!/^\d{1,9}$/.test(file)) return json({ error: "Bad statement number." }, 400);
-          if (mode === "n8n") return json({ error: "Statements are not switched on." }, 409);
           try {
             const res = await coreFetch(`/v1/statements/${file}/file`, {
               method: "GET",
@@ -64,7 +60,6 @@ export const Route = createFileRoute("/api/statements")({
             return json({ error: "Statement could not be read." }, 502);
           }
         }
-        if (mode === "n8n") return json({ mode, latest: [] });
         try {
           const res = await coreFetch("/v1/statements/latest", {
             method: "GET",
@@ -89,7 +84,7 @@ export const Route = createFileRoute("/api/statements")({
             "[statements] backend unreadable, hiding the buttons:",
             String(err).slice(0, 120),
           );
-          return json({ mode: "n8n", latest: [] });
+          return json({ mode: "off", latest: [] });
         }
       },
       POST: async ({ request }) => {
@@ -107,9 +102,6 @@ export const Route = createFileRoute("/api/statements")({
           if (!clientId) return json({ error: "client_id is required." }, 400);
           if (b.action !== "preview" && b.action !== "confirm")
             return json({ error: "Unknown action." }, 400);
-          const mode = await switchMode(SWITCH);
-          if (mode === "n8n" || (b.action === "confirm" && mode !== "core"))
-            return json({ error: "Statement preview and confirmation are not switched on." }, 409);
           const excluded = (Array.isArray(b.excluded_invoices) ? b.excluded_invoices : [])
             .map((x) => s(x).slice(0, 80))
             .filter(Boolean)

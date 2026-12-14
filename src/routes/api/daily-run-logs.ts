@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 import { isNotReachedAlert } from "@/lib/authorship";
 import { isSystemRow } from "@/lib/escalation-alerts";
 

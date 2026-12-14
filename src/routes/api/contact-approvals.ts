@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { clearDataTableCache } from "@/lib/n8n-datatable";
+import { clearDataTableCache } from "@/lib/tables";
 import { loadApprovalItems } from "@/lib/approvals-data";
 import { saveApprovals } from "@/lib/approvals-engine";
 

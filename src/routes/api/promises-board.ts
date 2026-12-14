@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows } from "@/lib/tables";
 
 // Payment promises per client (latest promise each): due today, upcoming, broken (date passed and
 // the client still has an OVERDUE balance), or kept (date passed and nothing overdue any more; invoices

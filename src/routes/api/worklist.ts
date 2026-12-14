@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { escalationType } from "@/lib/escalation-type";
-import { clearDataTableCache, fetchAllDataTableRows } from "@/lib/n8n-datatable";
+import { clearDataTableCache, fetchAllDataTableRows } from "@/lib/tables";
 import { isNotReachedAlert } from "@/lib/authorship";
 import { isSystemRow } from "@/lib/escalation-alerts";
-import { logIssueEvent } from "@/lib/n8n-actions";
+import { logIssueEvent } from "@/lib/actions";
 import { saveIssueStatus } from "@/lib/issues-engine";
 
 // AR worklist: every escalation raised by a client (not the automatic "Not reached by phone" alert), with its

@@ -9,13 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.client_tables import ClientTables
 from app.config import Settings
 from app.domain.common import parse_json
 from app.domain.cycle import manila_today
 from app.domain.groups import company_key
 from app.domain.statement import statement_data
 from app.models import Statement
-from app.n8n_mirror import N8nTables
 from app.senders import gdrive
 from app.services.statement_pdf import render_statement, statement_filename
 from app.storage import LocalStatementStore
@@ -30,7 +30,7 @@ class StatementChanged(RuntimeError):
 
 
 def current_statement(
-    n8n: N8nTables, client_id: str, excluded: list[str] | None, now: datetime | None = None
+    n8n: ClientTables, client_id: str, excluded: list[str] | None, now: datetime | None = None
 ) -> dict[str, Any]:
     rows = n8n.get_rows("clients", "client_id", client_id)
     if not rows:
@@ -84,7 +84,7 @@ def confirm_statement(
 def statements_for_approval(
     session: Session,
     store: LocalStatementStore,
-    n8n: N8nTables,
+    n8n: ClientTables,
     settings: Settings,
     rows: list[dict[str, Any]],
     *,

@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
+from app.client_tables import ClientTables
 from app.db import get_session
 from app.models import IssueEvent
-from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError
 from app.services.issues import record_event, update_status
@@ -58,7 +58,7 @@ def change_status(
     body: StatusChange,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
-    n8n: N8nTables = Depends(get_n8n_tables),
+    n8n: ClientTables = Depends(get_client_tables),
 ) -> dict[str, Any]:
     require_any_core(session, (SWITCH, "wave3.messages"), body.dry_run)
     try:
@@ -83,7 +83,7 @@ def add_event(
     body: IssueEventIn,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
-    n8n: N8nTables = Depends(get_n8n_tables),
+    n8n: ClientTables = Depends(get_client_tables),
 ) -> dict[str, Any]:
     require_any_core(session, (SWITCH, "wave3.messages"), body.dry_run)
     try:

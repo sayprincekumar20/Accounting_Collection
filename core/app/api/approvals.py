@@ -8,12 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.contacts import build_clients
+from app.client_tables import ClientTables, client_tables
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.approval_scope import approved_scope, multibranch_client_ids
 from app.domain.cycle import cycle_start
 from app.models import Approval, ApprovalHistory, FeatureSwitch
-from app.n8n_mirror import N8nHooks, N8nTables, hooks_from_settings, tables_from_settings
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError, apply_approvals
 from app.services.statements import statements_for_approval
@@ -46,14 +46,10 @@ class ApprovalRequest(BaseModel):
     dry_run: bool = False
 
 
-def get_n8n_tables(
+def get_client_tables(
     settings: Settings = Depends(get_settings), session: Session = Depends(get_session)
-) -> N8nTables:
-    return tables_from_settings(settings, session)
-
-
-def get_n8n_hooks(settings: Settings = Depends(get_settings)) -> N8nHooks:
-    return hooks_from_settings(settings)
+) -> ClientTables:
+    return client_tables(settings, session)
 
 
 def get_statement_store(settings: Settings = Depends(get_settings)) -> LocalStatementStore:
@@ -65,8 +61,7 @@ def post_approvals(
     body: ApprovalRequest,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
-    n8n: N8nTables = Depends(get_n8n_tables),
-    hooks: N8nHooks = Depends(get_n8n_hooks),
+    n8n: ClientTables = Depends(get_client_tables),
     settings: Settings = Depends(get_settings),
     store: LocalStatementStore = Depends(get_statement_store),
 ) -> dict[str, Any]:
@@ -87,7 +82,6 @@ def post_approvals(
         return apply_approvals(
             session,
             n8n,
-            hooks,
             items,
             actor=actor,
             source=body.source,

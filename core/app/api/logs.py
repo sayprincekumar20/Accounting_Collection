@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
+from app.client_tables import ClientTables
 from app.db import get_session
 from app.models import DashboardLog
-from app.n8n_mirror import N8nTables
 from app.security import acting_user, require_service
 from app.services.approvals import MirrorError
 from app.services.logs import record_dashboard_log
@@ -38,7 +38,7 @@ def add_log(
     body: DashboardLogIn,
     actor: str = Depends(acting_user),
     session: Session = Depends(get_session),
-    n8n: N8nTables = Depends(get_n8n_tables),
+    n8n: ClientTables = Depends(get_client_tables),
 ) -> dict[str, Any]:
     require_core_or_dry_run(session, SWITCH, body.dry_run)
     fields = body.model_dump(exclude={"dry_run"})

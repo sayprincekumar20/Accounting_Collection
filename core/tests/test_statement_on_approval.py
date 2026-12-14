@@ -7,7 +7,7 @@ import pytest
 from pypdf import PdfReader
 from sqlalchemy import select
 
-from app.api.approvals import get_n8n_hooks, get_n8n_tables, get_statement_store
+from app.api.approvals import get_client_tables, get_statement_store
 from app.config import Settings, get_settings
 from app.models import Statement
 from app.senders import gdrive
@@ -52,8 +52,7 @@ def world(db, client, tmp_path):
     tables = FakeTables({"clients": clients_table(), "approvals": [], "approval_batches": []})
     hooks = FakeHooks()
     store = LocalStatementStore(str(tmp_path))
-    client.app.dependency_overrides[get_n8n_tables] = lambda: tables
-    client.app.dependency_overrides[get_n8n_hooks] = lambda: hooks
+    client.app.dependency_overrides[get_client_tables] = lambda: tables
     client.app.dependency_overrides[get_statement_store] = lambda: store
     for key in ("wave1.approvals", "wave2.statements"):
         assert client.put(f"/v1/switches/{key}", json={"mode": "core"}, headers=ACTOR).status_code == 200
@@ -116,8 +115,8 @@ def test_an_invoice_taken_off_the_pdf_column_is_not_on_the_statement(world):
     assert "ONGOING TEST" not in s.invoice_numbers and len(s.invoice_numbers) == 2
 
 
-def test_while_statements_are_on_n8n_the_old_pdf_request_is_still_used(world):
+def test_while_statements_are_not_on_core_no_pdf_is_made_and_n8n_is_not_asked(world):
     client, hooks, db, store = world
     client.put("/v1/switches/wave2.statements", json={"mode": "n8n"}, headers=ACTOR)
-    client.post("/v1/approvals", json=body(), headers=ACTOR)
-    assert hooks.calls and db.scalars(select(Statement)).all() == []
+    out = client.post("/v1/approvals", json=body(), headers=ACTOR).json()
+    assert out["pdf_requested"] == 0 and hooks.calls == [] and db.scalars(select(Statement)).all() == []

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/env", () => ({ getEnv: async () => "test-key" }));
 
-describe("n8n data table cache (fresh 2 min, then stale-while-revalidate)", () => {
+describe("data table cache (fresh 2 min, then stale-while-revalidate)", () => {
   let calls = 0;
   let version = 1;
   beforeEach(() => {
@@ -14,7 +14,7 @@ describe("n8n data table cache (fresh 2 min, then stale-while-revalidate)", () =
       "fetch",
       vi.fn(async () => {
         calls++;
-        return new Response(JSON.stringify({ data: [{ id: 1, v: version }], nextCursor: null }), {
+        return new Response(JSON.stringify({ rows: [{ id: 1, v: version }] }), {
           status: 200,
         });
       }),
@@ -27,13 +27,13 @@ describe("n8n data table cache (fresh 2 min, then stale-while-revalidate)", () =
   });
 
   it("serves from cache, answers stale data instantly while refreshing, and reads fresh after a write", async () => {
-    const mod = await import("../src/lib/n8n-datatable");
+    const mod = await import("../src/lib/tables");
     const read = async () =>
-      ((await mod.fetchAllDataTableRows<{ v: number }>("T1"))[0] ?? { v: -1 }).v;
+      ((await mod.fetchAllDataTableRows<{ v: number }>("ANfkZZDIrDuC4RjK"))[0] ?? { v: -1 }).v;
     expect(await read()).toBe(1);
     expect(calls).toBe(1);
 
-    vi.setSystemTime(new Date("2026-11-10T00:01:00Z")); // 1 min: fresh, no n8n call
+    vi.setSystemTime(new Date("2026-11-10T00:01:00Z")); // 1 min: fresh, no backend call
     expect(await read()).toBe(1);
     expect(calls).toBe(1);
 
@@ -45,7 +45,7 @@ describe("n8n data table cache (fresh 2 min, then stale-while-revalidate)", () =
     const afterRefresh = calls;
 
     version = 3;
-    mod.clearDataTableCache("T1"); // what every dashboard write does
+    mod.clearDataTableCache("ANfkZZDIrDuC4RjK"); // what every dashboard write does
     expect(await read()).toBe(3); // waits for fresh data
     expect(calls).toBe(afterRefresh + 1);
   });

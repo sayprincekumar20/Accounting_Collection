@@ -1,5 +1,9 @@
 # RGF Core
 
+> **n8n is retired (14 Dec 2026).** Everything below that mentions n8n tables, webhooks, shadow mode or the import and
+> parity tools is history: the backend and the dashboard no longer call n8n, and those tools were removed.
+
+
 The backend that replaces the n8n workflows step by step. Design: "Replacing n8n with a FastAPI Backend, Draft
 Design v2". **Nothing in this folder is deployed.** It goes live only wave by wave, each with the owner's
 explicit permission, and every wave has a switch to go back to n8n.

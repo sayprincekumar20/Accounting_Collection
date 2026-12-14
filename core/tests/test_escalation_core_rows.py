@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
 from app.domain.compat_rows import escalation_row
 from app.models import AuditLog, Escalation
 from tests.fakes import FakeTables
@@ -36,7 +36,9 @@ def test_statuses_use_the_worklist_words():
 
 
 def test_the_ar_team_can_work_a_backend_escalation_without_n8n(db, client):
-    client.app.dependency_overrides[get_n8n_tables] = lambda: FakeTables({"escalations": [], "issue_log": []})
+    client.app.dependency_overrides[get_client_tables] = lambda: FakeTables(
+        {"escalations": [], "issue_log": []}
+    )
     db.add(esc())
     db.commit()
     assert client.put("/v1/switches/wave3.messages", json={"mode": "core"}, headers=ACTOR).status_code == 200
@@ -64,6 +66,8 @@ def test_the_ar_team_can_work_a_backend_escalation_without_n8n(db, client):
 
 
 def test_with_both_switches_on_n8n_a_real_change_is_still_refused(db, client):
-    client.app.dependency_overrides[get_n8n_tables] = lambda: FakeTables({"escalations": [], "issue_log": []})
+    client.app.dependency_overrides[get_client_tables] = lambda: FakeTables(
+        {"escalations": [], "issue_log": []}
+    )
     r = client.post("/v1/escalations/status", json={"entry_id": "ESC-1", "status": "DONE"}, headers=ACTOR)
     assert r.status_code == 409

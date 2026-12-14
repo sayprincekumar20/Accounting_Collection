@@ -7,15 +7,15 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.client_tables import ClientTables
 from app.domain.logs import log_row, logged_at
 from app.models import DashboardLog
-from app.n8n_mirror import N8nTables
 from app.services.approvals import MirrorError
 
 
 def record_dashboard_log(
     session: Session,
-    n8n: N8nTables,
+    n8n: ClientTables,
     *,
     body: dict[str, Any],
     acting_user: str,

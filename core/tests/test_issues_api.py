@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.api.approvals import get_n8n_tables
+from app.api.approvals import get_client_tables
 from app.models import AuditLog, IssueEvent
 from tests.fakes import FakeTables
 
@@ -25,7 +25,7 @@ def world(db, client):
             "issue_log": [],
         }
     )
-    client.app.dependency_overrides[get_n8n_tables] = lambda: tables
+    client.app.dependency_overrides[get_client_tables] = lambda: tables
     return client, tables, db
 
 

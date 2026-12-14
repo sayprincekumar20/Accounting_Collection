@@ -108,24 +108,37 @@ def _feed(client, pages_by_filter, status=200):
     )
 
 
-def test_invoice_sync_pages_loads_and_closes_what_is_no_longer_open(client, db, monkeypatch):
+def test_invoice_sync_loads_and_closes_what_is_no_longer_open(client, db, monkeypatch):
+    import httpx
+
+    from app.api import zoho as zoho_api
     from app.config import get_settings
     from app.models import Invoice
 
-    monkeypatch.setenv("ACCOUNTS_FEED_SECRET", "feed-secret")
+    for k in ("ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN"):
+        monkeypatch.setenv(k, "x")
     get_settings.cache_clear()
 
     def mk(n, bal=100):
         return {**INV, "invoice_id": str(n), "invoice_number": f"I{n}", "balance": bal, "status": "overdue"}
 
+    def zoho(invoices, fail=False):
+        class Fake:
+            def open_invoices(self):
+                if fail:
+                    raise httpx.ConnectError("down")
+                return [("Status.Unpaid", i) for i in invoices]
+
+        monkeypatch.setattr(zoho_api, "zoho_factory", lambda s: Fake())
+
     try:
-        _feed(client, {"Status.Unpaid": [[mk(1), mk(2)], [mk(3)]], "Status.OverDue": [[mk(2)]]})
+        zoho([mk(1), mk(2), mk(3), mk(2)])
         assert client.post("/v1/invoices/sync", json={"dry_run": True}, headers=H).json()["open_in_zoho"] == 3
         assert client.post("/v1/invoices/sync", json={}, headers=H).status_code == 409  # switch not on core
         _mode(db, "core")
         r = client.post("/v1/invoices/sync", json={}, headers=H).json()
-        assert r["synced"] == 3 and r["feed_calls"] == 4 and db.query(Invoice).count() == 3
-        _feed(client, {"Status.Unpaid": [[mk(1), mk(2)]]})  # invoice 3 was paid meanwhile
+        assert r["synced"] == 3 and db.query(Invoice).count() == 3
+        zoho([mk(1), mk(2)])  # invoice 3 was paid meanwhile
         r = client.post("/v1/invoices/sync", json={}, headers=H).json()
         db.expire_all()
         assert (
@@ -133,10 +146,9 @@ def test_invoice_sync_pages_loads_and_closes_what_is_no_longer_open(client, db, 
             and db.get(Invoice, "3").status == "closed"
             and float(db.get(Invoice, "3").balance) == 0
         )
-        _feed(client, {}, status=500)
+        zoho([], fail=True)
         assert client.post("/v1/invoices/sync", json={}, headers=H).status_code == 502
     finally:
-        client.app.dependency_overrides.clear()
         get_settings.cache_clear()
 
 

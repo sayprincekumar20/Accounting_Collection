@@ -297,8 +297,8 @@ export function StatementActions(props: {
   const { data } = useStatements();
   const [who, setWho] = useState<string | null>(null);
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
-  const mode = data?.mode ?? "n8n";
-  if (mode === "n8n") return null;
+  const mode = data?.mode ?? "off";
+  if (mode !== "core") return null;
   const last = data?.latest.find((l) => l.client_id === clientId);
   // Other accounts: preview and download only. Nothing is saved, so there is nothing to confirm.
   const downloadOnly = pdfWithoutApproval === true;

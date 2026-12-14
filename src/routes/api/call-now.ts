@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { callNow } from "@/lib/n8n-actions";
+import { callNow } from "@/lib/actions";
 
 // "Call again" button: one call with Grace to one client right now (no text). n8n re-checks the client.
 const json = (body: unknown, status = 200) =>

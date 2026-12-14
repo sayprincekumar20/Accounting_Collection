@@ -1,8 +1,8 @@
 // SERVER-ONLY. AI assistant: find an escalation or a system notification, load what it needs (client,
-// conversations, promises, sends, the n8n execution), diagnose it, and read / write its history.
-import { fetchAllDataTableRows } from "@/lib/n8n-datatable";
-import { getEnv } from "@/lib/env";
-import { logIssueEvent } from "@/lib/n8n-actions";
+// conversations, promises, sends), diagnose it, and read / write its history.
+import { fetchAllDataTableRows } from "@/lib/tables";
+import { coreFetch } from "@/lib/core-client";
+import { logIssueEvent } from "@/lib/actions";
 import {
   diagnoseEscalation,
   diagnoseSystem,
@@ -23,9 +23,7 @@ export const ISSUE_TABLES = {
   promises: "JyGFOqTqI3QXHJbb",
   logs: "a32Z5oGcNi0xzefb",
   health: "vu4Ar3YK7tj0VaKy",
-  issueLog: "ZDKnz6I2mnaNmVze",
 };
-const N8N_BASE = "https://rareglobalfood.app.n8n.cloud";
 
 /** By entry id, or by Ref (newest row with that Ref: system Refs can repeat within a second). */
 export function findIssue(all: Row[], refOrId: string): Row | undefined {
@@ -45,18 +43,19 @@ export interface IssueHistoryLine {
   at: string;
 }
 export async function issueHistory(issueId: string): Promise<IssueHistoryLine[]> {
-  return (await rows(ISSUE_TABLES.issueLog))
-    .filter((r) => s(r["issue_id"]) === issueId)
-    .sort((a, b) => s(a["timestamp"]).localeCompare(s(b["timestamp"])))
-    .map((r) => ({
-      event: s(r["event"]),
-      summary: s(r["summary"]),
-      actor: s(r["actor"]),
-      at: s(r["timestamp"]),
-    }));
+  try {
+    const res = await coreFetch(`/v1/issues/history?issue_id=${encodeURIComponent(issueId)}`, {
+      method: "GET",
+      actor: "dashboard",
+    });
+    if (!res.ok) return [];
+    return ((await res.json()) as { items?: IssueHistoryLine[] }).items ?? [];
+  } catch {
+    return [];
+  }
 }
 
-/** The failed execution from n8n's API, when the API key may read executions (otherwise a reason). */
+/** n8n's workflow runs are retired: an old notice's run cannot be looked up any more. */
 export async function executionDetails(executionId: string): Promise<{
   available: boolean;
   note?: string;
@@ -65,44 +64,12 @@ export async function executionDetails(executionId: string): Promise<{
   node?: string;
   error?: string;
 }> {
-  if (!/^\d+$/.test(executionId))
-    return { available: false, note: "No execution id in the notification." };
-  const key = await getEnv("N8N_API_KEY");
-  if (!key) return { available: false, note: "N8N_API_KEY is not configured." };
-  try {
-    const res = await fetch(`${N8N_BASE}/api/v1/executions/${executionId}?includeData=true`, {
-      headers: { "X-N8N-API-KEY": key },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (res.status === 401 || res.status === 403)
-      return {
-        available: false,
-        note: "The dashboard's n8n API key may not read executions (add the execution:read scope).",
-      };
-    if (res.status === 404)
-      return { available: false, note: "The execution was not found (it may have been pruned)." };
-    if (!res.ok) return { available: false, note: `n8n answered ${res.status}.` };
-    const j = (await res.json()) as {
-      status?: string;
-      stoppedAt?: string;
-      data?: {
-        resultData?: {
-          lastNodeExecuted?: string;
-          error?: { message?: string; description?: string; node?: { name?: string } };
-        };
-      };
-    };
-    const err = j.data?.resultData?.error;
-    return {
-      available: true,
-      status: s(j.status),
-      stopped_at: s(j.stoppedAt),
-      node: s(err?.node?.name) || s(j.data?.resultData?.lastNodeExecuted),
-      error: [s(err?.message), s(err?.description)].filter(Boolean).join(" · ").slice(0, 800),
-    };
-  } catch (e) {
-    return { available: false, note: `Could not reach n8n (${String(e).slice(0, 120)}).` };
-  }
+  return {
+    available: false,
+    note: executionId
+      ? "This notice is from n8n, which is retired: its run can no longer be looked up."
+      : "No run id in the notification.",
+  };
 }
 
 export interface IssueDiagnosis {

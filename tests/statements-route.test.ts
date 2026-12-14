@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSwitchCache } from "../src/lib/core-client";
 
 // No real data, no network: a stand-in backend. Nothing here can message or call anyone.
 const CORE = "https://core.example";
 type Call = { url: string; init?: RequestInit };
 let calls: Call[] = [];
-let mode = "n8n";
+let mode = "core";
 let backend: (url: string) => Response | Promise<Response>;
 const by = (part: string) => calls.filter((c) => c.url.includes(part));
 const bodyOf = (c: Call) => JSON.parse(String(c.init?.body));
@@ -13,9 +12,8 @@ const headersOf = (c: Call) => c.init?.headers as Record<string, string>;
 
 beforeEach(() => {
   calls = [];
-  mode = "n8n";
+  mode = "core";
   backend = () => Response.json({}, { status: 404 });
-  clearSwitchCache();
   process.env["CORE_URL"] = CORE;
   process.env["CORE_API_KEY"] = "core-key";
   vi.stubGlobal(
@@ -62,16 +60,6 @@ const REQ = {
 };
 
 describe("Statement history: the route", () => {
-  it("on n8n it returns nothing and does not ask the backend", async () => {
-    const res = await (
-      await handlers()
-    )["GET"]!({
-      request: new Request("https://dash.example/?history=A___x"),
-    });
-    expect(await res.json()).toEqual({ items: [] });
-    expect(by("/v1/statements?")).toHaveLength(0);
-  });
-
   it("in core it returns every statement of that one client", async () => {
     mode = "core";
     backend = () =>
@@ -92,20 +80,13 @@ describe("Statement history: the route", () => {
 });
 
 describe("Statement preview and confirmation: the route", () => {
-  it("on n8n the screen shows nothing new and the backend is not asked for statements", async () => {
-    expect(await (await get()).json()).toEqual({ mode: "n8n", latest: [] });
-    expect(by("/v1/statements")).toHaveLength(0);
-    expect((await post(REQ)).status).toBe(409);
-  });
-
-  it("in shadow and core the screen gets the mode, the latest statements and what each customer received", async () => {
-    mode = "shadow";
+  it("the screen gets the latest statements and what each customer received", async () => {
     backend = (u) =>
       u.endsWith("/v1/statements/received")
         ? Response.json({ items: [{ client_id: "A___x", version: 1, channel: "email" }] })
         : Response.json({ items: [{ client_id: "A___x", version: 2 }] });
     expect(await (await get()).json()).toEqual({
-      mode: "shadow",
+      mode: "core",
       latest: [{ client_id: "A___x", version: 2 }],
       received: [{ client_id: "A___x", version: 1, channel: "email" }],
     });
@@ -129,9 +110,6 @@ describe("Statement preview and confirmation: the route", () => {
       "inline; filename*=UTF-8''ACME%20-%20Statement.pdf",
     ); // opens as a preview; the browser's PDF viewer still offers a download
     expect((await getFile("../x")).status).toBe(400);
-    mode = "n8n";
-    clearSwitchCache();
-    expect((await getFile("7")).status).toBe(409);
   });
 
   it("if the backend cannot be read the buttons are hidden, not broken", async () => {
@@ -139,11 +117,10 @@ describe("Statement preview and confirmation: the route", () => {
     backend = () => {
       throw new Error("connect ECONNREFUSED");
     };
-    expect(await (await get()).json()).toEqual({ mode: "n8n", latest: [] });
+    expect(await (await get()).json()).toEqual({ mode: "off", latest: [] });
   });
 
   it("a preview is passed through as a PDF with its hash; the acting name and a clean invoice list reach the backend", async () => {
-    mode = "shadow";
     backend = () =>
       new Response("%PDF-1.4 test", {
         status: 200,
@@ -160,13 +137,6 @@ describe("Statement preview and confirmation: the route", () => {
       client_id: "A___x",
       excluded_invoices: ["ONGOING TEST", "7", "x".repeat(80)],
     });
-  });
-
-  it("confirming needs the switch on core; in shadow it is refused before the backend is called", async () => {
-    mode = "shadow";
-    const r = await post({ ...REQ, action: "confirm", expected_hash: "abc" });
-    expect(r.status).toBe(409);
-    expect(by("/v1/statements/confirm")).toHaveLength(0);
   });
 
   it("in core a confirmation sends the hash of the preview that was looked at and returns the result", async () => {

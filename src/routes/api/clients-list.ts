@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fetchAllDataTableRows, fetchDataTable, truncationHeaders } from "@/lib/n8n-datatable";
+import { fetchAllDataTableRows, fetchDataTable, truncationHeaders } from "@/lib/tables";
 import { bounceIssue, latestBounces } from "@/lib/contact-bounces";
 import { classifyContact } from "@/lib/contact-issues";
 import { buildActivity, loadActivityTables } from "@/lib/client-activity";
