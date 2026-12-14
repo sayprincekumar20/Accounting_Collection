@@ -68,10 +68,15 @@ afterEach(() => {
 });
 const mount = (el: React.ReactElement) =>
   render(createElement(QueryClientProvider, { client: new QueryClient() }, el));
+// the n8n-era notices now sit under History; live alerts are the default view
+const mountHistory = () => {
+  mount(createElement(NotificationsContent));
+  fireEvent.click(screen.getByRole("tab", { name: /History/ }));
+};
 
-describe("Escalations > System notifications tab", () => {
+describe("Escalations > System notifications tab > History", () => {
   it("a workflow failure has a status, Diagnose with AI and History; information notices have none", async () => {
-    mount(createElement(NotificationsContent));
+    mountHistory();
     await screen.findByText("00_Zoho_Data_Fetch_Master_v3");
     expect(screen.getAllByRole("button", { name: /Diagnose with AI/ })).toHaveLength(1); // only the failure
     expect(screen.getByText("Open", { selector: "span" })).toBeTruthy(); // the status chip
@@ -79,7 +84,7 @@ describe("Escalations > System notifications tab", () => {
     expect(screen.getByText("Open failures")).toBeTruthy();
   });
   it("Done needs the resolution, which is saved with the status and the issue kind", async () => {
-    mount(createElement(NotificationsContent));
+    mountHistory();
     await screen.findByText("00_Zoho_Data_Fetch_Master_v3");
     window.prompt = () => "";
     fireEvent.click(screen.getByRole("button", { name: /Done…/ }));

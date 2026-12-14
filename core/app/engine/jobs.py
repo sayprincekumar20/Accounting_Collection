@@ -13,7 +13,7 @@ from app.engine.bounces import poll_bounces
 from app.engine.closeout import close_cycle
 from app.engine.fix_csv import send_weekly_fix_csv
 from app.engine.followup import detect_silence
-from app.engine.health import run_checks
+from app.engine.health import INTERNAL_CHECKS, run_checks
 from app.engine.promises import recheck_promises
 from app.engine.queue_builder import build_cycle
 from app.engine.weekly import weekly_rows
@@ -53,9 +53,16 @@ def close_out_job(session: Session) -> dict[str, Any]:
     return close_cycle(session, datetime.now(UTC))
 
 
+EVERY_RUN_CHECKS = {"Telerivet SMS phone"}
+
+
 @_guarded
 def health_check_job(session: Session) -> dict[str, Any]:
-    return run_checks(session, datetime.now(UTC), build_probes(get_settings()))
+    # Only the SMS phone is looked at every run; every other check (providers, failed sends, jobs, stuck rows,
+    # kill switch) runs once per Manila day and its alert stays open until the next day's check clears it.
+    probes = build_probes(get_settings())
+    daily = ({name for name, _ in probes} | set(INTERNAL_CHECKS)) - EVERY_RUN_CHECKS
+    return run_checks(session, datetime.now(UTC), probes, daily=daily)
 
 
 @_guarded

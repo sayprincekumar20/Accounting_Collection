@@ -48,9 +48,9 @@ export const NAV_GROUPS: NavGroup[] = [
     tabs: [
       { label: "Escalations", to: "/escalations" },
       { label: "Promises", to: "/promises" },
-      { label: "Worklist", to: "/worklist" },
     ],
-    has: exact("/escalations", "/promises", "/worklist"),
+    // /worklist and /notifications are old addresses that open Escalations (and its System notifications tab)
+    has: exact("/escalations", "/promises", "/worklist", "/notifications"),
   },
   {
     id: "messages",
@@ -63,17 +63,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Viber", to: "/viber" },
       { label: "WhatsApp", to: "/whatsapp" },
       { label: "Calls", to: "/voice" },
-      { label: "Notifications", to: "/notifications" },
     ],
-    has: exact(
-      "/conversations",
-      "/email",
-      "/sms",
-      "/viber",
-      "/whatsapp",
-      "/voice",
-      "/notifications",
-    ),
+    has: exact("/conversations", "/email", "/sms", "/viber", "/whatsapp", "/voice"),
   },
   { id: "contacts", label: "Contacts to Fix", to: "/contacts", tabs: [], has: exact("/contacts") },
   { id: "reports", label: "Reports", to: "/reports", tabs: [], has: exact("/reports") },

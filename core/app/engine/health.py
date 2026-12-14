@@ -4,7 +4,7 @@ Provider probes (SMS phone, Twilio, Vapi credit) are passed in as (name, callabl
 when they need the provider credentials."""
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,12 +14,18 @@ from sqlalchemy.orm import Session
 
 from app.engine.alerts import raise_alert, resolve_missing
 from app.engine.control import ControlUnreadable, kill_state
-from app.models import EngineRun, ReminderAttempt, ReminderEvent, ReminderQueue
+from app.models import EngineControl, EngineRun, ReminderAttempt, ReminderEvent, ReminderQueue
 
 log = logging.getLogger("engine.health")
 Finding = dict[str, str]
 Probe = tuple[str, Callable[[datetime], list[Finding]]]
 CRITICAL_JOBS = {"text_release", "voice_pump", "quota_release"}
+INTERNAL_CHECKS = (
+    "Send failures",
+    "Engine jobs",
+    "Stuck queue",
+    "Kill switch",
+)  # names run_checks gives its own checks
 
 
 def _f(key: str, severity: str, title: str, detail: str, affected: str = "", fix: str = "") -> Finding:
@@ -137,31 +143,58 @@ def _kill(session: Session) -> list[Finding]:
     return []
 
 
-def run_checks(session: Session, now: datetime, probes: Sequence[Probe] = ()) -> dict[str, Any]:
-    findings: list[Finding] = [
-        *_failures(session, now),
-        *_jobs(session, now),
-        *_stuck(session, now),
-        *_kill(session),
+DAILY_STATE = "health.daily_checks"  # engine_controls row: the Manila day the daily checks last ran, and what they found
+
+
+def run_checks(
+    session: Session, now: datetime, probes: Sequence[Probe] = (), daily: Collection[str] = ()
+) -> dict[str, Any]:
+    """Probes named in `daily` run once per Manila day; their alerts stay open until the next day's check clears them."""
+    findings: list[Finding] = []
+    internal: list[Probe] = [
+        ("Send failures", lambda n: _failures(session, n)),
+        ("Engine jobs", lambda n: _jobs(session, n)),
+        ("Stuck queue", lambda n: _stuck(session, n)),
+        ("Kill switch", lambda n: _kill(session)),
     ]
+    probes = [*internal, *probes]
+    today = now.astimezone(ZoneInfo("Asia/Manila")).date().isoformat()
+    state = session.get(EngineControl, DAILY_STATE)
+    due = state is None or (state.value or {}).get("day") != today
+    daily_keys: set[str] = set()
+    ran_daily = False
     for name, probe in probes:
+        if name in daily:
+            if not due:
+                continue
+            ran_daily = True
         try:
-            findings.extend(probe(now))
+            found = probe(now)
         except Exception as exc:  # a probe that cannot run is itself worth a warning
             log.warning("health probe %s failed", name, exc_info=True)
-            findings.append(
+            found = [
                 _f(
                     f"probe_failed:{name}",
                     "warning",
                     f"{name} could not be checked",
                     f"{type(exc).__name__}: {exc}"[:300],
                 )
-            )
+            ]
+        findings.extend(found)
+        if name in daily:
+            daily_keys.update(f["key"] for f in found)
+    if ran_daily:
+        if state is None:
+            state = EngineControl(key=DAILY_STATE, value={}, updated_by="engine")
+            session.add(state)
+        state.value = {"day": today, "keys": sorted(daily_keys)}
+    elif state is not None:
+        daily_keys = set((state.value or {}).get("keys") or [])
     for f in findings:
         raise_alert(
             session, key=f["key"], severity=f["severity"], category="health", title=f["title"],
             detail=f["detail"], affected=f.get("affected", ""), fix=f.get("fix", ""),
         )  # fmt: skip
-    resolved = resolve_missing(session, "health", {f["key"] for f in findings})
+    resolved = resolve_missing(session, "health", {f["key"] for f in findings} | daily_keys)
     session.commit()
     return {"findings": len(findings), "resolved": resolved}

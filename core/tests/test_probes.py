@@ -128,3 +128,37 @@ def test_a_network_error_is_not_swallowed_so_the_health_run_reports_the_probe_fa
     http.routes["phones/PH1"] = httpx.ConnectError("boom")
     with pytest.raises(httpx.ConnectError):
         run(http)
+
+
+# ---- OpenAI (the AI reply agent's key) ------------------------------------------------------------------------------
+def test_openai_key_that_works_is_quiet():
+    out = run(Http({"api.openai.com": R(200, {"data": []})}), openai_api_key="sk-x")
+    assert out["OpenAI"] == []
+
+
+def test_openai_key_refused_is_urgent():
+    out = run(Http({"api.openai.com": R(401)}), openai_api_key="sk-x")
+    (f,) = out["OpenAI"]
+    assert f["key"] == "probe:openai_key" and f["severity"] == "urgent" and "OPENAI_API_KEY" in f["fix"]
+
+
+def test_openai_out_of_credit_is_urgent():
+    out = run(
+        Http({"api.openai.com": R(429, {"error": {"code": "insufficient_quota"}})}), openai_api_key="sk-x"
+    )
+    (f,) = out["OpenAI"]
+    assert f["key"] == "probe:openai_quota" and f["severity"] == "urgent"
+
+
+def test_openai_not_set_is_not_checked_while_locked():
+    assert "OpenAI" not in run(Http({}))
+
+
+def test_resolved_alerts_say_who_resolved_them(client, db):
+    from app.models import EngineAlert
+
+    db.add(EngineAlert(key="k1", severity="warning", category="health", title="t", status="resolved",
+                       resolved_by="Joanna", resolved_at=NOW))  # fmt: skip
+    db.commit()
+    items = client.get("/v1/engine/alerts?status=resolved", headers={"X-API-Key": "test-key"}).json()["items"]
+    assert items[0]["resolved_by"] == "Joanna"
