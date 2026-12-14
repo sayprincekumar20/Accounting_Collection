@@ -354,6 +354,9 @@ class ClientMessage(Base):
     # client / reminder / ai / ar / grace / system; empty on older rows (worked out by app.domain.timeline.author_of)
     author: Mapped[str | None] = mapped_column(String(12), nullable=True)
     sent_by: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # what the provider reported for a message we sent: "" (no report yet), delivered or failed (+ the provider's code)
+    delivery_status: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    delivery_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
 
 class Promise(Base):

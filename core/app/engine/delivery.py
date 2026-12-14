@@ -305,7 +305,7 @@ def apply_receipt(
         .order_by(ReminderAttempt.id.desc())
     )
     if att is None:
-        return "UNKNOWN_MESSAGE"
+        return _message_receipt(session, provider_message_id, status, reason)
     row = session.get(ReminderQueue, att.queue_id)
     assert row is not None
     if status == "delivered":
@@ -324,6 +324,29 @@ def apply_receipt(
         _event(session, row, "RECEIPT_FAILED", reason, channel=att.channel)
         return "FALLBACK" if _fallback(session, row, reason or "RECEIPT_FAILED") == "FALLBACK" else "FAILED"
     return "IGNORED"
+
+
+def _message_receipt(session: Session, provider_message_id: str, status: str, reason: str | None) -> str:
+    """A receipt for a message the AR team sent from the dashboard (not a reminder): kept on the message itself."""
+    from app.models import ClientMessage
+
+    msg = session.scalar(
+        select(ClientMessage)
+        .where(ClientMessage.external_id == provider_message_id, ClientMessage.direction == "out")
+        .order_by(ClientMessage.id.desc())
+    )
+    if msg is None:
+        return "UNKNOWN_MESSAGE"
+    if msg.delivery_status == "delivered":  # a late 'failed' never undoes 'delivered'
+        return "DUPLICATE" if status == "delivered" else "IGNORED"
+    if status == "delivered":
+        msg.delivery_status, msg.delivery_error = "delivered", ""
+    elif status == "failed":
+        msg.delivery_status, msg.delivery_error = "failed", (reason or "failed")[:200]
+    else:
+        return "IGNORED"
+    session.commit()
+    return f"MESSAGE_{status.upper()}"
 
 
 def reclaim_stuck(session: Session, now: datetime) -> dict[str, int]:

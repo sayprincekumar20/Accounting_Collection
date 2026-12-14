@@ -190,4 +190,19 @@ describe("Messages: all clients", () => {
     );
     expect(urls.every((u) => u.startsWith("/api/conversations"))).toBe(true);
   });
+
+  it.each(["sms", "viber"])("the %s page is this inbox, opened on that channel", async (ch) => {
+    const page = (await import(`../src/routes/${ch}.tsx`)).Route as unknown as {
+      component: () => ReactNode;
+    };
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(page.component),
+      ),
+    );
+    await waitFor(() => expect(urls.some((u) => u.includes(`channel=${ch}`))).toBe(true));
+    expect(urls.every((u) => u.startsWith("/api/conversations"))).toBe(true);
+  });
 });

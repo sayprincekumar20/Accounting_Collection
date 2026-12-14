@@ -80,9 +80,28 @@ def _event(
 def _message_event(m: ClientMessage) -> dict[str, Any]:
     who = author_of(m)
     kind = "call" if m.channel == "voice" else ("client" if who == "client" else who)
-    status = "received" if m.direction == "in" else "sent"
+    status = "received" if m.direction == "in" else (m.delivery_status or "sent")
+    extra = {"error": _not_delivered(m.channel, m.delivery_error)} if status == "failed" else {}
     return _event(m.occurred_at, kind, m.channel, who, m.body or "", status, f"m{m.id}", subject=m.subject or "",
-                  sent_by=m.sent_by or "", client_id=m.client_id, thread_id=m.thread_id or "")  # fmt: skip
+                  sent_by=m.sent_by or "", client_id=m.client_id, thread_id=m.thread_id or "", **extra)  # fmt: skip
+
+
+# What the common WhatsApp (Twilio) codes mean, in words the AR team can act on.
+_WA_CODES = {
+    "63012": "WhatsApp refused it (63012). Check the WhatsApp Business account (payment, restrictions) with Twilio.",
+    "63016": "Outside the 24-hour window: only the approved template can be sent (63016).",
+    "63024": "This number has no WhatsApp account (63024).",
+    "63032": "The template is not approved for this number (63032).",
+    "63049": "WhatsApp held back this template message (63049).",
+    "63019": "WhatsApp could not download the attachment (63019).",
+}
+
+
+def _not_delivered(channel: str, code: str) -> str:
+    if channel == "whatsapp" and code in _WA_CODES:
+        return "Not delivered: " + _WA_CODES[code]
+    name = {"whatsapp": "WhatsApp", "sms": "SMS", "viber": "Viber", "email": "Email"}.get(channel, channel)
+    return f"Not delivered: {name} error {code or 'unknown'}"
 
 
 def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, Any]]]:
