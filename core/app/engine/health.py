@@ -144,6 +144,7 @@ def _kill(session: Session) -> list[Finding]:
 
 
 DAILY_STATE = "health.daily_checks"  # engine_controls row: the Manila day the daily checks last ran, and what they found
+DAILY_CHECKS_VERSION = 2  # raise when a daily check changes, so the deploy runs it again the same day
 
 
 def run_checks(
@@ -160,7 +161,8 @@ def run_checks(
     probes = [*internal, *probes]
     today = now.astimezone(ZoneInfo("Asia/Manila")).date().isoformat()
     state = session.get(EngineControl, DAILY_STATE)
-    due = state is None or (state.value or {}).get("day") != today
+    last = state.value or {} if state is not None else {}
+    due = last.get("day") != today or last.get("version") != DAILY_CHECKS_VERSION
     daily_keys: set[str] = set()
     ran_daily = False
     for name, probe in probes:
@@ -187,7 +189,7 @@ def run_checks(
         if state is None:
             state = EngineControl(key=DAILY_STATE, value={}, updated_by="engine")
             session.add(state)
-        state.value = {"day": today, "keys": sorted(daily_keys)}
+        state.value = {"day": today, "version": DAILY_CHECKS_VERSION, "keys": sorted(daily_keys)}
     elif state is not None:
         daily_keys = set((state.value or {}).get("keys") or [])
     for f in findings:

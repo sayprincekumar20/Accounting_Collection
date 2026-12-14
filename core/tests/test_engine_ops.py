@@ -576,3 +576,14 @@ def test_built_in_checks_can_be_daily_too(db):
     assert "send_failures" in {a.key for a in alerts(db)}  # not looked at again until tomorrow
     run_checks(db, NOON + timedelta(days=1), daily={"Send failures"})
     assert alerts(db) == []
+
+
+def test_changed_daily_checks_run_again_the_same_day_after_a_deploy(db, monkeypatch):
+    from app.engine import health
+
+    calls, probe = _counting_probe([])
+    run_checks(db, NOON, [("OpenAI", probe)], daily={"OpenAI"})
+    monkeypatch.setattr(health, "DAILY_CHECKS_VERSION", health.DAILY_CHECKS_VERSION + 1)
+    run_checks(db, NOON + timedelta(minutes=30), [("OpenAI", probe)], daily={"OpenAI"})
+    run_checks(db, NOON + timedelta(minutes=60), [("OpenAI", probe)], daily={"OpenAI"})
+    assert len(calls) == 2
