@@ -94,6 +94,29 @@ def _gmail(s: Settings, http: Any) -> Callable[[datetime], list[Finding]]:
     return probe
 
 
+def _openai(s: Settings, http: Any) -> Callable[[datetime], list[Finding]]:
+    """The AI reply agent's key: listing models costs nothing and fails the same way a reply would."""
+
+    def probe(now: datetime) -> list[Finding]:
+        r = http.get(
+            "https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {s.openai_api_key}"}
+        )
+        if r.status_code in (401, 403):
+            return _rejected("OpenAI", "probe:openai_key", "key not accepted",
+                             "Create a new key in OpenAI and update OPENAI_API_KEY in Dokploy (rgf-core), then redeploy.")  # fmt: skip
+        if r.status_code == 429:
+            code = str(((r.json() or {}).get("error") or {}).get("code") or "")
+            if code == "insufficient_quota":
+                return [_f("probe:openai_quota", "urgent", "OpenAI: out of credit",
+                           "The AI reply agent cannot answer clients until the OpenAI account has credit again.", "",
+                           "Add credit or raise the limit in the OpenAI billing settings.")]  # fmt: skip
+            return []  # busy for a moment: not a problem
+        r.raise_for_status()
+        return []
+
+    return probe
+
+
 def build_probes(settings: Settings, http: Any = None) -> list[Probe]:
     client = http or httpx.Client(timeout=15)
     wanted: list[tuple[str, bool, Any]] = [
@@ -102,6 +125,7 @@ def build_probes(settings: Settings, http: Any = None) -> list[Probe]:
         ("Twilio WhatsApp", bool(settings.twilio_account_sid and settings.whatsapp_auth_token), _twilio),
         ("Vapi", bool(settings.vapi_api_key and settings.vapi_assistant_id), _vapi),
         ("Gmail", bool(settings.gmail_client_id and settings.gmail_client_secret and settings.gmail_refresh_token), _gmail),
+        ("OpenAI", bool(settings.openai_api_key), _openai),
     ]  # fmt: skip
     probes: list[Probe] = []
     for name, configured, factory in wanted:

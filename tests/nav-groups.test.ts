@@ -57,3 +57,13 @@ describe("Messages", () => {
     expect(groupFor("/email")!.id).toBe("messages");
   });
 });
+
+describe("no leftover tabs", () => {
+  it("Follow-ups has Escalations and Promises only; Messages has no Notifications tab", () => {
+    expect(groupFor("/escalations")!.tabs.map((x) => x.label)).toEqual(["Escalations", "Promises"]);
+    expect(groupFor("/conversations")!.tabs.some((x) => x.label === "Notifications")).toBe(false);
+    // the old addresses still belong somewhere (they redirect)
+    expect(groupFor("/worklist")!.id).toBe("followups");
+    expect(groupFor("/notifications")!.id).toBe("followups");
+  });
+});
