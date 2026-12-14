@@ -18,6 +18,14 @@ const PATHS = new Set([
 const FORWARDED_HEADERS = ["content-type", "x-twilio-signature", "x-vapi-secret"];
 const MAX_BYTES = 2_000_000;
 
+// The statement PDF links WhatsApp's provider downloads (GET, no body): the backend checks each link's signature.
+const MEDIA = [
+  /^\/v1\/webhooks\/media\/wa\/[A-Za-z0-9._-]+$/,
+  /^\/v1\/webhooks\/media\/statement\/\d+$/,
+];
+export const isMediaPath = (path: string) =>
+  !path.includes("..") && MEDIA.some((re) => re.test(path));
+
 export const isForwardablePath = (path: string) => PATHS.has(path);
 
 const plain = (status: number, text: string) =>
@@ -25,10 +33,26 @@ const plain = (status: number, text: string) =>
 
 export async function forwardWebhook(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  if (!isForwardablePath(url.pathname)) return plain(404, "Not found");
-  if (request.method !== "POST") return plain(405, "Method not allowed");
+  const media = isMediaPath(url.pathname);
+  if (!media && !isForwardablePath(url.pathname)) return plain(404, "Not found");
+  if (request.method !== (media ? "GET" : "POST")) return plain(405, "Method not allowed");
   const cfg = await coreConfig();
   if (!cfg) return plain(503, "Backend not configured");
+  if (media) {
+    try {
+      const res = await fetch(`${cfg.url}${url.pathname}${url.search}`, {
+        method: "GET",
+        signal: AbortSignal.timeout(20_000),
+      });
+      const out = new Headers();
+      const type = res.headers.get("content-type");
+      if (type) out.set("Content-Type", type);
+      return new Response(await res.arrayBuffer(), { status: res.status, headers: out });
+    } catch (err) {
+      console.error("[webhook-forward] backend unreachable:", String(err).slice(0, 120));
+      return plain(502, "Backend not reachable");
+    }
+  }
   const body = await request.arrayBuffer();
   if (body.byteLength > MAX_BYTES) return plain(413, "Too large");
   const headers = new Headers();

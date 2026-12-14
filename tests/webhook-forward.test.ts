@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/env", () => ({ getEnv: async (k: string) => process.env[k] }));
 
-import { forwardWebhook, isForwardablePath } from "../src/lib/webhook-forward";
+import { forwardWebhook, isForwardablePath, isMediaPath } from "../src/lib/webhook-forward";
 import { handleAuth } from "../src/lib/auth-gate";
 
 const CORE = "https://core.example";
@@ -146,6 +146,57 @@ describe("forwarding to the private backend", () => {
     const res = await forwardWebhook(post("/v1/webhooks/sms", "x".repeat(2_100_000)));
     expect(res.status).toBe(413);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the statement PDF links Twilio downloads (GET)", () => {
+  const get = (path: string) => new Request(`https://a.example${path}`, { method: "GET" });
+
+  it("only the two PDF link shapes count", () => {
+    expect(isMediaPath("/v1/webhooks/media/wa/12-1765000000-abcdef.pdf")).toBe(true);
+    expect(isMediaPath("/v1/webhooks/media/statement/12")).toBe(true);
+    for (const p of [
+      "/v1/webhooks/media/wa/",
+      "/v1/webhooks/media/wa/a/b",
+      "/v1/webhooks/media/wa/..",
+      "/v1/webhooks/media/statement/abc",
+      "/v1/webhooks/media/other/1",
+    ])
+      expect(isMediaPath(p), p).toBe(false);
+  });
+
+  it("forwards the GET with its query and nothing else, and returns the PDF", async () => {
+    upstream = () => new Response("%PDF-1.4", { headers: { "content-type": "application/pdf" } });
+    const res = await forwardWebhook(
+      new Request("https://a.example/v1/webhooks/media/statement/12?exp=1&sig=x", {
+        method: "GET",
+        headers: { cookie: "session=secret" },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/pdf");
+    expect(await res.text()).toBe("%PDF-1.4");
+    expect(calls[0]!.url).toBe(`${CORE}/v1/webhooks/media/statement/12?exp=1&sig=x`);
+    expect(calls[0]!.init.method).toBe("GET");
+    expect(new Headers(calls[0]!.init.headers).get("cookie")).toBeNull();
+  });
+
+  it("passes the backend's refusal on (an expired link is 403)", async () => {
+    upstream = () => new Response('{"detail":"Link expired or invalid"}', { status: 403 });
+    const res = await forwardWebhook(get("/v1/webhooks/media/wa/12-1-bad.pdf"));
+    expect(res.status).toBe(403);
+  });
+
+  it("POST is not allowed on a PDF link", async () => {
+    const res = await forwardWebhook(post("/v1/webhooks/media/wa/12-1-bad.pdf"));
+    expect(res.status).toBe(405);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("needs no dashboard login", async () => {
+    expect(await handleAuth(get("/v1/webhooks/media/wa/12-1-bad.pdf"))).toBeNull();
+    const other = await handleAuth(get("/v1/webhooks/media/other/1"));
+    expect(other && other.status).toBe(303);
   });
 });
 
