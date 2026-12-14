@@ -49,7 +49,7 @@ def test_email_only_goes_by_email_and_nothing_at_all_is_none():
 
 def test_the_email_says_the_statement_is_attached():
     t = compose("email", snap([inv("1", 1, "2026-11-01", True)]))
-    assert "The full itemized statement is attached as a PDF." in t and "http" not in t
+    assert "Your statement of account is attached as a PDF." in t and "itemized" not in t and "http" not in t
 
 
 # --- SMS: one part, at most 155 characters, counts overdue and current invoices

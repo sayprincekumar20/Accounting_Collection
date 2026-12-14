@@ -50,7 +50,7 @@ def _long(snap: dict[str, Any], lines: str, pdf_note: bool) -> str:
         f"remain outstanding:\n\n{lines}\n\n\U0001f4b0 Total Outstanding : {_money(_total(snap))}\n\n"
     )
     if pdf_note:
-        msg += "The full itemized statement is attached as a PDF.\n\n"
+        msg += "Your statement of account is attached as a PDF.\n\n"
     return (
         msg + "Kindly arrange payment at your earliest convenience to avoid any service disruptions. "
         "If payment has already been processed, please disregard this message.\n\nThank you!\n"
