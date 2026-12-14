@@ -588,7 +588,7 @@ export function ReplyComposer({
       const r = await fetch("/api/whatsapp-template", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ client_id: templateClientId }),
+        body: JSON.stringify({ client_id: templateClientId, sent_by: getHandlerName() }),
       });
       const out = (await r.json().catch(() => ({}))) as {
         ok?: boolean;

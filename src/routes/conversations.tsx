@@ -22,7 +22,7 @@ import {
 
 export const Route = createFileRoute("/conversations")({
   head: () => ({ meta: [{ title: "Messages | Rare Global Food Finance Hub" }] }),
-  component: ConversationsPage,
+  component: () => <MessagesInbox />,
 });
 
 interface Item extends ConvNow {
@@ -63,9 +63,10 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-function ConversationsPage() {
+/** The inbox. The channel pages (WhatsApp, ...) open it already filtered to their channel. */
+export function MessagesInbox({ initialChannel = "" }: { initialChannel?: string }) {
   const [state, setState] = useState<State>("");
-  const [channel, setChannel] = useState("");
+  const [channel, setChannel] = useState(initialChannel);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("waiting");
   const [open, setOpen] = useState<Item | null>(null);

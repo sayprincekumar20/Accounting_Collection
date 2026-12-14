@@ -383,3 +383,23 @@ def statement_media(
     return Response(
         LocalStatementStore(settings.statements_dir).read(st.file_key), media_type="application/pdf"
     )
+
+
+@router.get("/media/wa/{token}")
+def whatsapp_template_media(
+    token: str, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> Response:
+    """The statement PDF for an approved WhatsApp template, whose media URL ends with this one signed token."""
+    from app.models import Statement
+    from app.services.statement_link import read_media_token
+    from app.storage import LocalStatementStore
+
+    statement_id = read_media_token(settings.service_api_key, token, datetime.now(UTC))
+    if statement_id is None:
+        raise HTTPException(status_code=403, detail="Link expired or invalid")
+    st = session.get(Statement, statement_id)
+    if st is None:
+        raise HTTPException(status_code=404, detail="Statement not found")
+    return Response(
+        LocalStatementStore(settings.statements_dir).read(st.file_key), media_type="application/pdf"
+    )

@@ -12,10 +12,16 @@ vi.mock("@/components/collections/ReplyComposer", () => ({
     draftId?: number;
     threadId?: string;
     subject?: string;
+    lastClientMessageAt?: string;
+    templateClientId?: string;
   }) =>
     createElement(
       "div",
-      { "data-testid": "composer", "data-thread": `${p.threadId ?? ""}|${p.subject ?? ""}` },
+      {
+        "data-testid": "composer",
+        "data-thread": `${p.threadId ?? ""}|${p.subject ?? ""}`,
+        "data-wa": `${p.lastClientMessageAt ?? ""}|${p.templateClientId ?? ""}`,
+      },
       `${p.channel}|${p.clientId}|${p.prefill ?? ""}|${p.draftId ?? ""}`,
     ),
 }));
@@ -276,6 +282,41 @@ describe("ConversationView", () => {
           by: "Joanna",
         },
       }),
+    );
+  });
+
+  it("WhatsApp replies know the client's 24-hour window and can send the approved template", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ...timeline,
+          events: [
+            ...timeline.events,
+            ev({
+              kind: "client",
+              channel: "whatsapp",
+              text: "Hi",
+              at: "2026-12-14T02:00:00+00:00",
+            }),
+            ev({
+              kind: "ar",
+              channel: "whatsapp",
+              author: "ar",
+              text: "Hello",
+              at: "2026-12-14T02:30:00+00:00",
+            }),
+          ],
+        }),
+      ),
+    );
+    show();
+    await screen.findByText("We paid already");
+    fireEvent.click(screen.getByRole("tab", { name: "WhatsApp" }));
+    const composer = await screen.findByTestId("composer");
+    expect(composer.textContent?.startsWith("whatsapp|")).toBe(true);
+    expect(composer.getAttribute("data-wa")).toBe(
+      "2026-12-14T02:00:00+00:00|ZOHO FORM TEST ACCOUNT___1",
     );
   });
 });

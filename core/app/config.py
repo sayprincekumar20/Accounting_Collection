@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     # The same Twilio Auth Token the other services already hold; either name works.
     twilio_account_sid: str = ""
     twilio_whatsapp_number: str = ""
+    # The approved WhatsApp template (Twilio Content SID, HX...) sent when the client has not written in the last 24
+    # hours. Its media URL must end with {{6}} under <PUBLIC_BASE_URL>/v1/webhooks/media/wa/ (python -m app.tools.whatsapp_setup).
+    whatsapp_template_sid: str = ""
     whatsapp_auth_token: str = Field(
         "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
     )
