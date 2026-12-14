@@ -323,6 +323,7 @@ const CATEGORY: Record<string, string> = {
   silence: "Unanswered texts",
   bounces: "Bounced emails",
   callback: "Callback",
+  ai: "AI replies",
 };
 
 /**

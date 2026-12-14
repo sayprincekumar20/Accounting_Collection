@@ -61,10 +61,13 @@ export const Route = createFileRoute("/api/whatsapp-send")({
           const recipient = await findRecipientClient({ clientId: meta.clientId, phone });
           if ("error" in recipient) return forbidden(recipient.error);
 
+          const origin = new URL(request.url).origin;
           const sent = await sendTwilioWhatsAppMessage({
             to: phone,
             body: message,
-            mediaUrls: attachmentIds.map((id) => replyMediaUrl(new URL(request.url).origin, id)),
+            mediaUrls: attachmentIds.map((id) => replyMediaUrl(origin, id)),
+            // delivered / undelivered reports go to the backend, which shows them on this message
+            statusCallback: `${origin}/v1/webhooks/whatsapp/status`,
           });
 
           await recordArReply({
@@ -72,6 +75,7 @@ export const Route = createFileRoute("/api/whatsapp-send")({
             channel: "whatsapp",
             text: message,
             files: attachmentIds,
+            external_id: sent.sid,
             sent_by: meta.sentBy,
             draft_id: meta.draftId,
           });

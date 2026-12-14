@@ -34,16 +34,22 @@ def handle_inbound(
         existing = session.scalar(select(ReplyDraft).where(ReplyDraft.inbound_message_id == message_id))
         if existing:
             return existing, True
-    result = run_agent(
-        session,
-        model=model,
-        client=client,
-        channel=channel,
-        message=agent_message or message,
-        zoho=zoho,
-        actor="agent",
-        force_silent=silent,
-    )
+    session.commit()  # the client's message is kept even if the AI step below fails
+    try:
+        result = run_agent(
+            session,
+            model=model,
+            client=client,
+            channel=channel,
+            message=agent_message or message,
+            zoho=zoho,
+            actor="agent",
+            force_silent=silent,
+        )
+    except Exception as exc:
+        session.rollback()
+        _ai_failed(session, client, channel, message, message_id, exc)
+        raise
     draft = ReplyDraft(
         client_id=cid,
         company_key=company_key(cid),
@@ -68,6 +74,23 @@ def handle_inbound(
     if send is not None and draft.status == "draft":
         send_draft(session, draft, send=send, who="agent (automatic)")
     return draft, False
+
+
+def _ai_failed(
+    session: Session, client: dict[str, Any], channel: str, message: str, message_id: int, exc: Exception
+) -> None:
+    """The AI could not read a client's reply: the reply is saved; this tells the AR team to answer it themselves."""
+    from app.engine.alerts import raise_alert
+
+    name = str(client.get("client_name") or client["client_id"])
+    raise_alert(
+        session, key=f"ai_failed:{message_id}", severity="urgent", category="ai",
+        title=f"{name}: the AI could not read a {channel} reply",
+        detail=f'The client wrote: "{message[:300]}". It is saved in Messages; nothing was answered. '
+        f"Reason: {type(exc).__name__}: {str(exc)[:200]}",
+        affected=name, fix="Open the client in Messages and answer yourself; check the OpenAI key and credit.",
+    )  # fmt: skip
+    session.commit()
 
 
 def send_draft(session: Session, draft: ReplyDraft, *, send: Callable[..., dict[str, Any]], who: str) -> bool:
