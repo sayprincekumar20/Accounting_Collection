@@ -172,4 +172,22 @@ describe("Messages: all clients", () => {
     expect(within(echo).queryByText("Escalated")).toBeNull();
     expect(screen.getByRole("button", { name: "1 Call follow-up" })).toBeTruthy();
   });
+
+  it("the WhatsApp page is this inbox, opened on WhatsApp, from the backend (no n8n)", async () => {
+    const wa = (await import("../src/routes/whatsapp")).Route as unknown as {
+      component: () => ReactNode;
+    };
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(wa.component),
+      ),
+    );
+    await waitFor(() => expect(urls.some((u) => u.includes("channel=whatsapp"))).toBe(true));
+    expect(screen.getByRole("radio", { name: "WhatsApp" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(urls.every((u) => u.startsWith("/api/conversations"))).toBe(true);
+  });
 });

@@ -25,6 +25,7 @@ from app.api import (
     statements,
     switches,
     webhooks,
+    whatsapp_api,
     zoho,
 )
 from app.config import get_settings
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(compat.router)
     app.include_router(engine.router)
     app.include_router(reports.router)
+    app.include_router(whatsapp_api.router)
     return app
 
 

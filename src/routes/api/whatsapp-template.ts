@@ -1,10 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { requireSecret } from "@/lib/env";
+import { coreFetch } from "@/lib/core-client";
 
-// Sends the approved WhatsApp template 'overdue_invoice_reminder_v3' (with the statement PDF) to one client
-// through the existing n8n workflow 06_WhatsApp_Channel_Workflow (webhook /whatsapp-reminder). The workflow
-// reads the client row, fills the template variables, checks phone / PDF age, sends via Twilio and logs it.
-const N8N_WEBHOOK = "https://rareglobalfood.app.n8n.cloud/webhook/whatsapp-reminder";
+// 'Send overdue reminder template': the new backend sends the approved WhatsApp template with the client's latest
+// confirmed statement PDF through Twilio, and records it in the client's conversation. No n8n.
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -16,15 +14,16 @@ export const Route = createFileRoute("/api/whatsapp-template")({
     handlers: {
       POST: async ({ request }) => {
         let clientId = "";
+        let sentBy = "";
         try {
-          clientId = String(
-            ((await request.json()) as { client_id?: string }).client_id || "",
-          ).trim();
+          const body = (await request.json()) as { client_id?: string; sent_by?: string };
+          clientId = String(body.client_id || "").trim();
+          sentBy = String(body.sent_by || "").slice(0, 80);
         } catch {
           return json({ error: "invalid JSON" }, 400);
         }
         if (!clientId) return json({ error: "client_id is required" }, 400);
-        // A bare phone number is not a client_id (the n8n workflow needs the Clients row).
+        // A bare phone number is not a client_id (the template is filled from the client's statement).
         if (/^\+?\d{8,}$/.test(clientId))
           return json(
             {
@@ -35,30 +34,25 @@ export const Route = createFileRoute("/api/whatsapp-template")({
             400,
           );
         try {
-          const r = await fetch(N8N_WEBHOOK, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-reminder-key": await requireSecret("N8N_WA_REMINDER_KEY"),
+          const r = await coreFetch(
+            `/v1/clients/${encodeURIComponent(clientId)}/whatsapp-template`,
+            {
+              method: "POST",
+              body: { sent_by: sentBy },
+              actor: sentBy || "dashboard",
             },
-            body: JSON.stringify({ client_id: clientId }),
-          });
+          );
           const out = (await r.json().catch(() => ({}))) as {
-            status?: string;
-            message?: string;
-            wa_skip_reason?: string;
-            sid?: string;
+            ok?: boolean;
+            note?: string;
+            detail?: unknown;
           };
-          const ok = r.ok && out.status === "success";
-          return json({
-            ok,
-            note: ok
-              ? "Template sent (overdue reminder with statement)."
-              : `Not sent: ${out.wa_skip_reason || out.message || "the workflow did not confirm the send"}`,
-          });
+          if (r.ok && out.ok) return json({ ok: true, note: out.note || "Template sent." });
+          const why = typeof out.detail === "string" ? out.detail : `backend answered ${r.status}`;
+          return json({ ok: false, note: `Not sent: ${why}` });
         } catch (err) {
           console.error("[whatsapp-template] error:", err);
-          return json({ ok: false, error: "Could not reach the WhatsApp workflow" }, 502);
+          return json({ ok: false, error: "Could not reach the backend" }, 502);
         }
       },
     },

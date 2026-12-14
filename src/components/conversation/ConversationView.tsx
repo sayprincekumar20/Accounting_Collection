@@ -153,6 +153,10 @@ export function ConversationView({
   const composerChannel = draft
     ? replyChannel(data.events, draft.channel)
     : replyChannel(data.events, channel);
+  // WhatsApp: free text only within 24 hours of the client's last WhatsApp message; otherwise the approved template.
+  const lastWhatsAppFromClient = [...data.events]
+    .reverse()
+    .find((e) => e.channel === "whatsapp" && e.author === "client")?.at;
 
   return (
     <div className={pane ? "flex h-full flex-col" : "flex flex-col"}>
@@ -233,6 +237,9 @@ export function ConversationView({
           channel={composerChannel}
           draftKey={draft ? `conv-draft-${draft.id}` : `conv-${clientId}`}
           clientId={clientId}
+          {...(composerChannel === "whatsapp"
+            ? { lastClientMessageAt: lastWhatsAppFromClient, templateClientId: clientId }
+            : {})}
           draftId={draft?.id}
           prefill={draft?.text}
           clientName={clientName ?? ""}

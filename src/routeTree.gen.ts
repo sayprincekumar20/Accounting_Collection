@@ -72,7 +72,6 @@ import { Route as ApiVapiCallDetailRouteImport } from './routes/api/vapi-call-de
 import { Route as ApiVapiCallsListRouteImport } from './routes/api/vapi-calls-list'
 import { Route as ApiViberConversationsRouteImport } from './routes/api/viber-conversations'
 import { Route as ApiViberSendRouteImport } from './routes/api/viber-send'
-import { Route as ApiWhatsappConversationsRouteImport } from './routes/api/whatsapp-conversations'
 import { Route as ApiWhatsappSendRouteImport } from './routes/api/whatsapp-send'
 import { Route as ApiWhatsappTemplateRouteImport } from './routes/api/whatsapp-template'
 import { Route as ApiWorklistRouteImport } from './routes/api/worklist'
@@ -425,12 +424,6 @@ const ApiViberSendRoute = ApiViberSendRouteImport.update({
   path: '/api/viber-send',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWhatsappConversationsRoute =
-  ApiWhatsappConversationsRouteImport.update({
-    id: '/api/whatsapp-conversations',
-    path: '/api/whatsapp-conversations',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiWhatsappSendRoute = ApiWhatsappSendRouteImport.update({
   id: '/api/whatsapp-send',
   path: '/api/whatsapp-send',
@@ -682,7 +675,6 @@ export interface FileRoutesByFullPath {
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
   '/api/viber-conversations': typeof ApiViberConversationsRoute
   '/api/viber-send': typeof ApiViberSendRoute
-  '/api/whatsapp-conversations': typeof ApiWhatsappConversationsRoute
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
@@ -784,7 +776,6 @@ export interface FileRoutesByTo {
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
   '/api/viber-conversations': typeof ApiViberConversationsRoute
   '/api/viber-send': typeof ApiViberSendRoute
-  '/api/whatsapp-conversations': typeof ApiWhatsappConversationsRoute
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
@@ -887,7 +878,6 @@ export interface FileRoutesById {
   '/api/vapi-calls-list': typeof ApiVapiCallsListRoute
   '/api/viber-conversations': typeof ApiViberConversationsRoute
   '/api/viber-send': typeof ApiViberSendRoute
-  '/api/whatsapp-conversations': typeof ApiWhatsappConversationsRoute
   '/api/whatsapp-send': typeof ApiWhatsappSendRoute
   '/api/whatsapp-template': typeof ApiWhatsappTemplateRoute
   '/api/worklist': typeof ApiWorklistRoute
@@ -991,7 +981,6 @@ export interface FileRouteTypes {
     | '/api/vapi-calls-list'
     | '/api/viber-conversations'
     | '/api/viber-send'
-    | '/api/whatsapp-conversations'
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
@@ -1093,7 +1082,6 @@ export interface FileRouteTypes {
     | '/api/vapi-calls-list'
     | '/api/viber-conversations'
     | '/api/viber-send'
-    | '/api/whatsapp-conversations'
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
@@ -1195,7 +1183,6 @@ export interface FileRouteTypes {
     | '/api/vapi-calls-list'
     | '/api/viber-conversations'
     | '/api/viber-send'
-    | '/api/whatsapp-conversations'
     | '/api/whatsapp-send'
     | '/api/whatsapp-template'
     | '/api/worklist'
@@ -1298,7 +1285,6 @@ export interface RootRouteChildren {
   ApiVapiCallsListRoute: typeof ApiVapiCallsListRoute
   ApiViberConversationsRoute: typeof ApiViberConversationsRoute
   ApiViberSendRoute: typeof ApiViberSendRoute
-  ApiWhatsappConversationsRoute: typeof ApiWhatsappConversationsRoute
   ApiWhatsappSendRoute: typeof ApiWhatsappSendRoute
   ApiWhatsappTemplateRoute: typeof ApiWhatsappTemplateRoute
   ApiWorklistRoute: typeof ApiWorklistRoute
@@ -1772,13 +1758,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiViberSendRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/whatsapp-conversations': {
-      id: '/api/whatsapp-conversations'
-      path: '/api/whatsapp-conversations'
-      fullPath: '/api/whatsapp-conversations'
-      preLoaderRoute: typeof ApiWhatsappConversationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/whatsapp-send': {
       id: '/api/whatsapp-send'
       path: '/api/whatsapp-send'
@@ -2153,7 +2132,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVapiCallsListRoute: ApiVapiCallsListRoute,
   ApiViberConversationsRoute: ApiViberConversationsRoute,
   ApiViberSendRoute: ApiViberSendRoute,
-  ApiWhatsappConversationsRoute: ApiWhatsappConversationsRoute,
   ApiWhatsappSendRoute: ApiWhatsappSendRoute,
   ApiWhatsappTemplateRoute: ApiWhatsappTemplateRoute,
   ApiWorklistRoute: ApiWorklistRoute,

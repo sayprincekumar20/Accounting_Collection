@@ -24,6 +24,7 @@ from app.engine.composer import compose
 from app.engine.guard import SendBlocked, check_send
 from app.engine.limits import claim_for_send, release_quota_waiters
 from app.models import FeatureSwitch, ReminderAttempt, ReminderEvent, ReminderQueue
+from app.services.whatsapp import template_text, template_variables, window_open
 
 log = logging.getLogger("engine.delivery")
 RETRY_WAITS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
@@ -57,7 +58,7 @@ class StatementFile:
 
 class Sender(Protocol):
     def send(
-        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str
+        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str, **kw: Any
     ) -> SendResult: ...
 
 
@@ -65,7 +66,7 @@ class DryRunTransport:
     """Shadow mode: says what would have been sent and sends nothing. Imports no provider code."""
 
     def send(
-        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str
+        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str, **kw: Any
     ) -> SendResult:
         return SendResult("DRY_RUN", "dryrun", provider_message_id=f"dry-{ref}")
 
@@ -83,8 +84,9 @@ class ProviderSender:
         return channel in ("sms", "viber", "email")
 
     def send(
-        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str
-    ) -> SendResult:
+        self, *, channel: str, to: str, text: str, statement: StatementFile | None, ref: str,
+        template_vars: dict[str, str] | None = None,
+    ) -> SendResult:  # fmt: skip
         if not self.can_send(channel):
             return SendResult("BLOCKED", "none", error_code="NO_FILE_SUPPORT",
                               error_text=f"{channel} cannot send the statement file yet")  # fmt: skip
@@ -92,8 +94,12 @@ class ProviderSender:
             return SendResult("BLOCKED", "none", error_code="NO_STATEMENT",
                               error_text="no confirmed statement PDF to attach")  # fmt: skip
         provider = {"email": "gmail", "whatsapp": "twilio"}.get(channel, "telerivet")
+        from app.senders.twilio_whatsapp import TemplateNotSet
+
         try:
-            out = self._dispatch(channel, to, text, statement)
+            out = self._dispatch(channel, to, text, statement, template_vars)
+        except TemplateNotSet as exc:
+            return SendResult("FAILED", provider, error_code="WA_TEMPLATE_NOT_SET", error_text=str(exc))
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
             return SendResult(
@@ -108,7 +114,10 @@ class ProviderSender:
             return SendResult("UNKNOWN", provider, error_code="TIMEOUT_AFTER_SEND", error_text=str(exc)[:200])
         return SendResult("SENT", provider, provider_message_id=out.get("provider_id") or None)
 
-    def _dispatch(self, channel: str, to: str, text: str, statement: StatementFile | None) -> dict[str, Any]:
+    def _dispatch(
+        self, channel: str, to: str, text: str, statement: StatementFile | None,
+        template_vars: dict[str, str] | None = None,
+    ) -> dict[str, Any]:  # fmt: skip
         s, file = self.settings, (statement.filename, statement.content) if statement else None
         if channel == "email":
             from app.senders.gmail_send import send_email
@@ -120,6 +129,14 @@ class ProviderSender:
             from app.services.statement_link import sign
 
             assert statement is not None
+            if template_vars is not None:  # outside the client's 24-hour window: the approved template
+                from app.senders.twilio_whatsapp import send_whatsapp_template
+                from app.services.statement_link import media_token
+
+                token = media_token(s.service_api_key, statement.statement_id, datetime.now(UTC))
+                return send_whatsapp_template(
+                    s, phone=to, variables=template_vars | {"6": token}, http=self.http
+                )
             exp, sig = sign(s.service_api_key, statement.statement_id, datetime.now(UTC))
             url = f"{s.public_base_url.rstrip('/')}/v1/webhooks/media/statement/{statement.statement_id}?exp={exp}&sig={sig}"
             return send_whatsapp(s, phone=to, text=text, media_url=url, http=self.http)
@@ -170,6 +187,23 @@ def _fallback(session: Session, row: ReminderQueue, code: str) -> str:
     return "FAILED"
 
 
+def _whatsapp_template_vars(
+    session: Session, row: ReminderQueue, statement: StatementFile, now: datetime
+) -> dict[str, str] | None:
+    """None inside the client's 24-hour window (free text works); the template's variables outside it."""
+    from app.models import Statement
+
+    if window_open(session, row.parent_key or "", now):
+        return None
+    st = session.get(Statement, statement.statement_id)
+    if st is None:
+        return None
+    snap = row.invoice_snapshot or {}
+    v = template_variables(st, str(snap.get("person") or snap.get("payer") or ""), media="")
+    v.pop("6")  # the PDF link is signed at the moment of sending
+    return v
+
+
 def deliver_text(
     session: Session,
     row: ReminderQueue,
@@ -187,8 +221,13 @@ def deliver_text(
     channel = row.channel or ""
     text = compose(channel, row.invoice_snapshot or {})
     to = (row.contact_email if channel == "email" else row.contact_number) or ""
+    extra: dict[str, Any] = {}
+    if channel == "whatsapp" and statement is not None:
+        tvars = _whatsapp_template_vars(session, row, statement, now)
+        if tvars is not None:
+            extra["template_vars"], text = tvars, template_text(tvars)
     res = sender.send(
-        channel=channel, to=to, text=text, statement=statement, ref=f"{row.id}-{len(prior) + 1}"
+        channel=channel, to=to, text=text, statement=statement, ref=f"{row.id}-{len(prior) + 1}", **extra
     )
     if res.outcome == "BLOCKED":
         row.status, row.claimed_at = "PENDING", None
