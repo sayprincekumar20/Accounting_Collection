@@ -12,6 +12,7 @@ from app.api.approvals import get_client_tables
 from app.client_tables import ClientTables
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.domain.cycle import WEEKEND, cycle_start
 from app.models import ReminderAttempt, ReminderQueue, Statement
 from app.security import acting_user, require_service
 from app.services.statement_pdf import statement_filename
@@ -104,12 +105,19 @@ def latest(
     stmt = select(Statement).order_by(Statement.client_id, Statement.version.desc())
     if wanted:
         stmt = stmt.where(Statement.client_id.in_(wanted))
-    seen: set[str] = set()
-    items = []
+    # "Previous" = the last PDF approved before this week (this week's approvals count from the Saturday before), so
+    # Accounting sees what last week's texts and calls carried next to the current one (Prince, 14 Dec).
+    week = cycle_start() - WEEKEND
+    latest_of: dict[str, Statement] = {}
+    previous_of: dict[str, Statement] = {}
     for row in session.scalars(stmt):
-        if row.client_id not in seen:
-            seen.add(row.client_id)
-            items.append(_dump(row))
+        latest_of.setdefault(row.client_id, row)
+        if row.confirmed_at < week:
+            previous_of.setdefault(row.client_id, row)
+    items = []
+    for client_id, row in latest_of.items():
+        before = previous_of.get(client_id)
+        items.append(_dump(row) | {"previous": _dump(before) if before else None})
     return {"items": items}
 
 

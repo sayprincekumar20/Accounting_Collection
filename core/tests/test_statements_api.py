@@ -203,3 +203,41 @@ def test_the_preview_names_its_file_with_the_customer_and_the_as_of_date(world):
     )
     name = unquote(r.headers["x-file-name"])
     assert name.startswith("ZOHO FORM TEST ACCOUNT") and " - Statement - 20" in name and name.endswith(".pdf")
+
+
+def _stored(db, version, at, total):
+    db.add(Statement(client_id=CLIENT, company_key="zoho form test account", client_name="ZOHO FORM TEST ACCOUNT",
+                     version=version, content_hash=f"h{version}", file_key=f"k{version}", size_bytes=1,
+                     invoice_numbers=["A"], overdue=total, current="-", total=total, as_of="12/01/2026",
+                     confirmed_by="AR", confirmed_at=at, source="approval"))  # fmt: skip
+    db.commit()
+
+
+def test_each_client_also_gets_the_last_pdf_approved_before_this_week(world):
+    """Collection Approvals shows two PDFs: the current one and the last one from before this week (Prince, 14 Dec)."""
+    from datetime import UTC, datetime, timedelta
+
+    client, tables, db, store, tmp = world
+    now = datetime.now(UTC)
+    _stored(db, 1, now - timedelta(days=30), "300.00")
+    _stored(db, 2, now - timedelta(days=20), "200.00")
+    _stored(db, 3, now, "100.00")
+    item = client.get("/v1/statements/latest").json()["items"][0]
+    assert (item["version"], item["previous"]["version"], item["previous"]["total"]) == (3, 2, "200.00")
+
+
+def test_without_an_earlier_pdf_there_is_no_previous_one(world):
+    from datetime import UTC, datetime
+
+    client, tables, db, store, tmp = world
+    _stored(db, 1, datetime.now(UTC), "100.00")
+    assert client.get("/v1/statements/latest").json()["items"][0]["previous"] is None
+
+
+def test_a_client_not_approved_again_has_its_old_pdf_as_latest_and_the_same_as_previous(world):
+    from datetime import UTC, datetime, timedelta
+
+    client, tables, db, store, tmp = world
+    _stored(db, 1, datetime.now(UTC) - timedelta(days=20), "200.00")
+    item = client.get("/v1/statements/latest").json()["items"][0]
+    assert item["version"] == 1 and item["previous"]["version"] == 1
