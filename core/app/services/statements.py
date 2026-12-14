@@ -53,13 +53,15 @@ def confirm_statement(
     now: datetime | None = None,
     source: str = "confirm",
 ) -> tuple[Statement, bool]:
-    """Confirm exactly what was previewed. Returns (statement, created); confirming the same content twice is a no-op."""
+    """Confirm exactly what was previewed. Returns (statement, created); the same content twice on one day is a no-op."""
     if expected_hash and expected_hash != data["content_hash"]:
         raise StatementChanged("The invoices changed after the preview was made: preview it again.")
     latest = session.scalars(
         select(Statement).where(Statement.client_id == client_id).order_by(Statement.version.desc()).limit(1)
     ).first()
-    if latest is not None and latest.content_hash == data["content_hash"]:
+    # Same invoices on the same day: nothing new. A later day makes a new version, so the PDF says "As of" the day
+    # Accounting approved or confirmed it (Prince, 14 Dec).
+    if latest is not None and latest.content_hash == data["content_hash"] and latest.as_of == data["as_of"]:
         return latest, False
     version = (latest.version if latest else 0) + 1
     pdf = render_statement(data, preview=False)
