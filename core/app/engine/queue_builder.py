@@ -198,9 +198,9 @@ def build_cycle(
     }
     escalated = escalated_keys(session, now)
     # The statement PDF Accounting approved goes with the reminders (email, Viber and WhatsApp send it as a file;
-    # without one they are blocked). Latest per company, whenever it was made: approving again with unchanged invoices
-    # keeps the earlier version (same content), and a change makes a new one, so the latest is what was approved. Only
-    # clients approved this week get reminders at all (Prince, 14 Dec).
+    # without one they are blocked). Latest per company, whenever it was made: approving makes a new version dated that
+    # day, so the latest is what was approved; an older one is a fallback when approving made none (e.g. statements
+    # were switched off). Only clients approved this week get reminders at all (Prince, 14 Dec).
     statements: dict[str, Statement] = {}
     for st in session.scalars(select(Statement).order_by(Statement.confirmed_at)):
         statements[st.company_key] = st

@@ -456,8 +456,8 @@ def test_the_reminder_carries_the_statement_made_at_this_weeks_approval(db):
 
 
 def test_approved_again_with_unchanged_invoices_the_reminder_carries_the_earlier_pdf(db):
-    """Re-approving makes no new version when the invoices did not change (same content), so the PDF confirmed last
-    week is still the one Accounting approved: it goes with this week's reminders (Prince, 14 Dec)."""
+    """When approving this week made no new PDF, the last one Accounting confirmed still goes with this week's
+    reminders instead of none (Prince, 14 Dec)."""
     seed(db)
     last_week = _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))
     build(db)
