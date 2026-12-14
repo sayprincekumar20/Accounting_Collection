@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileSearch } from "lucide-react";
+import { FileSearch, FileText } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { statementFileName } from "@/lib/statement-file";
 import { useStatements } from "@/components/collections/statements-data";
@@ -281,6 +281,15 @@ function InvoicePicker({
   );
 }
 
+const approvedWhen = (iso: string) =>
+  new Date(iso).toLocaleString("en-PH", {
+    timeZone: "Asia/Manila",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
 /** Preview (and, for an approved client, confirm) the statement PDF. Shows nothing until the backend is switched on. */
 export function StatementActions(props: {
   clientId: string;
@@ -325,9 +334,17 @@ export function StatementActions(props: {
       </button>
       {canConfirm ? (
         last ? (
-          <span className="text-[10px] font-semibold text-primary">
-            PDF v{last.version} confirmed by {last.confirmed_by}
-          </span>
+          <a
+            href={`/api/statements?file=${last.id}`}
+            target="_blank"
+            rel="noreferrer"
+            title="Open the statement PDF that goes with this client's texts and calls"
+            className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline"
+          >
+            <FileText className="h-3 w-3" /> PDF for texts and calls: v{last.version}
+            {last.as_of ? ` · As of ${last.as_of}` : ""} · PHP {last.total} · approved by{" "}
+            {last.confirmed_by}, {approvedWhen(last.confirmed_at)}
+          </a>
         ) : (
           <span className="text-[10px] font-semibold text-amber-600">PDF not confirmed yet</span>
         )

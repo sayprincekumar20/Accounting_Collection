@@ -7,6 +7,8 @@ export interface LatestStatement {
   confirmed_by: string;
   confirmed_at: string;
   total: string;
+  /** The "As of" date printed on the PDF (MM/DD/YYYY). */
+  as_of?: string;
   invoice_numbers?: string[];
   /** "approval" = made automatically when Accounting approved the client. */
   source?: string;
