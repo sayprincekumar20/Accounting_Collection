@@ -108,19 +108,26 @@ describe("Collection Approvals: statement preview and confirmation", () => {
     });
   });
 
-  it("a client whose PDF was confirmed shows who confirmed which version", async () => {
+  it("an approved client shows the PDF its texts and calls carry, and it opens that exact file", async () => {
     mode = "core";
     latest = [
       {
+        id: 42,
         client_id: CLIENT_ID,
         version: 2,
         confirmed_by: "Ana",
-        confirmed_at: "2026-11-30T05:00:00Z",
-        total: "311.12",
+        confirmed_at: "2026-12-11T05:38:00Z",
+        total: "116.44",
+        as_of: "12/11/2026",
       },
     ];
     await mount();
-    expect(await screen.findByText("PDF v2 confirmed by Ana")).toBeTruthy();
+    const link = await screen.findByText(/PDF for texts and calls:/);
+    expect(link.textContent).not.toContain("v2");
+    expect(link.textContent).toContain("As of 12/11/2026");
+    expect(link.textContent).toContain("PHP 116.44");
+    expect(link.textContent).toContain("approved by Ana, Dec 11");
+    expect(link.closest("a")!.getAttribute("href")).toBe("/api/statements?file=42");
     expect(screen.queryByText("PDF not confirmed yet")).toBeNull();
   });
 
