@@ -2,7 +2,7 @@
 // settings are missing. Kept separate from server.ts so it can be unit-tested.
 import { clearFailures, clientKey, isBlocked, recordFailure } from "./login-throttle";
 import { getEnv } from "./env";
-import { isForwardablePath } from "./webhook-forward";
+import { isForwardablePath, isMediaPath } from "./webhook-forward";
 import {
   authConfig,
   clearedSessionCookie,
@@ -101,7 +101,7 @@ export async function handleAuth(request: Request): Promise<Response | null> {
   if (PUBLIC_PATHS.has(path) || isStaticAsset(path)) return null;
   if (isUploadPath(path)) return null;
   // Provider webhooks (exact paths only): the backend checks each provider's own secret or signature.
-  if (isForwardablePath(path)) return null;
+  if (isForwardablePath(path) || isMediaPath(path)) return null;
 
   if (await isValidSession(readCookie(request, SESSION_COOKIE), cfg)) return null;
 
