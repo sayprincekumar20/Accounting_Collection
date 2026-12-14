@@ -13,11 +13,15 @@ BAD_FILE_CHARS = re.compile(r'[/\\:*?"<>|]')
 
 
 def choose_channel(mobile: str | None, email: str | None, *, overdue_total: float) -> str | None:
-    """A mobile (11+ digits) with something overdue goes by Viber, any other mobile by SMS, an email alone by email."""
+    """Email first (Prince, 12 Dec 2026): a client with a usable email gets the reminder by email (Grace still calls);
+    if it fails or bounces, the fallback is Viber, SMS, then WhatsApp. Without an email, an 11+ digit mobile with
+    something overdue goes by Viber, any other mobile by SMS. A bounced email is blanked before this is called."""
+    if (email or "").strip():
+        return "email"
     digits = re.sub(r"\D", "", mobile or "")
     if digits:
         return "viber" if len(digits) >= 11 and overdue_total > 0 else "sms"
-    return "email" if (email or "").strip() else None
+    return None
 
 
 def _money(n: float) -> str:
@@ -46,7 +50,7 @@ def _long(snap: dict[str, Any], lines: str, pdf_note: bool) -> str:
         f"remain outstanding:\n\n{lines}\n\n\U0001f4b0 Total Outstanding : {_money(_total(snap))}\n\n"
     )
     if pdf_note:
-        msg += "The full itemized statement is attached as a PDF.\n\n"
+        msg += "Your statement of account is attached as a PDF.\n\n"
     return (
         msg + "Kindly arrange payment at your earliest convenience to avoid any service disruptions. "
         "If payment has already been processed, please disregard this message.\n\nThank you!\n"
@@ -100,7 +104,7 @@ def compose(channel: str, snap: dict[str, Any]) -> str:
             ]
             lines.append(f"Amount Due : {_money(sum(float(i.get('balance') or 0) for i in invs))}")
             blocks.append("\n".join(lines))
-        return _long(snap, "\n\n".join(blocks), pdf_note=False)
+        return _long(snap, "\n\n".join(blocks), pdf_note=True)
     lines = "\n".join(
         f"Branch: {name} — {_money(sum(float(i.get('balance') or 0) for i in invs))}"
         for name, invs in _branches(snap)

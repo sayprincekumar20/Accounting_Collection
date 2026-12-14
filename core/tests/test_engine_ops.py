@@ -287,8 +287,8 @@ def test_polling_records_new_bounces_and_skips_when_gmail_is_not_set_up(db):
     items = [
         {"id": "m1", "subject": "Failure", "snippet": "user unknown a@f.ph", "internal_ms": 1765000000000}
     ]
-    assert poll_bounces(db, FakeMail(items)) == {"seen": 1, "recorded": 1}
-    assert poll_bounces(db, FakeMail(items)) == {"seen": 1, "recorded": 0}
+    assert poll_bounces(db, FakeMail(items)) == {"seen": 1, "recorded": 1, "fell_back": 0}
+    assert poll_bounces(db, FakeMail(items)) == {"seen": 1, "recorded": 0, "fell_back": 0}
 
     class Off(FakeMail):
         def configured(self):

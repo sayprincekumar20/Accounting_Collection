@@ -26,7 +26,8 @@ DEFAULT_WINDOWS: tuple[Window, ...] = (
     # Slice 6. Times are n8n's (close-out moved from 17:00 to 19:15 after the last call window, to confirm with Prince).
     Window("close_out", (4,), "19:15", "19:25", 600, enabled=False),
     Window("health_check", (0, 1, 2, 3, 4, 5), "07:00", "19:30", 30, enabled=False),
-    Window("bounce_watch", (0, 1, 2, 3, 4, 5, 6), "06:30", "06:40", 600, enabled=False),
+    # every 30 minutes through the sending day, so a bounced reminder email falls back the same day (Prince, 12 Dec)
+    Window("bounce_watch", (0, 1, 2, 3, 4, 5, 6), "06:30", "19:30", 30, enabled=False),
     Window("promise_recheck", (0, 1, 2, 3, 4, 5, 6), "09:00", "09:10", 600, enabled=False),
     Window("silence_watch", (0, 1, 2, 3, 4, 5, 6), "11:00", "11:10", 600, enabled=False),
     Window("weekly_report", (4,), "19:30", "19:40", 600, enabled=False),

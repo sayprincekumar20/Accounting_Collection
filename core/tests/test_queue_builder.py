@@ -127,7 +127,7 @@ def test_an_approved_group_is_pending_with_a_text_and_a_call_and_only_approved_i
     got = rows(db)
     assert set(got) == {("TEXT", "PENDING"), ("CALL", "PENDING")} and out["groups"] == 1
     text = got[("TEXT", "PENDING")]
-    assert text.group_key == "FAMOUS GROUP___639171112222" and text.channel == "viber" and text.shadow is True
+    assert text.group_key == "FAMOUS GROUP___639171112222" and text.channel == "email" and text.shadow is True
     assert sorted(i["number"] for i in text.invoice_snapshot["invoices"]) == ["INV-0", "INV-1"]
     assert got[("CALL", "PENDING")].channel == "voice"
     assert text.invoice_snapshot["overdue_total"] == 2000.0
@@ -285,6 +285,8 @@ def test_contacts_to_fix_are_reported(db):
 
 def test_a_client_with_only_current_invoices_gets_the_text_by_sms_not_viber(db):
     seed(db)
+    for c in db.scalars(select(CrmContact)):
+        c.email = ""  # mobile only: email would go first otherwise
     for inv in db.scalars(select(Invoice)):
         inv.due_date, inv.invoice_date = "2027-01-30", "2026-12-01"
     db.commit()
@@ -458,3 +460,21 @@ def test_without_a_statement_this_week_the_reminder_has_none(db):
     _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))  # last week's only
     build(db)
     assert rows(db)[("TEXT", "PENDING")].statement_id is None
+
+
+def test_with_an_email_and_a_mobile_the_reminder_goes_by_email_and_grace_still_calls(db):
+    seed(db)
+    build(db)
+    got = rows(db)
+    assert got[("TEXT", "PENDING")].channel == "email" and got[("CALL", "PENDING")].channel == "voice"
+
+
+def test_a_bounced_email_is_not_used_so_the_reminder_goes_by_viber(db):
+    from app.models import EmailBounce
+
+    seed(db)
+    db.add(EmailBounce(message_id="m1", address="ar@famous.ph", reason_code="not_found", reason="Address not found",
+                       subject="", detail="", bounced_at=datetime(2026, 12, 1, tzinfo=UTC)))  # fmt: skip
+    db.commit()
+    build(db)
+    assert rows(db)[("TEXT", "PENDING")].channel == "viber"

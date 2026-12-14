@@ -211,7 +211,7 @@ function ApprovalsPage() {
     if (!who) return;
     if (
       !window.confirm(
-        `Contact now ${ok.length} approved client(s)?\n\n${ok.map((i) => "- " + i.client_name).join("\n")}\n\nEach gets a fresh statement (email, or Viber with SMS fallback) and a call from Grace.`,
+        `Contact now ${ok.length} approved client(s)?\n\n${ok.map((i) => "- " + i.client_name).join("\n")}\n\nEach gets a fresh statement (by email first, or Viber/SMS when there is no email; a failed or bounced email moves to Viber, SMS, then WhatsApp) and a call from Grace.`,
       )
     )
       return;

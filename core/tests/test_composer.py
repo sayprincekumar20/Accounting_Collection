@@ -22,13 +22,20 @@ def snap(invoices, person="Pearl Santos", payer="Famous Group"):
     }
 
 
-# --- channel: n8n 01 "Build client with queue item": SMS/Viber + 11+ digit phone + something overdue -> Viber; else SMS
-def test_a_mobile_with_something_overdue_goes_by_viber():
-    assert choose_channel("639171112222", "a@b.ph", overdue_total=100) == "viber"
+# --- channel (Prince, 12 Dec 2026): a client with a usable email gets the reminder by email (plus Grace's call); without
+# one, an 11+ digit mobile with something overdue goes by Viber, any other mobile by SMS
+def test_email_and_mobile_goes_by_email_first():
+    assert choose_channel("639171112222", "a@b.ph", overdue_total=100) == "email"
+    assert choose_channel("639171112222", "a@b.ph", overdue_total=0) == "email"
 
 
-def test_a_mobile_with_nothing_overdue_goes_by_sms():
-    assert choose_channel("639171112222", "a@b.ph", overdue_total=0) == "sms"
+def test_a_mobile_only_with_something_overdue_goes_by_viber():
+    assert choose_channel("639171112222", None, overdue_total=100) == "viber"
+    assert choose_channel("639171112222", "  ", overdue_total=100) == "viber"
+
+
+def test_a_mobile_only_with_nothing_overdue_goes_by_sms():
+    assert choose_channel("639171112222", "", overdue_total=0) == "sms"
 
 
 def test_a_short_number_is_not_a_viber_number_so_it_falls_to_sms():
@@ -38,6 +45,11 @@ def test_a_short_number_is_not_a_viber_number_so_it_falls_to_sms():
 def test_email_only_goes_by_email_and_nothing_at_all_is_none():
     assert choose_channel(None, "a@b.ph", overdue_total=100) == "email"
     assert choose_channel(None, None, overdue_total=100) is None
+
+
+def test_the_email_says_the_statement_is_attached():
+    t = compose("email", snap([inv("1", 1, "2026-11-01", True)]))
+    assert "Your statement of account is attached as a PDF." in t and "itemized" not in t and "http" not in t
 
 
 # --- SMS: one part, at most 155 characters, counts overdue and current invoices
