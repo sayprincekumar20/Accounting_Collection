@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.domain.cycle import WEEKEND, approval_counts, cycle_start
+from app.domain.cycle import approval_counts, cycle_start
 from app.domain.engine_groups import FixItem, Group, InvoiceIn, build_groups
 from app.domain.fix_help import help_for
 from app.domain.planning import planned_day
@@ -53,7 +53,7 @@ def _approved(
 def _statement_for(
     approved: list[tuple[InvoiceIn, dict[str, bool]]], statements: dict[str, Statement]
 ) -> int | None:
-    """The newest statement made this week for one of the group's approved companies."""
+    """The newest statement of one of the group's approved companies."""
     found = [st for i, _ in approved if (st := statements.get(i.old_company_key))]
     return max(found, key=lambda st: st.confirmed_at).id if found else None
 
@@ -197,12 +197,12 @@ def build_cycle(
         if str(p.promise_date) >= today
     }
     escalated = escalated_keys(session, now)
-    # The statement PDF made when Accounting approved the client this week goes with its reminders (email, Viber and
-    # WhatsApp send it as a file; without one they are blocked). Latest per company.
+    # The statement PDF Accounting approved goes with the reminders (email, Viber and WhatsApp send it as a file;
+    # without one they are blocked). Latest per company, whenever it was made: approving again with unchanged invoices
+    # keeps the earlier version (same content), and a change makes a new one, so the latest is what was approved. Only
+    # clients approved this week get reminders at all (Prince, 14 Dec).
     statements: dict[str, Statement] = {}
-    for st in session.scalars(
-        select(Statement).where(Statement.confirmed_at >= start - WEEKEND).order_by(Statement.confirmed_at)
-    ):
+    for st in session.scalars(select(Statement).order_by(Statement.confirmed_at)):
         statements[st.company_key] = st
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
     if cycle is None:

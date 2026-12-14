@@ -455,11 +455,28 @@ def test_the_reminder_carries_the_statement_made_at_this_weeks_approval(db):
     assert got[("CALL", "PENDING")].statement_id == this_week
 
 
-def test_without_a_statement_this_week_the_reminder_has_none(db):
+def test_approved_again_with_unchanged_invoices_the_reminder_carries_the_earlier_pdf(db):
+    """Re-approving makes no new version when the invoices did not change (same content), so the PDF confirmed last
+    week is still the one Accounting approved: it goes with this week's reminders (Prince, 14 Dec)."""
     seed(db)
-    _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))  # last week's only
+    last_week = _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))
+    build(db)
+    got = rows(db)
+    assert got[("TEXT", "PENDING")].statement_id == last_week
+    assert got[("CALL", "PENDING")].statement_id == last_week
+
+
+def test_without_any_statement_the_reminder_has_none(db):
+    seed(db)
     build(db)
     assert rows(db)[("TEXT", "PENDING")].statement_id is None
+
+
+def test_a_client_not_approved_this_week_gets_no_pdf(db):
+    seed(db, approve=False)
+    _statement(db, datetime(2026, 11, 30, 2, 0, tzinfo=UTC))
+    build(db)
+    assert rows(db)[("TEXT", "WAITING_APPROVAL")].statement_id is None
 
 
 def test_with_an_email_and_a_mobile_the_reminder_goes_by_email_and_grace_still_calls(db):
