@@ -548,14 +548,31 @@ def test_a_daily_alert_stays_open_between_its_daily_checks(db):
     assert alerts(db) == []
 
 
-def test_the_health_job_checks_openai_once_a_day(db, monkeypatch):
+def test_the_health_job_checks_only_the_sms_phone_every_run(db, monkeypatch):
     from app.engine import jobs
+    from app.engine.health import INTERNAL_CHECKS
 
     seen = {}
+    names = ["Telerivet SMS phone", "Twilio WhatsApp", "Vapi", "Gmail", "OpenAI"]
     monkeypatch.setattr(jobs, "_mode", lambda session: "core")
-    monkeypatch.setattr(jobs, "build_probes", lambda settings: [])
+    monkeypatch.setattr(jobs, "build_probes", lambda settings: [(n, lambda now: []) for n in names])
     monkeypatch.setattr(
         jobs, "run_checks", lambda session, now, probes, daily=(): seen.update(daily=set(daily)) or {}
     )
     jobs.health_check_job(db)
-    assert seen["daily"] == {"OpenAI"}
+    assert seen["daily"] == (set(names) | set(INTERNAL_CHECKS)) - {"Telerivet SMS phone"}
+
+
+def test_built_in_checks_can_be_daily_too(db):
+    q = row(db, 1)
+    for _ in range(6):
+        attempt(db, q, text="boom")
+    db.commit()
+    run_checks(db, NOON, daily={"Send failures"})
+    assert "send_failures" in {a.key for a in alerts(db)}
+    db.query(ReminderAttempt).delete()
+    db.commit()
+    run_checks(db, NOON + timedelta(minutes=30), daily={"Send failures"})
+    assert "send_failures" in {a.key for a in alerts(db)}  # not looked at again until tomorrow
+    run_checks(db, NOON + timedelta(days=1), daily={"Send failures"})
+    assert alerts(db) == []

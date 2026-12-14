@@ -420,7 +420,7 @@ export function NotificationsContent() {
           title={view === "open" ? "Open alerts" : "Resolved alerts"}
           description={
             view === "open"
-              ? "Checked every 30 minutes; a problem clears itself once fixed"
+              ? "SMS phone checked every 30 minutes, everything else once a day; a problem clears itself at the next check after it is fixed"
               : "Cleared by the checks or by a person"
           }
         >

@@ -20,6 +20,12 @@ log = logging.getLogger("engine.health")
 Finding = dict[str, str]
 Probe = tuple[str, Callable[[datetime], list[Finding]]]
 CRITICAL_JOBS = {"text_release", "voice_pump", "quota_release"}
+INTERNAL_CHECKS = (
+    "Send failures",
+    "Engine jobs",
+    "Stuck queue",
+    "Kill switch",
+)  # names run_checks gives its own checks
 
 
 def _f(key: str, severity: str, title: str, detail: str, affected: str = "", fix: str = "") -> Finding:
@@ -144,12 +150,14 @@ def run_checks(
     session: Session, now: datetime, probes: Sequence[Probe] = (), daily: Collection[str] = ()
 ) -> dict[str, Any]:
     """Probes named in `daily` run once per Manila day; their alerts stay open until the next day's check clears them."""
-    findings: list[Finding] = [
-        *_failures(session, now),
-        *_jobs(session, now),
-        *_stuck(session, now),
-        *_kill(session),
+    findings: list[Finding] = []
+    internal: list[Probe] = [
+        ("Send failures", lambda n: _failures(session, n)),
+        ("Engine jobs", lambda n: _jobs(session, n)),
+        ("Stuck queue", lambda n: _stuck(session, n)),
+        ("Kill switch", lambda n: _kill(session)),
     ]
+    probes = [*internal, *probes]
     today = now.astimezone(ZoneInfo("Asia/Manila")).date().isoformat()
     state = session.get(EngineControl, DAILY_STATE)
     due = state is None or (state.value or {}).get("day") != today
