@@ -17,6 +17,10 @@ TELERIVET = "https://api.telerivet.com/v1"
 VAPI = "https://api.vapi.ai"
 PHONE_OFFLINE_HOURS = 2
 TWILIO_LOW_BALANCE = 5.0
+OUT_OF_CREDIT = {
+    "insufficient_quota",
+    "credit_balance_exhausted",
+}  # OpenAI error type/code for an empty balance
 
 
 def _rejected(name: str, key: str, why: str, fix: str) -> list[Finding]:
@@ -95,18 +99,21 @@ def _gmail(s: Settings, http: Any) -> Callable[[datetime], list[Finding]]:
 
 
 def _openai(s: Settings, http: Any) -> Callable[[datetime], list[Finding]]:
-    """The AI reply agent's key: listing models costs nothing and fails the same way a reply would."""
+    """The AI reply agent's key and credit. Listing models is free and keeps working at zero credit, so this makes the
+    smallest billed call there is (a one-word embedding, a tiny fraction of a cent, once a day)."""
 
     def probe(now: datetime) -> list[Finding]:
-        r = http.get(
-            "https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {s.openai_api_key}"}
+        r = http.post(
+            "https://api.openai.com/v1/embeddings",
+            headers={"Authorization": f"Bearer {s.openai_api_key}"},
+            json={"model": "text-embedding-3-small", "input": "ok"},
         )
         if r.status_code in (401, 403):
             return _rejected("OpenAI", "probe:openai_key", "key not accepted",
                              "Create a new key in OpenAI and update OPENAI_API_KEY in Dokploy (rgf-core), then redeploy.")  # fmt: skip
         if r.status_code == 429:
-            code = str(((r.json() or {}).get("error") or {}).get("code") or "")
-            if code == "insufficient_quota":
+            err = (r.json() or {}).get("error") or {}
+            if {str(err.get("type") or ""), str(err.get("code") or "")} & OUT_OF_CREDIT:
                 return [_f("probe:openai_quota", "urgent", "OpenAI: out of credit",
                            "The AI reply agent cannot answer clients until the OpenAI account has credit again.", "",
                            "Add credit or raise the limit in the OpenAI billing settings.")]  # fmt: skip

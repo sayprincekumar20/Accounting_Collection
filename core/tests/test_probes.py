@@ -150,6 +150,30 @@ def test_openai_out_of_credit_is_urgent():
     assert f["key"] == "probe:openai_quota" and f["severity"] == "urgent"
 
 
+def test_openai_check_makes_a_tiny_billed_call_so_an_empty_balance_shows():
+    """Listing models is free and keeps working at zero credit; a one-word embedding is billed (a tiny fraction of a cent)."""
+    http = Http({"api.openai.com": R(200, {"data": []})})
+    run(http, openai_api_key="sk-x")
+    (call,) = [c for c in http.calls if "openai" in c[1]]
+    assert call == ("POST", "https://api.openai.com/v1/embeddings")
+
+
+def test_openai_credit_balance_exhausted_is_urgent():
+    """The error OpenAI actually returned on 14 Dec 2026."""
+    body = {"error": {"message": "You have no credits remaining.", "type": "insufficient_quota", "param": None,
+                      "code": "credit_balance_exhausted"}}  # fmt: skip
+    out = run(Http({"api.openai.com": R(429, body)}), openai_api_key="sk-x")
+    (f,) = out["OpenAI"]
+    assert f["key"] == "probe:openai_quota" and f["severity"] == "urgent"
+    assert "billing" in f["fix"].lower()
+
+
+def test_openai_rate_limit_alone_is_not_a_problem():
+    out = run(Http({"api.openai.com": R(429, {"error": {"type": "requests", "code": "rate_limit_exceeded"}})}),
+              openai_api_key="sk-x")  # fmt: skip
+    assert out["OpenAI"] == []
+
+
 def test_openai_not_set_is_not_checked_while_locked():
     assert "OpenAI" not in run(Http({}))
 
