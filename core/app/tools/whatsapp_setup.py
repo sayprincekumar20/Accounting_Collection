@@ -35,7 +35,11 @@ def _check(s: Settings, http: Any) -> list[str]:
             f"WAIT: template {name} is not approved yet ({status}). Template sends fail until it is."
         )
     want = s.public_base_url.rstrip("/") + "/v1/webhooks/media/wa/"
-    if not any(str(m).startswith(want) for m in media):
+    if s.whatsapp_template_media == "drive":
+        lines.append("TEMPORARY: WHATSAPP_TEMPLATE_MEDIA=drive, so the PDF goes through this link (n8n's PDF Proxy, "
+                     f"fed with the statement's Google Drive copy): {', '.join(map(str, media)) or 'none'}. "
+                     "Switch to the backend template once it is approved.")  # fmt: skip
+    elif not any(str(m).startswith(want) for m in media):
         lines.append(
             f"PROBLEM: its PDF link does not point at this backend ({', '.join(map(str, media)) or 'none'})."
         )

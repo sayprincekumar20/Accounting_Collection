@@ -96,6 +96,9 @@ class ProviderSender:
         provider = {"email": "gmail", "whatsapp": "twilio"}.get(channel, "telerivet")
         from app.senders.twilio_whatsapp import TemplateNotSet
 
+        if template_vars is not None and "6" in template_vars and not template_vars["6"]:
+            return SendResult("FAILED", provider, error_code="WA_NO_DRIVE_COPY",
+                              error_text="the statement has no Google Drive copy for the template's PDF link")  # fmt: skip
         try:
             out = self._dispatch(channel, to, text, statement, template_vars)
         except TemplateNotSet as exc:
@@ -133,10 +136,10 @@ class ProviderSender:
                 from app.senders.twilio_whatsapp import send_whatsapp_template
                 from app.services.statement_link import media_token
 
-                token = media_token(s.service_api_key, statement.statement_id, datetime.now(UTC))
-                return send_whatsapp_template(
-                    s, phone=to, variables=template_vars | {"6": token}, http=self.http
-                )
+                if "6" not in template_vars:  # the backend's own signed PDF link
+                    token = media_token(s.service_api_key, statement.statement_id, datetime.now(UTC))
+                    template_vars = template_vars | {"6": token}
+                return send_whatsapp_template(s, phone=to, variables=template_vars, http=self.http)
             exp, sig = sign(s.service_api_key, statement.statement_id, datetime.now(UTC))
             url = f"{s.public_base_url.rstrip('/')}/v1/webhooks/media/statement/{statement.statement_id}?exp={exp}&sig={sig}"
             return send_whatsapp(s, phone=to, text=text, media_url=url, http=self.http)
@@ -188,7 +191,7 @@ def _fallback(session: Session, row: ReminderQueue, code: str) -> str:
 
 
 def _whatsapp_template_vars(
-    session: Session, row: ReminderQueue, statement: StatementFile, now: datetime
+    session: Session, row: ReminderQueue, statement: StatementFile, now: datetime, settings: Settings
 ) -> dict[str, str] | None:
     """None inside the client's 24-hour window (free text works); the template's variables outside it."""
     from app.models import Statement
@@ -200,7 +203,9 @@ def _whatsapp_template_vars(
         return None
     snap = row.invoice_snapshot or {}
     v = template_variables(st, str(snap.get("person") or snap.get("payer") or ""), media="")
-    v.pop("6")  # the PDF link is signed at the moment of sending
+    v.pop("6")  # the backend's PDF link is signed at the moment of sending
+    if settings.whatsapp_template_media == "drive":  # temporary: template v3 reads the Drive copy through n8n
+        v["6"] = st.drive_file_id or ""
     return v
 
 
@@ -223,7 +228,7 @@ def deliver_text(
     to = (row.contact_email if channel == "email" else row.contact_number) or ""
     extra: dict[str, Any] = {}
     if channel == "whatsapp" and statement is not None:
-        tvars = _whatsapp_template_vars(session, row, statement, now)
+        tvars = _whatsapp_template_vars(session, row, statement, now, settings)
         if tvars is not None:
             extra["template_vars"], text = tvars, template_text(tvars)
     res = sender.send(
