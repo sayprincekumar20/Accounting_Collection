@@ -341,8 +341,8 @@ export function StatementActions(props: {
             title="Open the statement PDF that goes with this client's texts and calls"
             className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline"
           >
-            <FileText className="h-3 w-3" /> PDF for texts and calls: v{last.version}
-            {last.as_of ? ` · As of ${last.as_of}` : ""} · PHP {last.total} · approved by{" "}
+            <FileText className="h-3 w-3" /> PDF for texts and calls:
+            {last.as_of ? ` As of ${last.as_of} ·` : ""} PHP {last.total} · approved by{" "}
             {last.confirmed_by}, {approvedWhen(last.confirmed_at)}
           </a>
         ) : (

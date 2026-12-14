@@ -122,7 +122,8 @@ describe("Collection Approvals: statement preview and confirmation", () => {
       },
     ];
     await mount();
-    const link = await screen.findByText(/PDF for texts and calls: v2/);
+    const link = await screen.findByText(/PDF for texts and calls:/);
+    expect(link.textContent).not.toContain("v2");
     expect(link.textContent).toContain("As of 12/11/2026");
     expect(link.textContent).toContain("PHP 116.44");
     expect(link.textContent).toContain("approved by Ana, Dec 11");
