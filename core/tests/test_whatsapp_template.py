@@ -351,3 +351,74 @@ def test_setup_tool_checks_the_configured_template():
     assert "not approved yet (pending)" in report(S, http=ContentHttp(approval="pending"))
     bad = report(S, http=ContentHttp(media="https://x.n8n.cloud/webhook/pdf-proxy/{{6}}"))
     assert "PROBLEM: its PDF link does not point at this backend" in bad
+
+
+# ---- temporary bridge: the n8n-era template v3 (its PDF link is n8n's PDF Proxy, which reads the Drive copy) --------
+V3 = S.model_copy(update={"whatsapp_template_media": "drive"})
+
+
+def test_drive_mode_puts_the_drive_copy_id_in_the_pdf_variable(db, tmp_path):
+    from app.engine.delivery import deliver_text
+
+    st = stored_statement(db, tmp_path, drive_file_id="1AbcDriveId")
+    r, f = wa_row(db, st), Sender()
+    deliver_text(db, r, V3, NOW, f, file_of(st))
+    assert f.calls[0]["template_vars"]["6"] == "1AbcDriveId"
+
+
+def test_provider_sender_keeps_a_given_pdf_variable(db, tmp_path):
+    from app.engine.delivery import ProviderSender
+
+    st = stored_statement(db, tmp_path)
+    http = Http()
+    ProviderSender(V3, http=http).send(channel="whatsapp", to="639171234567", text="x", statement=file_of(st),
+                                       ref="1-1", template_vars={"1": "R", "6": "1AbcDriveId"})  # fmt: skip
+    assert json.loads(http.calls[0][1]["data"]["ContentVariables"])["6"] == "1AbcDriveId"
+
+
+def test_drive_mode_without_a_drive_copy_fails_clearly(db, tmp_path):
+    from app.engine.delivery import ProviderSender, deliver_text
+
+    st = stored_statement(db, tmp_path)  # no Drive copy
+    r = wa_row(db, st)
+    out = deliver_text(db, r, V3, NOW, ProviderSender(V3, http=Http()), file_of(st))
+    from app.models import ReminderAttempt
+
+    att = db.scalar(select(ReminderAttempt))
+    assert out in ("FAILED", "FALLBACK") and att.error_code == "WA_NO_DRIVE_COPY"
+
+
+def test_button_in_drive_mode_uses_the_drive_copy(client, db, tmp_path, monkeypatch):
+    from app.api import whatsapp_api
+    from app.config import get_settings
+    from app.domain.approvals import company_key
+
+    monkeypatch.setenv("WHATSAPP_TEMPLATE_MEDIA", "drive")
+    get_settings.cache_clear()
+    stored_statement(db, tmp_path, confirmed_at=datetime.now(UTC), company_key=company_key("C1"),
+                     drive_file_id="1AbcDriveId")  # fmt: skip
+    sent = []
+    monkeypatch.setattr(
+        whatsapp_api,
+        "known_client",
+        lambda s, cfg, cid: {
+            "client_id": cid,
+            "client_name": "X",
+            "contact_person": "Rishi",
+            "phone": "639171234567",
+        },
+    )
+    monkeypatch.setattr(
+        whatsapp_api,
+        "send_whatsapp_template",
+        lambda settings, *, phone, variables: sent.append(variables) or {"provider_id": "SM9"},
+    )
+    assert client.post("/v1/clients/C1/whatsapp-template", json={"sent_by": "P"}).status_code == 200
+    assert sent[0]["6"] == "1AbcDriveId"
+
+
+def test_setup_tool_in_drive_mode_says_it_is_temporary():
+    from app.tools.whatsapp_setup import report
+
+    out = report(V3, http=ContentHttp(media="https://x.n8n.cloud/webhook/pdf-proxy/{{6}}/statement.pdf"))
+    assert "TEMPORARY" in out and "PROBLEM" not in out

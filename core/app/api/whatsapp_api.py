@@ -52,7 +52,15 @@ def send_template(
             detail="No statement from the last 8 days: preview and confirm one in Collection Approvals first.",
         )
     name = str(client.get("contact_person") or client.get("client_name") or "")
-    variables = template_variables(st, name, media=media_token(settings.service_api_key, st.id, now))
+    if settings.whatsapp_template_media == "drive":  # temporary: template v3 reads the Drive copy through n8n
+        if not st.drive_file_id:
+            raise HTTPException(
+                status_code=409, detail="This statement has no Google Drive copy for the template."
+            )
+        media = st.drive_file_id
+    else:
+        media = media_token(settings.service_api_key, st.id, now)
+    variables = template_variables(st, name, media=media)
     try:
         out = send_whatsapp_template(settings, phone=phone, variables=variables)
     except (TemplateNotSet, OutboundDisabled) as exc:

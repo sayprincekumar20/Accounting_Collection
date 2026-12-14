@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     # The approved WhatsApp template (Twilio Content SID, HX...) sent when the client has not written in the last 24
     # hours. Its media URL must end with {{6}} under <PUBLIC_BASE_URL>/v1/webhooks/media/wa/ (python -m app.tools.whatsapp_setup).
     whatsapp_template_sid: str = ""
+    # Where the template's PDF link points: "backend" (the link above) or "drive" (TEMPORARY: the n8n-era template v3,
+    # whose link is n8n's PDF Proxy fed with the statement's Google Drive copy ID). Back to "backend" once v4 is approved.
+    whatsapp_template_media: str = "backend"
     whatsapp_auth_token: str = Field(
         "", validation_alias=AliasChoices("WHATSAPP_AUTH_TOKEN", "TWILIO_AUTH_TOKEN")
     )
