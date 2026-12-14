@@ -7,7 +7,7 @@ import { batchOrigin, type Origin } from "@/lib/batch-origin";
 
 // Reports > Approval batch reports: one report per approval, with ONLY the clients approved in it and what
 // happened to them after the approval (channels, fallback, calls, pick-up, replies, promise, escalation,
-// collection). A batch comes from the Contact Approvals page, the AI assistant chat, or a client list uploaded to
+// collection). A batch comes from the Collection Approvals page, the AI assistant chat, or a client list uploaded to
 // the AI assistant.
 
 interface BatchItem {
@@ -44,7 +44,7 @@ const peso = (n: number) =>
 
 const ORIGIN_FILTERS: { value: Origin | "all"; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "dashboard", label: "Contact Approvals" },
+  { value: "dashboard", label: "Collection Approvals" },
   { value: "assistant", label: "AI Assistant chat" },
   { value: "assistant_list", label: "Uploaded lists" },
 ];
@@ -124,7 +124,7 @@ export function BatchReports() {
   return (
     <Panel
       title="Approval batch reports"
-      description="One report per approval (Contact Approvals, the AI assistant chat, or a list uploaded to the AI assistant): only the clients in that batch, and what happened to their texts and calls after it."
+      description="One report per approval (Collection Approvals, the AI assistant chat, or a list uploaded to the AI assistant): only the clients in that batch, and what happened to their texts and calls after it."
     >
       {isLoading ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">Loading the approval batches…</p>

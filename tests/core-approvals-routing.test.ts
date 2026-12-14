@@ -68,7 +68,7 @@ const configured = () => {
   process.env["CORE_API_KEY"] = "core-key";
 };
 
-describe("Contact Approvals: which engine handles the action", () => {
+describe("Collection Approvals: which engine handles the action", () => {
   it("without CORE_URL it is exactly today's behaviour: n8n only, the backend is never contacted", async () => {
     const r = await post(REQUEST);
     expect(r.status).toBe(200);
@@ -164,7 +164,7 @@ describe("Contact Approvals: which engine handles the action", () => {
     expect(decodeURIComponent(headers["X-Acting-User"]!)).toBe("María Santos");
     expect(JSON.parse(String(coreCalls()[0]!.init!.body))).toEqual({
       items: REQUEST.items.map((i) => ({ ...i, allow_multibranch: false })),
-      source: "dashboard", // the batch report shows it came from Contact Approvals
+      source: "dashboard", // the batch report shows it came from Collection Approvals
       note: "",
     });
   });

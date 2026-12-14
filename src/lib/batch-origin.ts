@@ -11,6 +11,6 @@ export function batchOrigin(source: string, note: string): { kind: Origin; label
   }
   if (src === "assistant") return { kind: "assistant", label: "AI Assistant chat" };
   if (src === "rebuilt") return { kind: "other", label: "Rebuilt from approval records" };
-  if (src === "dashboard") return { kind: "dashboard", label: "Contact Approvals (AR team)" };
-  return { kind: "other", label: "Contact Approvals (before the new backend)" };
+  if (src === "dashboard") return { kind: "dashboard", label: "Collection Approvals (AR team)" };
+  return { kind: "other", label: "Collection Approvals (before the new backend)" };
 }

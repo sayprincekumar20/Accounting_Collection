@@ -162,7 +162,7 @@ describe("Reports > Approval batch reports", () => {
     expect(text.indexOf("Nov 12, 2026")).toBeLessThan(text.indexOf("Nov 5, 2026"));
     expect(text).toContain("1:00 PM · 1 client");
     expect(text).toContain("11:00 AM · 2 clients");
-    expect(text).toContain("Contact Approvals (AR team) · approved by joanna");
+    expect(text).toContain("Collection Approvals (AR team) · approved by joanna");
     expect(text).toContain("Rebuilt from approval records");
     expect(text).toContain("Called 2 (picked up 1)");
   });
@@ -212,14 +212,14 @@ describe("Approval batch reports: where each batch came from", () => {
     return view;
   }; // prettier-ignore
 
-  it("names the source: AR team on Contact Approvals, the AI assistant chat, or an uploaded list with its file", async () => {
+  it("names the source: AR team on Collection Approvals, the AI assistant chat, or an uploaded list with its file", async () => {
     const { container } = await mountWith([
       origin("dashboard"),
       origin("assistant"),
       origin("assistant_list", "List: December follow-ups.xlsx"),
     ]);
     const text = container.textContent!;
-    expect(text).toContain("Contact Approvals (AR team)");
+    expect(text).toContain("Collection Approvals (AR team)");
     expect(text).toContain("AI Assistant chat");
     expect(text).toContain("Uploaded list · December follow-ups.xlsx");
   });
@@ -228,7 +228,7 @@ describe("Approval batch reports: where each batch came from", () => {
     const { container } = await mountWith([origin("dashboard"), origin("assistant_list", "List: Dec.xlsx")]);
     fireEvent.click(screen.getByRole("button", { name: /^Uploaded lists/ }));
     expect(container.textContent).toContain("Uploaded list · Dec.xlsx");
-    expect(container.textContent).not.toContain("Contact Approvals (AR team)");
+    expect(container.textContent).not.toContain("Collection Approvals (AR team)");
   }); // prettier-ignore
 
   it("finds the batches of one client", async () => {
@@ -236,6 +236,6 @@ describe("Approval batch reports: where each batch came from", () => {
     const { container } = await mountWith([origin("dashboard"), other]);
     fireEvent.change(screen.getByPlaceholderText("Find a client in the batches…"), { target: { value: "vik" } });
     expect(container.textContent).toContain("AI Assistant chat");
-    expect(container.textContent).not.toContain("Contact Approvals (AR team)");
+    expect(container.textContent).not.toContain("Collection Approvals (AR team)");
   }); // prettier-ignore
 });

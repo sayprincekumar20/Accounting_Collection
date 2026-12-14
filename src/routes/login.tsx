@@ -9,7 +9,7 @@ export const Route = createFileRoute("/login")({
     error: search["error"] ? String(search["error"]) : undefined,
     next: typeof search["next"] === "string" ? (search["next"] as string) : undefined,
   }),
-  head: () => ({ meta: [{ title: "Sign in | Rare Global Food Collections Hub" }] }),
+  head: () => ({ meta: [{ title: "Sign in | Rare Global Food Finance Hub" }] }),
   component: LoginPage,
 });
 
@@ -23,7 +23,7 @@ function LoginPage() {
         <section className="relative aspect-[827/895] min-w-0 overflow-hidden bg-[#870a12] lg:aspect-auto lg:min-h-full">
           <img
             src="/images/login-dashboard-panel.png"
-            alt="Rare Global Food Collections dashboard overview with collection metrics and an overdue aging chart"
+            alt="Rare Global Food Finance Hub dashboard overview with collection metrics and an overdue aging chart"
             className="absolute inset-0 h-full w-full object-contain"
           />
         </section>

@@ -84,14 +84,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Rare Global Food | Collections Communications Hub" },
+      { title: "Rare Global Food | Finance Hub" },
       {
         name: "description",
         content:
           "Unified log of every overdue reminder sent by Rare Global Food across WhatsApp, Viber, SMS, Email and AI voice agents.",
       },
       { name: "author", content: "Rare Global Food Trading Corp" },
-      { property: "og:title", content: "Rare Global Food | Collections Communications Hub" },
+      { property: "og:title", content: "Rare Global Food | Finance Hub" },
       {
         property: "og:description",
         content:

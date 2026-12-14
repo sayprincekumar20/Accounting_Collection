@@ -19,7 +19,7 @@ import {
 export const Route = createFileRoute("/other-accounts")({
   validateSearch: (search: Record<string, unknown>): { section?: OtherSection } =>
     search["section"] === "not-sales-team" ? { section: "not-sales-team" } : {},
-  head: () => ({ meta: [{ title: "Other accounts | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Other accounts | Rare Global Food Finance Hub" }] }),
   component: Page,
 });
 

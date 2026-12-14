@@ -1,4 +1,4 @@
-// Each approval batch says where it came from: the Contact Approvals page, the AI assistant chat, or a list
+// Each approval batch says where it came from: the Collection Approvals page, the AI assistant chat, or a list
 // uploaded to the AI assistant (with the file name), so the batch report can show it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +30,7 @@ afterEach(() => {
 const item = { client_id: "A___a@x.co", client_name: "A", approved: true };
 
 describe("approval source", () => {
-  it("the Contact Approvals page is 'dashboard'", async () => {
+  it("the Collection Approvals page is 'dashboard'", async () => {
     const { saveApprovals } = await import("../src/lib/approvals-engine");
     await saveApprovals([item] as never, "Prince");
     expect(posted[0]).toMatchObject({ source: "dashboard" });

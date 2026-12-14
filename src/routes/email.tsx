@@ -30,13 +30,13 @@ import { useChatScroll, withDaySeparators } from "@/lib/chat-scroll";
 export const Route = createFileRoute("/email")({
   head: () => ({
     meta: [
-      { title: "Email Inbox | Rare Global Food Collections" },
+      { title: "Email Inbox | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Real Gmail threads for every overdue client — subject, sender, timestamps and full message body in one collections inbox.",
       },
-      { property: "og:title", content: "Email Inbox | Rare Global Food Collections" },
+      { property: "og:title", content: "Email Inbox | Rare Global Food Finance Hub" },
       {
         property: "og:description",
         content: "Live Gmail conversation history for overdue collections follow-ups.",

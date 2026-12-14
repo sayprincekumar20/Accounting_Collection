@@ -153,7 +153,7 @@ export interface ReviewInvoice {
   days_overdue: number;
 }
 
-/** The fields of a Contact Approvals item that matching and eligibility need. */
+/** The fields of a Collection Approvals item that matching and eligibility need. */
 export interface MatchClient {
   client_id: string;
   client_name: string;

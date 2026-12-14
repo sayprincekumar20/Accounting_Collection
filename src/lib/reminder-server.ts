@@ -101,7 +101,7 @@ export async function reminderPreview(
       warnings.push(`AR has taken over this client until ${day(m.ar_handoff_until)}.`);
     if (m.text_this_cycle) warnings.push("Already texted this cycle.");
     if (m.multibranch) warnings.push(`${m.branch_count} branches: AR contacts these on request.`);
-    if (!m.approved) warnings.push("Not approved this cycle on Contact Approvals.");
+    if (!m.approved) warnings.push("Not approved this cycle on Collection Approvals.");
   }
   if (outsideOfficeHours(now))
     warnings.push("Outside office hours (Monday to Friday, 9 AM to 6 PM Manila).");

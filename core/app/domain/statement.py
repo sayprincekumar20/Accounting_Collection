@@ -3,7 +3,7 @@
 Port of the rules of the n8n workflow "Generate Statement PDF" (node Build Statement Rows): every invoice of every
 branch, oldest first; dates M/D/YYYY; amounts with thousands separators and two decimals; the status worked out AS
 OF TODAY (an invoice already OVERDUE stays OVERDUE; otherwise OVERDUE once its due date is before today); totals
-OVERDUE / CURRENT / TOTAL (a dash when zero). Unticked invoices (the Contact Approvals selection) are left out.
+OVERDUE / CURRENT / TOTAL (a dash when zero). Unticked invoices (the Collection Approvals selection) are left out.
 """
 
 import hashlib

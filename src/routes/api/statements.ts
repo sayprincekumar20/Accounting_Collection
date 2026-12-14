@@ -1,4 +1,4 @@
-// Statement preview and confirmation (Contact Approvals), through the new backend. Nothing here sends a message.
+// Statement preview and confirmation (Collection Approvals), through the new backend. Nothing here sends a message.
 // Behind the switch "wave2.statements": while it is on n8n the screen shows nothing new. Shadow = preview only,
 // core = preview and confirm.
 import { createFileRoute } from "@tanstack/react-router";

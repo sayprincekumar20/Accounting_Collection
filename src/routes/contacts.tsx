@@ -20,7 +20,7 @@ import {
 // Contacts to Fix: one list, tabs by kind of problem (like Escalations), one search, pagination.
 // Live data (Clients + bounces + wrong-contact escalations); the last weekly run's branch lists are a tab.
 export const Route = createFileRoute("/contacts")({
-  head: () => ({ meta: [{ title: "Contacts to Fix | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Contacts to Fix | Rare Global Food Finance Hub" }] }),
   validateSearch: (search: Record<string, unknown>): { tab?: ContactTab; q?: string } => {
     const t = String(search["tab"] ?? "");
     const q = String(search["q"] ?? "").slice(0, 120);

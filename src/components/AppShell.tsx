@@ -70,7 +70,7 @@ export function AppShell({
               RARE GLOBAL FOOD
             </span>
             <span className="block text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-              Collections Hub
+              Finance Hub
             </span>
           </span>
         </Link>

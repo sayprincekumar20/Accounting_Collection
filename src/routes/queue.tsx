@@ -30,13 +30,13 @@ import { ContactPlan } from "@/components/collections/ContactPlan";
 export const Route = createFileRoute("/queue")({
   head: () => ({
     meta: [
-      { title: "Reminder Queue | Rare Global Food Collections" },
+      { title: "Reminder Queue | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Pending, sent and failed overdue reminders with preferred channel and fallback channel per client, synced live from n8n.",
       },
-      { property: "og:title", content: "Reminder Queue | Rare Global Food Collections" },
+      { property: "og:title", content: "Reminder Queue | Rare Global Food Finance Hub" },
     ],
   }),
   component: QueuePage,

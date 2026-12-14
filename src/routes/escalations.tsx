@@ -13,7 +13,7 @@ type Tab = "customer" | "system";
 // The AI assistant can analyse both ("Diagnose with AI" on each item) and records its diagnosis, the
 // actions taken and the resolution in each issue's history.
 export const Route = createFileRoute("/escalations")({
-  head: () => ({ meta: [{ title: "Escalations | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Escalations | Rare Global Food Finance Hub" }] }),
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => {
     const t = String(search["tab"] ?? "");
     // "notifications" = the older link to the system tab

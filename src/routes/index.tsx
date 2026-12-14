@@ -20,7 +20,7 @@ import {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Collections Overview | Rare Global Food Communications Hub" },
+      { title: "Overview | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:

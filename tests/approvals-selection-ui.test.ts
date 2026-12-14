@@ -84,7 +84,7 @@ afterEach(() => cleanup());
 const mount = () =>
   render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Page)));
 
-describe("Contact Approvals: invoice selection", () => {
+describe("Collection Approvals: invoice selection", () => {
   it("all invoices ticked by default; unticking one shows what is sent; the last one cannot be unticked; Approve sends the selection", async () => {
     mount();
     await screen.findByText("ZOHO FORM TEST ACCOUNT");

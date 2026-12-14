@@ -75,7 +75,7 @@ const mount = async () => {
   await screen.findByText("ZOHO FORM TEST ACCOUNT");
 };
 
-describe("Contact Approvals: statement preview and confirmation", () => {
+describe("Collection Approvals: statement preview and confirmation", () => {
   it("while the backend is switched off there are no statement buttons at all", async () => {
     await mount();
     await new Promise((r) => setTimeout(r, 50));

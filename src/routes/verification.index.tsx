@@ -17,7 +17,7 @@ import {
 } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/")({
-  head: () => ({ meta: [{ title: "Document Verification | Rare Global Food Collections" }] }),
+  head: () => ({ meta: [{ title: "Document Verification | Rare Global Food Finance Hub" }] }),
   component: VerificationListPage,
 });
 

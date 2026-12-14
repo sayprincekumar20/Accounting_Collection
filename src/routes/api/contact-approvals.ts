@@ -3,7 +3,7 @@ import { clearDataTableCache } from "@/lib/n8n-datatable";
 import { loadApprovalItems } from "@/lib/approvals-data";
 import { saveApprovals } from "@/lib/approvals-engine";
 
-// Contact Approvals: every active client with unpaid invoices, its contact, amounts, invoices and
+// Collection Approvals: every active client with unpaid invoices, its contact, amounts, invoices and
 // the Accounting team's approval. Texts and calls (via /call or the automation) only go to approved
 // clients. Approvals are stored per company (client_id before '___') by n8n 28_Contact_Approval_Update.
 const APPROVALS = "3IvKKI4AwrBlDeOo";

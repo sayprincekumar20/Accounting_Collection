@@ -32,13 +32,13 @@ import { useChatScroll, withDaySeparators } from "@/lib/chat-scroll";
 export const Route = createFileRoute("/viber")({
   head: () => ({
     meta: [
-      { title: "Viber Inbox | Rare Global Food Collections" },
+      { title: "Viber Inbox | Rare Global Food Finance Hub" },
       {
         name: "description",
         content:
           "Viber conversations with overdue clients (sender Rare Global Food), synced live from Telerivet.",
       },
-      { property: "og:title", content: "Viber Inbox | Rare Global Food Collections" },
+      { property: "og:title", content: "Viber Inbox | Rare Global Food Finance Hub" },
     ],
   }),
   component: SmsInbox,

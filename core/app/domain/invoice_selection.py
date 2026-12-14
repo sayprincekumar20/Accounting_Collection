@@ -1,4 +1,4 @@
-"""Invoice selection (Contact Approvals): unticked invoices are not sent this cycle.
+"""Invoice selection (Collection Approvals): unticked invoices are not sent this cycle.
 
 Two views of the same data, identical to what n8n (workflows 28 and 00) and the dashboard do today:
 - SENT view: unticked invoices are moved out of `branches_data` into `excluded_invoices_data`, so everything that
