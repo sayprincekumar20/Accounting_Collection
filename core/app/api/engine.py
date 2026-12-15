@@ -126,7 +126,11 @@ def queue(
     cycle = session.scalar(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(1))
     if cycle is None:
         return {"cycle": None, "rows": []}
-    stmt = select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+    stmt = (
+        select(ReminderQueue)
+        .where(ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False))
+        .order_by(ReminderQueue.priority)
+    )
     if status:
         stmt = stmt.where(ReminderQueue.status == status.upper())
     if kind:
@@ -165,7 +169,9 @@ def plan(session: Session = Depends(get_session)) -> dict[str, Any]:
     }  # fmt: skip
     no_day: dict[str, dict[str, Any]] = {}
     for r in session.scalars(
-        select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+        select(ReminderQueue)
+        .where(ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False))
+        .order_by(ReminderQueue.priority)
     ):
         if r.status == "STALE" or not r.planned_by:
             continue
@@ -275,6 +281,7 @@ def call_not_reached(session: Session = Depends(get_session)) -> dict[str, Any]:
             ReminderQueue.cycle_id == cycle.id,
             ReminderQueue.kind == "CALL",
             ReminderQueue.status == "CALL_NOT_REACHED",
+            ReminderQueue.manual.is_(False),
         )
         .order_by(ReminderQueue.priority)
     )

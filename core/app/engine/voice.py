@@ -137,6 +137,12 @@ def _voice_attempts(session: Session, row: ReminderQueue) -> list[ReminderAttemp
 
 def _unreached(session: Session, row: ReminderQueue, now: datetime, why: str) -> str:
     """The call did not reach the client: one more try if the cycle still has room, else report it to AR."""
+    if row.manual:  # a manual call is never retried by itself (Prince, 15 Dec)
+        row.status, row.reason_code, row.claimed_at = "CALL_NOT_REACHED", "MANUAL_NOT_REACHED", None
+        row.reason = "Grace could not reach the client on AR's manual call"
+        _event(session, row, "CALL_NOT_REACHED", "MANUAL_NOT_REACHED", last=why[:60])
+        session.commit()
+        return "NOT_REACHED"
     n = len(_voice_attempts(session, row))
     slot = second_call_slot(now) if n < 2 else None
     if slot is not None:
@@ -179,7 +185,10 @@ def _start(session: Session, row: ReminderQueue, now: datetime, caller: Caller, 
         variables=variables,
     )  # fmt: skip
     if res.outcome == "BLOCKED":
-        row.status, row.claimed_at = "PENDING", None
+        if row.manual:
+            row.status, row.reason_code, row.reason = "FAILED", res.error_code, (res.error_text or "")[:300]
+        else:
+            row.status, row.claimed_at = "PENDING", None
         _event(session, row, "BLOCKED", res.error_code, actor)
         session.commit()
         return "BLOCKED"
@@ -215,7 +224,7 @@ def place_calls(
     rows = session.scalars(
         select(ReminderQueue)
         .where(
-            ReminderQueue.kind == "CALL", ReminderQueue.status == "PENDING",
+            ReminderQueue.kind == "CALL", ReminderQueue.status == "PENDING", ReminderQueue.manual.is_(False),
             (ReminderQueue.scheduled_for.is_(None)) | (ReminderQueue.scheduled_for <= now),
         )
         .order_by(ReminderQueue.priority, ReminderQueue.id)
@@ -230,6 +239,7 @@ def place_calls(
                 ReminderQueue.cycle_id == row.cycle_id,
                 ReminderQueue.group_key == row.group_key,
                 ReminderQueue.kind == "TEXT",
+                ReminderQueue.manual.is_(False),
             )
         )
         if text in WAITING_TEXT:

@@ -15,12 +15,15 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -534,7 +537,13 @@ class ReminderQueue(Base):
     """One reminder to one client for one cycle. kind TEXT or CALL: at most one of each per client per cycle."""
 
     __tablename__ = "reminder_queue"
-    __table_args__ = (UniqueConstraint("cycle_id", "group_key", "kind", name="uq_reminder_cycle_group_kind"),)
+    # One automation TEXT and CALL per client per cycle; manual contacts (AR, from Clients) are not limited.
+    __table_args__ = (
+        Index(
+            "uq_reminder_cycle_group_kind", "cycle_id", "group_key", "kind", unique=True,
+            postgresql_where=text("manual = false"),
+        ),
+    )  # fmt: skip
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     cycle_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("engine_cycles.id"), index=True)
@@ -563,6 +572,9 @@ class ReminderQueue(Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     shadow: Mapped[bool] = mapped_column(Boolean, default=False)
+    # AR texted or called the client by hand from Clients -> Contact: never counted, retried or rebuilt by the engine.
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    requested_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
 class ReminderAttempt(Base):

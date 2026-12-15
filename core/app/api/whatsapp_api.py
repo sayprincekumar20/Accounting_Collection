@@ -42,7 +42,7 @@ def send_template(
     now = datetime.now(UTC)
     st = session.scalar(
         select(Statement)
-        .where(Statement.company_key == company_key(client_id))
+        .where(Statement.company_key == company_key(client_id), Statement.source != "manual")
         .order_by(Statement.confirmed_at.desc())
         .limit(1)
     )

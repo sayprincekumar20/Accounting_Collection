@@ -47,7 +47,9 @@ def close_cycle(session: Session, now: datetime) -> dict[str, Any]:
     )
     if cycle is None:
         return {"skipped": "no open cycle"}
-    rows = session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id)).all()
+    rows = session.scalars(
+        select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False))
+    ).all()
     lists: dict[str, list[ReminderQueue]] = {
         "text_unsent": [],
         "text_failed": [],

@@ -102,7 +102,11 @@ def table_rows(name: str, session: Session = Depends(get_session)) -> dict[str, 
         out = []
         for cycle in session.scalars(select(EngineCycle).order_by(EngineCycle.start_at.desc()).limit(60)):
             queue_rows = list(
-                session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id))
+                session.scalars(
+                    select(ReminderQueue).where(
+                        ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False)
+                    )
+                )
             )
             out.append(daily_run_row(cycle, queue_rows))
         known = {r["run_date"] for r in out}
@@ -164,7 +168,9 @@ def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
         return {"queue": []}
     queue = list(
         session.scalars(
-            select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id).order_by(ReminderQueue.priority)
+            select(ReminderQueue)
+            .where(ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False))
+            .order_by(ReminderQueue.priority)
         )
     )
     first_channel = _first_attempt_channels(session, [r.id for r in queue])

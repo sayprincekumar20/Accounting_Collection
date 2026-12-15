@@ -49,7 +49,7 @@ const TONE: Record<string, string> = {
   ar: "border-transparent bg-primary text-primary-foreground",
   call: "border-border bg-muted text-foreground",
 };
-const BAD = new Set(["failed", "broken", "open", "in_progress", "waiting"]);
+const BAD = new Set(["failed", "broken", "open", "in_progress", "waiting", "not_reached"]);
 
 const ago = (iso: string) => {
   const h = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000));
@@ -299,6 +299,11 @@ function Entry({
           {e.text}
         </p>
         {note ? <p className="mt-0.5 text-muted-foreground">AR note: {note}</p> : null}
+        {e.kind === "promise" &&
+        (e.status === "open" || e.status === "hold") &&
+        /^p\d+$/.test(e.ref) ? (
+          <CancelPromise id={Number(e.ref.slice(1))} />
+        ) : null}
       </li>
     );
   }
@@ -566,5 +571,59 @@ function FollowUp({
       ) : null}
       {msg ? <p className="mt-2 text-xs text-muted-foreground">{msg}</p> : null}
     </li>
+  );
+}
+
+/** "Cancel promise": for a wrong or test promise. It stays in the history as cancelled and stops pausing reminders. */
+function CancelPromise({ id }: { id: number }) {
+  const qc = useQueryClient();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function cancel() {
+    const who = getHandlerName();
+    if (!who) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await fetch("/api/promise-cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, cancelled_by: who }),
+      });
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(j.error || `Failed (${r.status})`);
+      void qc.invalidateQueries();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setBusy(false);
+      setAsk(false);
+    }
+  }
+  return (
+    <div className="mt-1 flex items-center justify-center gap-2">
+      {ask ? (
+        <>
+          <span>Cancel this promise? Reminders start again.</span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void cancel()}
+            className="rounded border border-destructive px-2 py-0.5 font-semibold text-destructive hover:bg-destructive/10"
+          >
+            Yes, cancel it
+          </button>
+          <button type="button" onClick={() => setAsk(false)} className="underline">
+            Keep it
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setAsk(true)} className="underline">
+          Cancel promise
+        </button>
+      )}
+      {error ? <span className="text-destructive">{error}</span> : null}
+    </div>
   );
 }

@@ -79,6 +79,9 @@ const STATUS_LABEL: Record<string, string> = {
   broken: "Broken",
   cancelled: "Cancelled",
   hold: "On hold",
+  calling: "Calling",
+  answered: "Answered",
+  not_reached: "Not reached",
 };
 export const statusLabel = (s: string) => STATUS_LABEL[s] ?? s;
 

@@ -320,3 +320,45 @@ describe("ConversationView", () => {
     );
   });
 });
+
+describe("Cancel promise (timeline)", () => {
+  it("an open promise can be cancelled after a confirmation, with the person's name", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    const open = {
+      ...timeline,
+      events: [
+        ev({
+          kind: "promise",
+          author: "ai",
+          text: "Promise to pay by 2026-12-24",
+          status: "open",
+          ref: "p12",
+        }),
+      ],
+    };
+    sessionStorage.clear();
+    window.prompt = () => "Ana";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push({ url, body: JSON.parse(String(init.body)) });
+          return Response.json({ id: 12, status: "cancelled" });
+        }
+        return Response.json(open);
+      }),
+    );
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel promise" }));
+    expect(posts).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ url: "/api/promise-cancel", body: { id: 12, cancelled_by: "Ana" } });
+  });
+
+  it("a cancelled or kept promise has no Cancel button", async () => {
+    show();
+    await screen.findByText("Promise to pay by 2026-12-17");
+    expect(screen.queryByRole("button", { name: "Cancel promise" })).toBeNull();
+  });
+});

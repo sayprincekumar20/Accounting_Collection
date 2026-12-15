@@ -102,7 +102,12 @@ def latest(
 ) -> dict[str, list[dict[str, Any]]]:
     """The latest confirmed statement of each client (optionally only the given comma-separated client ids)."""
     wanted = [c for c in client_ids.split(",") if c]
-    stmt = select(Statement).order_by(Statement.client_id, Statement.version.desc())
+    # Manual PDFs (Clients -> Contact) are not what the automation sends: never shown as current or previous here.
+    stmt = (
+        select(Statement)
+        .where(Statement.source != "manual")
+        .order_by(Statement.client_id, Statement.version.desc())
+    )
     if wanted:
         stmt = stmt.where(Statement.client_id.in_(wanted))
     # "Previous" = the last PDF approved before this week (this week's approvals count from the Saturday before), so

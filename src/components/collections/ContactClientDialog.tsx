@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail, MessageCircle, MessageSquare, Phone, Send, X } from "lucide-react";
-import { CallAgainButton } from "./CallAgainButton";
+import { ManualContactPanel } from "./ManualContactPanel";
 import { dayDate, money } from "@/lib/client-list";
 import { getHandlerName } from "@/lib/handler-name";
 import {
@@ -13,9 +13,9 @@ import {
   type ContactClient,
 } from "@/lib/contact-channels";
 
-// "Contact" on the Clients module: pick a channel. Viber / SMS / WhatsApp / Email open the most recent
-// conversation with this client on that page; if there is none yet, the first message can be sent from here.
-// "Call" places one call with Grace (same as "Call again").
+// "Contact" on the Clients module: pick a channel, tick the invoices, review, and send a manual reminder (with a new
+// statement PDF) or place one Grace call now (Prince, 15 Dec 2026). Below it, AR can still open the latest conversation
+// on that channel or write their own message.
 
 const ICON: Record<ContactChannel, typeof Mail> = {
   email: Mail,
@@ -235,15 +235,16 @@ export function ContactClientDialog({
           </div>
         ) : null}
         <div className="mt-4">
-          {channel === "call" ? (
-            <div className="space-y-2 text-sm">
-              <p className="text-muted-foreground">
-                Grace calls {client.client_name} once, right now. No text is sent.
-              </p>
-              <CallAgainButton clientId={client.client_id} clientName={client.client_name} />
-            </div>
-          ) : channel ? (
-            <ChannelPanel key={channel} client={client} channel={channel} />
+          {channel ? <ManualContactPanel key={channel} client={client} channel={channel} /> : null}
+          {channel && channel !== "call" ? (
+            <details className="mt-3 rounded-xl border border-border p-3">
+              <summary className="cursor-pointer text-xs font-semibold">
+                Or write your own {channel === "whatsapp" ? "WhatsApp" : channel} message
+              </summary>
+              <div className="mt-2">
+                <ChannelPanel key={channel} client={client} channel={channel} />
+              </div>
+            </details>
           ) : null}
         </div>
       </div>
@@ -295,12 +296,6 @@ function ChannelPanel({
             clientId: client.client_id,
             sent_by: getHandlerName(),
           }),
-        });
-      } else if (channel === "whatsapp") {
-        r = await fetch("/api/whatsapp-template", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ client_id: client.client_id }),
         });
       } else {
         const phone = normalizePhMobile(client.phone);
@@ -356,21 +351,11 @@ function ChannelPanel({
       )}
 
       {channel === "whatsapp" ? (
-        <div className="rounded-xl border border-border p-3">
-          <p className="text-xs text-muted-foreground">
-            WhatsApp only allows a business to start a conversation with an approved template. This
-            sends the standard overdue reminder template (with the statement link) to {client.phone}
-            .
-          </p>
-          <button
-            type="button"
-            disabled={state === "sending"}
-            onClick={() => void send()}
-            className="mt-2 inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
-          >
-            <Send className="h-3 w-3" /> Send the WhatsApp reminder
-          </button>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          WhatsApp lets a business write freely only within 24 hours of the client's last message:
+          reply from the conversation. To start one, use the reminder above (it uses the approved
+          template).
+        </p>
       ) : (
         <div className="space-y-2 rounded-xl border border-border p-3">
           <p className="text-xs font-semibold">

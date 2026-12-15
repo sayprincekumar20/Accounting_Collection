@@ -51,6 +51,7 @@ def fall_back_after_bounce(session: Session, parsed: dict[str, Any]) -> int:
     rows = session.scalars(
         select(ReminderQueue).where(
             ReminderQueue.cycle_id == cycle_id,
+            ReminderQueue.manual.is_(False),
             ReminderQueue.kind == "TEXT",
             ReminderQueue.channel == "email",
             ReminderQueue.status.in_(("SENT", "DELIVERED")),
