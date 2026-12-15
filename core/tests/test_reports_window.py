@@ -207,3 +207,32 @@ def test_message_logs_mark_a_manual_contact_as_manual(db, client):
         for r in logs
         if r["log_id"] == str(db.scalars(select(ReminderAttempt)).all()[-1].id)
     } == {"MANUAL"}
+
+
+def test_approved_amount_and_collected_leave_out_the_invoices_accounting_unticked(db):
+    """Makati: 2 open invoices, only one ticked at approval. The week shows the ticked one (Prince, 15 Dec)."""
+    db.add(ApprovalBatch(
+        batch_id="b2", approved_at=D, approved_by="prince", source="dashboard", client_count=1,
+        balance_at_approval=2650, overdue_at_approval=2650, note="",
+        clients=[{"client_id": "MAKATI___m@x.ph", "client_name": "Makati", "balance": 2650,
+                  "invoices": [["M-1", 1250, "O"], ["M-2", 1400, "O"]], "excluded": ["M-2"]}],
+    ))  # fmt: skip
+    db.add(Invoice(invoice_id="m2", invoice_number="M-2", balance=0, raw={"last_payment_date": "2026-12-10"}))
+    db.commit()
+    start, end = day_window(date(2026, 12, 10))
+    s = window_report(db, start, end)["summary"]
+    assert s["approvals"] == {"batches": 1, "clients": 1, "invoices": 1, "amount": 1250.0}
+    assert s["collected"] == {"amount": 0.0, "invoices": 0}  # M-2 was paid, but it was not approved
+
+
+def test_a_later_approval_that_unticks_an_invoice_takes_it_out_of_the_week(db):
+    for n, (at, excluded) in enumerate([(D, []), (D + timedelta(hours=1), ["M-2"])]):
+        db.add(ApprovalBatch(
+            batch_id=f"b{n}", approved_at=at, approved_by="prince", source="dashboard", client_count=1,
+            balance_at_approval=2650, overdue_at_approval=2650, note="",
+            clients=[{"client_id": "MAKATI___m@x.ph", "client_name": "Makati", "balance": 2650,
+                      "invoices": [["M-1", 1250, "O"], ["M-2", 1400, "O"]], "excluded": excluded}],
+        ))  # fmt: skip
+    db.commit()
+    start, end = day_window(date(2026, 12, 10))
+    assert window_report(db, start, end)["summary"]["approvals"]["amount"] == 1250.0

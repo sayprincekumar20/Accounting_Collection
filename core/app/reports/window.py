@@ -63,8 +63,11 @@ def _approved_invoices(session: Session) -> dict[str, tuple[str, str, float]]:
     for b in session.scalars(select(ApprovalBatch).order_by(ApprovalBatch.approved_at)):
         for c in b.clients or []:
             key, name = company_key(str(c.get("client_id") or "")), str(c.get("client_name") or "")
+            unticked = {str(x) for x in c.get("excluded") or []}  # left out by Accounting at approval
+            for number in unticked:  # a later approval that unticks an invoice takes it back out
+                out.pop(number, None)
             for inv in c.get("invoices") or []:
-                if inv and inv[0]:
+                if inv and inv[0] and str(inv[0]) not in unticked:
                     out[str(inv[0])] = (key, name or key, _money(inv[1]))
     return out
 
@@ -104,8 +107,11 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
             row = client(key, str(c.get("client_name") or ""))
             row["approved"] = True
             approved_keys.add(key)
+            unticked = {str(x) for x in c.get("excluded") or []}  # left out by Accounting at approval
+            for number in unticked:  # a later approval that unticks an invoice takes it back out
+                approved_invoices.pop(number, None)
             for inv in c.get("invoices") or []:
-                if inv and inv[0]:
+                if inv and inv[0] and str(inv[0]) not in unticked:
                     approved_invoices[str(inv[0])] = _money(inv[1])
         act(b.approved_at, "", f"Approval batch by {b.approved_by} ({b.client_count} clients)")
     approvals["clients"] = len(approved_keys)
