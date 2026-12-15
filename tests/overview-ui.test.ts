@@ -55,7 +55,11 @@ beforeEach(() => {
     if (u.startsWith("/api/engine?view=plan"))
       return j({ week_start: "2026-12-07", days: [{ date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), clients: [{ client: "Alpha", planned_by: "default", text: "PENDING", call: "WAITING_SCHEDULE" }] }], no_day_left: [] }); // prettier-ignore
     if (u.startsWith("/api/channel-counters")) return j({ counters: [] });
-    if (u.startsWith("/api/promise-history")) return j({ promises: [] });
+    if (u.startsWith("/api/promise-history"))
+      return j({ promises: [
+        { client_name: "Cancelled Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-24", status: "cancelled", recorded_at: "2026-12-15T01:00:00Z" },
+        { client_name: "Real Promise Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-18", status: "open", recorded_at: "2026-12-14T01:00:00Z" },
+      ] }); // prettier-ignore
     if (u.startsWith("/api/conversations?channel=whatsapp"))
       return j({ items: [{ client_id: "W___1", client_name: "Whisky Bar", last: { at: "2026-12-15T01:00:00Z", channel: "whatsapp", author: "client", text: "Paid na po", status: "received" } }] }); // prettier-ignore
     if (u.startsWith("/api/whatsapp-conversations"))
@@ -107,5 +111,11 @@ describe("Overview", () => {
     mount();
     expect(await screen.findByText(/Paid na po/)).toBeTruthy();
     expect(screen.getByText("Whisky Bar")).toBeTruthy();
+  });
+
+  it("Recent payment promises leaves out cancelled ones", async () => {
+    mount();
+    expect(await screen.findByText("Real Promise Co")).toBeTruthy();
+    expect(screen.queryByText("Cancelled Co")).toBeNull();
   });
 });

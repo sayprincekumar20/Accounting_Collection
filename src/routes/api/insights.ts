@@ -39,7 +39,7 @@ export function bucketOf(
 
 export function computeInsights(
   clients: Row[],
-  promises: Row[],
+  allPromises: Row[],
   escalations: Row[],
   approvals: Row[],
   logs: Row[],
@@ -47,6 +47,8 @@ export function computeInsights(
   now = Date.now(),
 ) {
   const today = manilaDay(now);
+  // A cancelled promise (wrong or test, Cancel promise) is no promise at all (Prince, 15 Dec).
+  const promises = allPromises.filter((p) => s(p["status"]).toLowerCase() !== "cancelled");
   const active = clients.filter(
     (c) =>
       s(c["status"]).toUpperCase() !== "INACTIVE" &&
@@ -143,8 +145,10 @@ export function computeInsights(
       pipeline.next_week.amount += amt;
     }
     if (d < today && d >= manilaDay(now - 30 * 86400000)) {
-      if (amt > 0) pipeline.broken++;
-      else pipeline.kept++;
+      // The backend's own verdict when there is one; old n8n rows: still owing means broken.
+      const st = s(p["status"]).toLowerCase();
+      if (st === "kept" || (st !== "broken" && amt <= 0)) pipeline.kept++;
+      else pipeline.broken++;
     }
   }
 
