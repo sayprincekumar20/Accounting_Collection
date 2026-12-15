@@ -22,6 +22,7 @@ import { Route as OtherAccountsRouteImport } from './routes/other-accounts'
 import { Route as PromisesRouteImport } from './routes/promises'
 import { Route as QueueRouteImport } from './routes/queue'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as SalesOrdersRouteImport } from './routes/sales-orders'
 import { Route as SmsRouteImport } from './routes/sms'
 import { Route as ViberRouteImport } from './routes/viber'
 import { Route as VoiceRouteImport } from './routes/voice'
@@ -66,6 +67,7 @@ import { Route as ApiPromiseHistoryRouteImport } from './routes/api/promise-hist
 import { Route as ApiPromisesBoardRouteImport } from './routes/api/promises-board'
 import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-queue-list'
 import { Route as ApiReplyMediaRouteImport } from './routes/api/reply-media'
+import { Route as ApiSalesRouteImport } from './routes/api/sales'
 import { Route as ApiSmsConversationsRouteImport } from './routes/api/sms-conversations'
 import { Route as ApiSmsSendRouteImport } from './routes/api/sms-send'
 import { Route as ApiStatementsRouteImport } from './routes/api/statements'
@@ -174,6 +176,11 @@ const QueueRoute = QueueRouteImport.update({
 const ReportsRoute = ReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SalesOrdersRoute = SalesOrdersRouteImport.update({
+  id: '/sales-orders',
+  path: '/sales-orders',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SmsRoute = SmsRouteImport.update({
@@ -394,6 +401,11 @@ const ApiReminderQueueListRoute = ApiReminderQueueListRouteImport.update({
 const ApiReplyMediaRoute = ApiReplyMediaRouteImport.update({
   id: '/api/reply-media',
   path: '/api/reply-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSalesRoute = ApiSalesRouteImport.update({
+  id: '/api/sales',
+  path: '/api/sales',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSmsConversationsRoute = ApiSmsConversationsRouteImport.update({
@@ -637,6 +649,7 @@ export interface FileRoutesByFullPath {
   '/promises': typeof PromisesRoute
   '/queue': typeof QueueRoute
   '/reports': typeof ReportsRoute
+  '/sales-orders': typeof SalesOrdersRoute
   '/sms': typeof SmsRoute
   '/viber': typeof ViberRoute
   '/voice': typeof VoiceRoute
@@ -681,6 +694,7 @@ export interface FileRoutesByFullPath {
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
+  '/api/sales': typeof ApiSalesRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
   '/api/statements': typeof ApiStatementsRoute
@@ -740,6 +754,7 @@ export interface FileRoutesByTo {
   '/promises': typeof PromisesRoute
   '/queue': typeof QueueRoute
   '/reports': typeof ReportsRoute
+  '/sales-orders': typeof SalesOrdersRoute
   '/sms': typeof SmsRoute
   '/viber': typeof ViberRoute
   '/voice': typeof VoiceRoute
@@ -784,6 +799,7 @@ export interface FileRoutesByTo {
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
+  '/api/sales': typeof ApiSalesRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
   '/api/statements': typeof ApiStatementsRoute
@@ -844,6 +860,7 @@ export interface FileRoutesById {
   '/promises': typeof PromisesRoute
   '/queue': typeof QueueRoute
   '/reports': typeof ReportsRoute
+  '/sales-orders': typeof SalesOrdersRoute
   '/sms': typeof SmsRoute
   '/viber': typeof ViberRoute
   '/voice': typeof VoiceRoute
@@ -888,6 +905,7 @@ export interface FileRoutesById {
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
+  '/api/sales': typeof ApiSalesRoute
   '/api/sms-conversations': typeof ApiSmsConversationsRoute
   '/api/sms-send': typeof ApiSmsSendRoute
   '/api/statements': typeof ApiStatementsRoute
@@ -949,6 +967,7 @@ export interface FileRouteTypes {
     | '/promises'
     | '/queue'
     | '/reports'
+    | '/sales-orders'
     | '/sms'
     | '/viber'
     | '/voice'
@@ -993,6 +1012,7 @@ export interface FileRouteTypes {
     | '/api/promises-board'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
+    | '/api/sales'
     | '/api/sms-conversations'
     | '/api/sms-send'
     | '/api/statements'
@@ -1052,6 +1072,7 @@ export interface FileRouteTypes {
     | '/promises'
     | '/queue'
     | '/reports'
+    | '/sales-orders'
     | '/sms'
     | '/viber'
     | '/voice'
@@ -1096,6 +1117,7 @@ export interface FileRouteTypes {
     | '/api/promises-board'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
+    | '/api/sales'
     | '/api/sms-conversations'
     | '/api/sms-send'
     | '/api/statements'
@@ -1155,6 +1177,7 @@ export interface FileRouteTypes {
     | '/promises'
     | '/queue'
     | '/reports'
+    | '/sales-orders'
     | '/sms'
     | '/viber'
     | '/voice'
@@ -1199,6 +1222,7 @@ export interface FileRouteTypes {
     | '/api/promises-board'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
+    | '/api/sales'
     | '/api/sms-conversations'
     | '/api/sms-send'
     | '/api/statements'
@@ -1259,6 +1283,7 @@ export interface RootRouteChildren {
   PromisesRoute: typeof PromisesRoute
   QueueRoute: typeof QueueRoute
   ReportsRoute: typeof ReportsRoute
+  SalesOrdersRoute: typeof SalesOrdersRoute
   SmsRoute: typeof SmsRoute
   ViberRoute: typeof ViberRoute
   VoiceRoute: typeof VoiceRoute
@@ -1303,6 +1328,7 @@ export interface RootRouteChildren {
   ApiPromisesBoardRoute: typeof ApiPromisesBoardRoute
   ApiReminderQueueListRoute: typeof ApiReminderQueueListRoute
   ApiReplyMediaRoute: typeof ApiReplyMediaRoute
+  ApiSalesRoute: typeof ApiSalesRoute
   ApiSmsConversationsRoute: typeof ApiSmsConversationsRoute
   ApiSmsSendRoute: typeof ApiSmsSendRoute
   ApiStatementsRoute: typeof ApiStatementsRoute
@@ -1432,6 +1458,13 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sales-orders': {
+      id: '/sales-orders'
+      path: '/sales-orders'
+      fullPath: '/sales-orders'
+      preLoaderRoute: typeof SalesOrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sms': {
@@ -1740,6 +1773,13 @@ declare module '@tanstack/react-router' {
       path: '/api/reply-media'
       fullPath: '/api/reply-media'
       preLoaderRoute: typeof ApiReplyMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sales': {
+      id: '/api/sales'
+      path: '/api/sales'
+      fullPath: '/api/sales'
+      preLoaderRoute: typeof ApiSalesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/sms-conversations': {
@@ -2122,6 +2162,7 @@ const rootRouteChildren: RootRouteChildren = {
   PromisesRoute: PromisesRoute,
   QueueRoute: QueueRoute,
   ReportsRoute: ReportsRoute,
+  SalesOrdersRoute: SalesOrdersRoute,
   SmsRoute: SmsRoute,
   ViberRoute: ViberRoute,
   VoiceRoute: VoiceRoute,
@@ -2166,6 +2207,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPromisesBoardRoute: ApiPromisesBoardRoute,
   ApiReminderQueueListRoute: ApiReminderQueueListRoute,
   ApiReplyMediaRoute: ApiReplyMediaRoute,
+  ApiSalesRoute: ApiSalesRoute,
   ApiSmsConversationsRoute: ApiSmsConversationsRoute,
   ApiSmsSendRoute: ApiSmsSendRoute,
   ApiStatementsRoute: ApiStatementsRoute,

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
 
 describe("nav groups", () => {
-  it("has seven entries and puts every old page in one", () => {
-    expect(NAV_GROUPS).toHaveLength(7);
+  it("has eight entries and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(8);
     const old = [
       "/",
       "/clients",
