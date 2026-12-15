@@ -19,6 +19,7 @@ import {
   UserX,
   FileCheck2,
   ShieldCheck,
+  ShoppingCart,
 } from "lucide-react";
 
 const GROUP_ICON: Record<string, ReactNode> = {
@@ -29,6 +30,7 @@ const GROUP_ICON: Record<string, ReactNode> = {
   messages: <MessageSquare className="h-4 w-4" />,
   contacts: <UserX className="h-4 w-4" />,
   reports: <FileBarChart className="h-4 w-4" />,
+  sales: <ShoppingCart className="h-4 w-4" />,
 };
 
 const linkBase =
