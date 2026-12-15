@@ -5,7 +5,8 @@ of those invoices, dated today, is made and kept as a "manual" PDF: it never rep
 automation. The contact is a reminder row marked manual, so it goes through the same senders, delivery receipts, Grace's
 call reports and the timeline, but the automation never counts it, retries it, falls back to another channel or rebuilds
 it, and the weekly text and call still go out as planned. Every guard stays on: the global kill switch, the live-sending
-switch, paused channels, provider limits, WhatsApp's template rule and Grace's calling hours. An open promise or
+switch, paused channels, provider limits and WhatsApp's template rule. Manual contacts follow no schedule or calling
+hours: AR may text or call at any time (Prince, 15 Dec). An open promise or
 escalation is shown as a warning and AR must confirm it before anything is sent.
 """
 
@@ -27,7 +28,6 @@ from app.engine.delivery import Sender, _statement_file, deliver_text
 from app.engine.escalation_pause import escalated_keys
 from app.engine.guard import SendBlocked, check_send
 from app.engine.voice import Caller, _start
-from app.engine.voice_rules import can_place
 from app.models import EngineCycle, FeatureSwitch, Promise, ReminderEvent, ReminderQueue
 from app.senders import gdrive
 from app.services.statements import ClientNotFound, confirm_statement, current_statement
@@ -108,7 +108,7 @@ def preview(
         "total": round(sum(i["balance"] for i in chosen), 2),
         "overdue": round(sum(i["balance"] for i in chosen if i["status"] == "OVERDUE"), 2),
         "warnings": warnings(session, client_id, row, now),
-        "can_call_now": can_place(now, 1),
+        "can_call_now": True,  # manual contacts follow no calling hours (Prince, 15 Dec)
     }  # fmt: skip
 
 
@@ -189,10 +189,6 @@ def send(
     except SendBlocked as exc:
         raise ManualRefused(exc.code, f"Not sent: {exc}") from exc
     if channel == "voice":
-        if not can_place(now, 1):
-            raise ManualRefused(
-                "OUTSIDE_CALL_HOURS", "Grace only calls during her calling hours. Try again then."
-            )
         if caller is None or not getattr(caller, "can_call", lambda: True)():
             raise ManualRefused("NO_VOICE_PROVIDER", "Grace is not set up to call.")
 
