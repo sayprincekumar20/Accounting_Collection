@@ -184,24 +184,20 @@ describe("Manual reminder from Contact (review, then send)", () => {
     expect(posts[0]!.body["confirm_warnings"]).toBe(true);
   });
 
-  it("Call: Grace calls about the ticked invoices after the review; outside calling hours it cannot start", async () => {
+  it("Call: Grace calls about the ticked invoices after the review, at any time", async () => {
     sendReply = {
       status: 200,
       body: { result: "STARTED", message: "Grace is calling the client now." },
     };
+    preview = { ...preview, can_call_now: false }; // ignored: manual calls follow no calling hours
     mount();
     fireEvent.click(screen.getByRole("button", { name: /^Call$/ }));
+    expect(document.body.textContent).not.toContain("Grace only calls");
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
     expect(document.body.textContent).toContain("Call with Grace to 639108278710");
     fireEvent.click(screen.getByRole("button", { name: "Call now" }));
     await screen.findByText("Grace is calling the client now.");
     expect(posts[0]!.body["channel"]).toBe("voice");
-    cleanup();
-    preview = { ...preview, can_call_now: false };
-    mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Call$/ }));
-    expect(await screen.findByText(/Grace only calls Monday to Friday/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Review" })).toHaveProperty("disabled", true);
   });
 
   it("when the backend refuses, the reason is shown and nothing is claimed as sent", async () => {

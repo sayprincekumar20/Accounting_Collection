@@ -26,7 +26,6 @@ interface Preview {
   total: number;
   overdue: number;
   warnings: { kind: string; text: string }[];
-  can_call_now: boolean;
 }
 
 const NAME: Record<ContactChannel, string> = {
@@ -86,7 +85,6 @@ export function ManualContactPanel({
   const excluded = data.invoices.filter((i) => unticked.has(key(i))).map((i) => i.number);
   const to =
     isCall || channel !== "email" ? data.phone || client.phone : data.email || client.email;
-  const callClosed = isCall && !data.can_call_now;
 
   async function send() {
     const who = getHandlerName();
@@ -237,14 +235,9 @@ export function ManualContactPanel({
         {chosen.length} of {data.invoices.length} invoices ·{" "}
         <span className="font-semibold tabular-nums">{money(total)}</span>
       </p>
-      {callClosed ? (
-        <p className="text-xs text-warning-strong">
-          Grace only calls Monday to Friday, 12:00 to 18:00. Try again then.
-        </p>
-      ) : null}
       <button
         type="button"
-        disabled={!chosen.length || callClosed}
+        disabled={!chosen.length}
         onClick={() => setStep("review")}
         className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-40"
       >

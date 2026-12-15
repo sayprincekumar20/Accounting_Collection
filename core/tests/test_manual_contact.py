@@ -185,11 +185,15 @@ def test_a_stuck_manual_row_is_never_handed_back_to_the_automation(world):
 # Guards
 
 
-def test_outside_graces_calling_hours_a_manual_call_is_refused(world):
+def test_a_manual_call_or_text_can_be_made_at_any_time(world):
+    """Manual contacts follow no schedule or calling hours (Prince, 15 Dec): 10 PM on a Wednesday, and a Sunday."""
     caller = Caller()
-    with pytest.raises(mc.ManualRefused) as exc:
-        send(world, channel="voice", caller=caller, now=WED_10PM)
-    assert exc.value.code == "OUTSIDE_CALL_HOURS" and caller.calls == [] and manual_rows(world[0]) == []
+    assert send(world, channel="voice", caller=caller, now=WED_10PM)["result"] == "STARTED"
+    sunday = datetime(2026, 12, 20, 21, 0, tzinfo=MNL).astimezone(UTC)
+    assert send(world, channel="voice", caller=caller, now=sunday)["result"] == "STARTED"
+    assert send(world, channel="sms", now=sunday)["result"] == "SENT"
+    assert len(caller.calls) == 2
+    assert mc.preview(world[0], world[1], CLIENT, [], sunday)["can_call_now"] is True
 
 
 def test_the_kill_switch_and_the_live_switch_stop_manual_contacts(world):
