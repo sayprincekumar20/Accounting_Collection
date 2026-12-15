@@ -14,6 +14,8 @@ export interface LatestStatement {
   source?: string;
   /** The copy in Google Drive ("" when not uploaded). */
   drive_file_id?: string;
+  /** The last PDF approved before this week (null when there is none). */
+  previous?: LatestStatement | null;
 }
 /** A statement that went out with a sent reminder: what the customer really received. */
 export interface ReceivedStatement extends LatestStatement {

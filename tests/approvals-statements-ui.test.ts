@@ -142,6 +142,40 @@ describe("Collection Approvals: statement preview and confirmation", () => {
     expect(await screen.findByText("Confirm this PDF")).toBeTruthy();
   });
 
+  it("next to the current PDF, the last one approved before this week is shown and opens that file", async () => {
+    mode = "core";
+    latest = [
+      {
+        id: 6, client_id: CLIENT_ID, version: 3, confirmed_by: "prince", confirmed_at: "2026-12-14T08:18:00Z", total: "116.44", as_of: "12/14/2026",
+        previous: { id: 4, client_id: CLIENT_ID, version: 2, confirmed_by: "Ana", confirmed_at: "2026-12-11T05:38:00Z", total: "166.44", as_of: "12/11/2026" },
+      },
+    ]; // prettier-ignore
+    await mount();
+    const prev = await screen.findByText(/Previous PDF:/);
+    expect(prev.textContent).toContain("As of 12/11/2026");
+    expect(prev.textContent).toContain("PHP 166.44");
+    expect(prev.textContent).toContain("approved by Ana, Dec 11");
+    expect(prev.closest("a")!.getAttribute("href")).toBe("/api/statements?file=4");
+    expect(
+      screen
+        .getByText(/PDF for texts and calls:/)
+        .closest("a")!
+        .getAttribute("href"),
+    ).toBe("/api/statements?file=6");
+  });
+
+  it("a client not approved this week still shows its previous PDF", async () => {
+    mode = "core";
+    items = [client()];
+    const old = { id: 4, client_id: CLIENT_ID, version: 2, confirmed_by: "Ana", confirmed_at: "2026-12-11T05:38:00Z", total: "166.44", as_of: "12/11/2026" }; // prettier-ignore
+    latest = [{ ...old, previous: old }];
+    render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Page)));
+    expect((await screen.findByText(/Previous PDF:/)).closest("a")!.getAttribute("href")).toBe(
+      "/api/statements?file=4",
+    );
+    expect(screen.queryByText(/PDF for texts and calls:/)).toBeNull();
+  });
+
   it("a client that is not approved yet can be previewed but not confirmed", async () => {
     mode = "core";
     items = [client()];
