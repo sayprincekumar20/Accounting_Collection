@@ -58,8 +58,10 @@ import { Route as ApiGmailThreadsListRouteImport } from './routes/api/gmail-thre
 import { Route as ApiGooglePickerConfigRouteImport } from './routes/api/google-picker-config'
 import { Route as ApiInsightsRouteImport } from './routes/api/insights'
 import { Route as ApiIssueHistoryRouteImport } from './routes/api/issue-history'
+import { Route as ApiManualContactRouteImport } from './routes/api/manual-contact'
 import { Route as ApiNotificationsRouteImport } from './routes/api/notifications'
 import { Route as ApiPeriodReportRouteImport } from './routes/api/period-report'
+import { Route as ApiPromiseCancelRouteImport } from './routes/api/promise-cancel'
 import { Route as ApiPromiseHistoryRouteImport } from './routes/api/promise-history'
 import { Route as ApiPromisesBoardRouteImport } from './routes/api/promises-board'
 import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-queue-list'
@@ -354,6 +356,11 @@ const ApiIssueHistoryRoute = ApiIssueHistoryRouteImport.update({
   path: '/api/issue-history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiManualContactRoute = ApiManualContactRouteImport.update({
+  id: '/api/manual-contact',
+  path: '/api/manual-contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
   id: '/api/notifications',
   path: '/api/notifications',
@@ -362,6 +369,11 @@ const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
 const ApiPeriodReportRoute = ApiPeriodReportRouteImport.update({
   id: '/api/period-report',
   path: '/api/period-report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPromiseCancelRoute = ApiPromiseCancelRouteImport.update({
+  id: '/api/promise-cancel',
+  path: '/api/promise-cancel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPromiseHistoryRoute = ApiPromiseHistoryRouteImport.update({
@@ -661,8 +673,10 @@ export interface FileRoutesByFullPath {
   '/api/google-picker-config': typeof ApiGooglePickerConfigRoute
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
+  '/api/manual-contact': typeof ApiManualContactRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/period-report': typeof ApiPeriodReportRoute
+  '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -762,8 +776,10 @@ export interface FileRoutesByTo {
   '/api/google-picker-config': typeof ApiGooglePickerConfigRoute
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
+  '/api/manual-contact': typeof ApiManualContactRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/period-report': typeof ApiPeriodReportRoute
+  '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -864,8 +880,10 @@ export interface FileRoutesById {
   '/api/google-picker-config': typeof ApiGooglePickerConfigRoute
   '/api/insights': typeof ApiInsightsRoute
   '/api/issue-history': typeof ApiIssueHistoryRoute
+  '/api/manual-contact': typeof ApiManualContactRoute
   '/api/notifications': typeof ApiNotificationsRoute
   '/api/period-report': typeof ApiPeriodReportRoute
+  '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
@@ -967,8 +985,10 @@ export interface FileRouteTypes {
     | '/api/google-picker-config'
     | '/api/insights'
     | '/api/issue-history'
+    | '/api/manual-contact'
     | '/api/notifications'
     | '/api/period-report'
+    | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1068,8 +1088,10 @@ export interface FileRouteTypes {
     | '/api/google-picker-config'
     | '/api/insights'
     | '/api/issue-history'
+    | '/api/manual-contact'
     | '/api/notifications'
     | '/api/period-report'
+    | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1169,8 +1191,10 @@ export interface FileRouteTypes {
     | '/api/google-picker-config'
     | '/api/insights'
     | '/api/issue-history'
+    | '/api/manual-contact'
     | '/api/notifications'
     | '/api/period-report'
+    | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
     | '/api/reminder-queue-list'
@@ -1271,8 +1295,10 @@ export interface RootRouteChildren {
   ApiGooglePickerConfigRoute: typeof ApiGooglePickerConfigRoute
   ApiInsightsRoute: typeof ApiInsightsRoute
   ApiIssueHistoryRoute: typeof ApiIssueHistoryRoute
+  ApiManualContactRoute: typeof ApiManualContactRoute
   ApiNotificationsRoute: typeof ApiNotificationsRoute
   ApiPeriodReportRoute: typeof ApiPeriodReportRoute
+  ApiPromiseCancelRoute: typeof ApiPromiseCancelRoute
   ApiPromiseHistoryRoute: typeof ApiPromiseHistoryRoute
   ApiPromisesBoardRoute: typeof ApiPromisesBoardRoute
   ApiReminderQueueListRoute: typeof ApiReminderQueueListRoute
@@ -1660,6 +1686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIssueHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/manual-contact': {
+      id: '/api/manual-contact'
+      path: '/api/manual-contact'
+      fullPath: '/api/manual-contact'
+      preLoaderRoute: typeof ApiManualContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/notifications': {
       id: '/api/notifications'
       path: '/api/notifications'
@@ -1672,6 +1705,13 @@ declare module '@tanstack/react-router' {
       path: '/api/period-report'
       fullPath: '/api/period-report'
       preLoaderRoute: typeof ApiPeriodReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/promise-cancel': {
+      id: '/api/promise-cancel'
+      path: '/api/promise-cancel'
+      fullPath: '/api/promise-cancel'
+      preLoaderRoute: typeof ApiPromiseCancelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/promise-history': {
@@ -2118,8 +2158,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGooglePickerConfigRoute: ApiGooglePickerConfigRoute,
   ApiInsightsRoute: ApiInsightsRoute,
   ApiIssueHistoryRoute: ApiIssueHistoryRoute,
+  ApiManualContactRoute: ApiManualContactRoute,
   ApiNotificationsRoute: ApiNotificationsRoute,
   ApiPeriodReportRoute: ApiPeriodReportRoute,
+  ApiPromiseCancelRoute: ApiPromiseCancelRoute,
   ApiPromiseHistoryRoute: ApiPromiseHistoryRoute,
   ApiPromisesBoardRoute: ApiPromisesBoardRoute,
   ApiReminderQueueListRoute: ApiReminderQueueListRoute,
