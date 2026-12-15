@@ -113,7 +113,10 @@ def build_variable_values(
         for i in invoices
         if i.get("rule_due_date") or i.get("due_date")
     )
-    terms = next((str(i["credit_terms"]) for i in invoices if i.get("credit_terms")), "")
+    terms = str(snap.get("credit_terms") or "") or next(
+        (str(i["credit_terms"]) for i in invoices if i.get("credit_terms")), ""
+    )
+    limit = float(snap.get("credit_limit") or 0)
     person = str(snap.get("person") or "")
     return {
         "greeting": greeting_for(person),
@@ -126,7 +129,8 @@ def build_variable_values(
         "invoice_list": "\n".join(lines),
         "due_date": short_date(dues[0]) if dues else "",
         "credit_terms": terms or "not on file",
-        "credit_limit": "not on file",  # core does not sync the credit limit; Grace must not state one
+        # The payer's credit limit from Zoho CRM (Prince, 15 Dec); "not on file" when Zoho has none.
+        "credit_limit": f"PHP {money(limit)}" if limit > 0 else "not on file",
         "today_date": long_date(today),
         "today_plus10": long_date(today + timedelta(days=10)),
         "date_reference_table": reference_table(today),
