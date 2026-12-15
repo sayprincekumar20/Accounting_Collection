@@ -104,6 +104,35 @@ def _not_delivered(channel: str, code: str) -> str:
     return f"Not delivered: {name} error {code or 'unknown'}"
 
 
+_CALL_STATUS = {
+    "CALLING": "calling",
+    "LOCKED": "answered",
+    "CALL_NOT_REACHED": "not_reached",
+    "FAILED": "failed",
+}
+
+
+def _manual_event(att: ReminderAttempt, q: ReminderQueue, version: int | None) -> dict[str, Any]:
+    """A manual contact as AR's own entry: who, which invoices, the PDF, and what happened to it."""
+    snap = q.invoice_snapshot or {}
+    numbers = [str(i.get("number")) for i in snap.get("invoices", [])]
+    total = float(snap.get("total") or 0)
+    if att.channel == "voice":
+        text = f"Manual call with Grace for {', '.join(numbers)} (PHP {total:,.2f})"
+        status = _CALL_STATUS.get(q.status, "failed" if att.outcome == "FAILED" else "calling")
+    else:
+        text = att.message_text or ""
+        status = "delivered" if q.status == "DELIVERED" else _SEND_STATUS.get(att.outcome, "failed")
+        if q.status == "FAILED":
+            status = "failed"
+    return _event(
+        att.finished_at or att.started_at, "ar", att.channel, "ar", text, status, f"a{att.id}",
+        sent_by=q.requested_by or "", manual=True, invoices=numbers, total=total, statement_version=version,
+        statement_id=q.statement_id, error=att.error_text or (q.reason if q.status == "FAILED" else "") or "",
+        client_id=q.group_key,
+    )  # fmt: skip
+
+
 def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, Any]]]:
     """All events, grouped by company key (only the given keys when set)."""
     by: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -173,10 +202,17 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
         select(ReminderAttempt, ReminderQueue, Statement.version)
         .join(ReminderQueue, ReminderQueue.id == ReminderAttempt.queue_id)
         .outerjoin(Statement, Statement.id == ReminderQueue.statement_id)
-        .where(ReminderAttempt.dry_run.is_(False), ReminderAttempt.channel != "voice")
+        .where(
+            ReminderAttempt.dry_run.is_(False),
+            (ReminderAttempt.channel != "voice") | ReminderQueue.manual.is_(True),
+        )
     )
     for att, q, version in rows:
         key = company_key(q.group_key)
+        if q.manual:  # AR's manual text or call from Clients -> Contact
+            if want(key):
+                by[key].append(_manual_event(att, q, version))
+            continue
         if not want(key) or att.outcome not in _SEND_STATUS:
             continue
         payer = str((q.invoice_snapshot or {}).get("payer") or "")
@@ -211,7 +247,9 @@ def _load_followups(session: Session, by: dict[str, list[dict[str, Any]]], want:
     queues = list(
         session.scalars(
             select(ReminderQueue).where(
-                ReminderQueue.kind == "CALL", ReminderQueue.status == "CALL_NOT_REACHED"
+                ReminderQueue.kind == "CALL",
+                ReminderQueue.status == "CALL_NOT_REACHED",
+                ReminderQueue.manual.is_(False),
             )
         )
     )

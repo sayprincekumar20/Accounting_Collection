@@ -22,6 +22,7 @@ def detect_silence(session: Session, now: datetime) -> dict[str, Any]:
         select(ReminderQueue).where(
             ReminderQueue.kind == "TEXT",
             ReminderQueue.shadow.is_(False),
+            ReminderQueue.manual.is_(False),
             ReminderQueue.status.in_(("SENT", "DELIVERED")),
             ReminderQueue.sent_at <= now - timedelta(days=3),
             ReminderQueue.sent_at >= now - timedelta(days=LOOKBACK_DAYS),

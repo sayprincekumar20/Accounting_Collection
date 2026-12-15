@@ -495,3 +495,23 @@ def test_a_bounced_email_is_not_used_so_the_reminder_goes_by_viber(db):
     db.commit()
     build(db)
     assert rows(db)[("TEXT", "PENDING")].channel == "viber"
+
+
+def test_a_manual_contact_this_week_does_not_stop_the_automations_text_and_call(db):
+    """AR texted the client by hand (Clients -> Contact): the weekly reminder is still built, and the manual row is left
+    as it is (Prince, 15 Dec)."""
+    seed(db)
+    build(db)
+    auto = rows(db)
+    key = auto[("TEXT", "PENDING")].group_key
+    cycle_id = auto[("TEXT", "PENDING")].cycle_id
+    db.query(ReminderEvent).delete()
+    db.query(ReminderQueue).delete()
+    db.add(ReminderQueue(cycle_id=cycle_id, group_key=key, kind="TEXT", channel="sms", status="SENT", manual=True,
+                         requested_by="Ana"))  # fmt: skip
+    db.commit()
+    build(db)
+    got = db.scalars(select(ReminderQueue).where(ReminderQueue.manual.is_(False))).all()
+    assert sorted((r.kind, r.status) for r in got) == [("CALL", "PENDING"), ("TEXT", "PENDING")]
+    manual = db.scalars(select(ReminderQueue).where(ReminderQueue.manual.is_(True))).one()
+    assert manual.status == "SENT"

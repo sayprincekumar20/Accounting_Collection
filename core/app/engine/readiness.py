@@ -41,7 +41,9 @@ def _cycle_problems(session: Session, cycle: EngineCycle) -> list[str]:
     problems = []
     bad = session.scalars(
         select(ReminderQueue.status).where(
-            ReminderQueue.cycle_id == cycle.id, ReminderQueue.status.in_(BAD_ROW_STATUSES)
+            ReminderQueue.cycle_id == cycle.id,
+            ReminderQueue.status.in_(BAD_ROW_STATUSES),
+            ReminderQueue.manual.is_(False),
         )
     ).all()
     if bad:

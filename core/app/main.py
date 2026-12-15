@@ -19,6 +19,7 @@ from app.api import (
     health,
     issues,
     logs,
+    manual_contact,
     reports,
     sales_team,
     statements,
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(engine.router)
     app.include_router(reports.router)
     app.include_router(whatsapp_api.router)
+    app.include_router(manual_contact.router)
     return app
 
 

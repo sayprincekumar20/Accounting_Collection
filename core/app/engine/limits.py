@@ -68,7 +68,9 @@ def _why(row: ReminderQueue, day: date) -> dict[str, Any]:
 
 def release_quota_waiters(session: Session) -> int:
     """The next morning: every WAITING_QUOTA row goes back to PENDING, ahead of the new rows."""
-    rows = session.scalars(select(ReminderQueue).where(ReminderQueue.status == "WAITING_QUOTA")).all()
+    rows = session.scalars(
+        select(ReminderQueue).where(ReminderQueue.status == "WAITING_QUOTA", ReminderQueue.manual.is_(False))
+    ).all()
     for r in rows:
         r.status, r.reason_code, r.reason, r.priority = "PENDING", None, None, FIRST + r.priority
         session.add(

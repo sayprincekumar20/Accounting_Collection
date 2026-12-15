@@ -202,7 +202,9 @@ def build_cycle(
     # day, so the latest is what was approved; an older one is a fallback when approving made none (e.g. statements
     # were switched off). Only clients approved this week get reminders at all (Prince, 14 Dec).
     statements: dict[str, Statement] = {}
-    for st in session.scalars(select(Statement).order_by(Statement.confirmed_at)):
+    for st in session.scalars(
+        select(Statement).where(Statement.source != "manual").order_by(Statement.confirmed_at)
+    ):
         statements[st.company_key] = st
     cycle = session.scalar(select(EngineCycle).where(EngineCycle.start_at == start))
     if cycle is None:
@@ -222,7 +224,11 @@ def build_cycle(
     existing = (
         {
             (r.group_key, r.kind): r
-            for r in session.scalars(select(ReminderQueue).where(ReminderQueue.cycle_id == cycle.id))
+            for r in session.scalars(
+                select(ReminderQueue).where(
+                    ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False)
+                )
+            )
         }
         if cycle
         else {}

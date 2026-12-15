@@ -35,7 +35,7 @@ def weekly_rows(session: Session, cycle_id: int, today: date | None = None) -> l
     groups: dict[str, dict[str, ReminderQueue]] = {}
     for r in session.scalars(
         select(ReminderQueue)
-        .where(ReminderQueue.cycle_id == cycle_id)
+        .where(ReminderQueue.cycle_id == cycle_id, ReminderQueue.manual.is_(False))
         .order_by(ReminderQueue.priority, ReminderQueue.id)
     ):
         groups.setdefault(r.group_key, {})[r.kind] = r

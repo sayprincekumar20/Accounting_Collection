@@ -53,8 +53,8 @@ def _status_today(inv: dict[str, Any], today_iso: str) -> str:
     return "CURRENT"
 
 
-def statement_data(row: dict[str, Any], excluded: list[str] | None, today_iso: str) -> dict[str, Any]:
-    """The statement of one client for `today_iso` (Manila, YYYY-MM-DD), without the unticked invoices."""
+def selected_invoices(row: dict[str, Any], excluded: list[str] | None) -> list[dict[str, Any]]:
+    """Every open invoice of one client (its branch name in `_branch`), without the unticked ones, oldest first."""
     full = restore(
         parse_json(row.get("branches_data"), []), parse_json(row.get("excluded_invoices_data"), [])
     )
@@ -63,9 +63,19 @@ def statement_data(row: dict[str, Any], excluded: list[str] | None, today_iso: s
     for branch in kept:
         for inv in parse_json(branch.get("invoice_details"), []):
             invoices.append({**inv, "_branch": s(branch.get("branch_name"))})
+    invoices.sort(key=_sort_key)
+    return invoices
+
+
+def invoice_status(inv: dict[str, Any], today_iso: str) -> str:
+    return _status_today(inv, today_iso)
+
+
+def statement_data(row: dict[str, Any], excluded: list[str] | None, today_iso: str) -> dict[str, Any]:
+    """The statement of one client for `today_iso` (Manila, YYYY-MM-DD), without the unticked invoices."""
+    invoices = selected_invoices(row, excluded)
     if not invoices:
         raise ValueError("no invoices to show on the statement")
-    invoices.sort(key=_sort_key)
     rows = []
     overdue = 0.0
     current = 0.0

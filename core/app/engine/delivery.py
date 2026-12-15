@@ -167,6 +167,11 @@ def fallback(session: Session, row: ReminderQueue, code: str) -> str:
 
 
 def _fallback(session: Session, row: ReminderQueue, code: str) -> str:
+    if row.manual:  # AR chose this channel: no other channel is tried by itself
+        row.status, row.reason_code, row.reason = "FAILED", code[:40], f"{row.channel} failed ({code})"
+        _event(session, row, "FAILED", code[:40])
+        session.commit()
+        return "FAILED"
     prior = _attempts(session, row)
     tried = {a.channel for a in prior} | {row.channel}
     primary = (
@@ -235,7 +240,10 @@ def deliver_text(
         channel=channel, to=to, text=text, statement=statement, ref=f"{row.id}-{len(prior) + 1}", **extra
     )
     if res.outcome == "BLOCKED":
-        row.status, row.claimed_at = "PENDING", None
+        if row.manual:  # nothing is queued for later: AR sees why and decides
+            row.status, row.reason_code, row.reason = "FAILED", res.error_code, (res.error_text or "")[:300]
+        else:
+            row.status, row.claimed_at = "PENDING", None
         _event(session, row, "BLOCKED", res.error_code, error=res.error_text)
         session.commit()
         return "BLOCKED"
@@ -271,7 +279,7 @@ def deliver_text(
         _event(session, row, "UNKNOWN", res.error_code)
         session.commit()
         return "UNKNOWN"
-    if res.outcome == "RETRY":
+    if res.outcome == "RETRY" and not row.manual:  # manual contacts are never retried (Prince, 15 Dec)
         tries = sum(1 for a in prior if a.outcome == "RETRY" and a.channel == channel)
         if tries < len(RETRY_WAITS):
             row.status, row.scheduled_for, row.claimed_at = "PENDING", now + RETRY_WAITS[tries], None
@@ -362,6 +370,9 @@ def reclaim_stuck(session: Session, now: datetime) -> dict[str, int]:
             r.status, r.reason_code = "UNKNOWN", "WORKER_CRASH"
             _event(session, r, "UNKNOWN", "WORKER_CRASH")
             out["unknown"] += 1
+        elif r.manual:  # a manual contact is never sent again by itself
+            r.status, r.reason_code, r.reason = "FAILED", "WORKER_CRASH", "not sent: try again from Clients"
+            _event(session, r, "FAILED", "WORKER_CRASH")
         else:
             r.status, r.claimed_at = "PENDING", None
             _event(session, r, "RECLAIMED", "WORKER_CRASH")
@@ -401,7 +412,7 @@ def release_batch(
     due = session.scalars(
         select(ReminderQueue)
         .where(
-            ReminderQueue.kind == "TEXT", ReminderQueue.status == "PENDING",
+            ReminderQueue.kind == "TEXT", ReminderQueue.status == "PENDING", ReminderQueue.manual.is_(False),
             (ReminderQueue.scheduled_for.is_(None)) | (ReminderQueue.scheduled_for <= now),
         )
         .order_by(ReminderQueue.priority, ReminderQueue.id)

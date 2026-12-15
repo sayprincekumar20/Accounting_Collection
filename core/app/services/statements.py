@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -56,14 +56,23 @@ def confirm_statement(
     """Confirm exactly what was previewed. Returns (statement, created); the same content twice on one day is a no-op."""
     if expected_hash and expected_hash != data["content_hash"]:
         raise StatementChanged("The invoices changed after the preview was made: preview it again.")
+    # A manual PDF (Clients -> Contact) is compared with manual ones only, and an approved one with approved ones, so
+    # a manual PDF never stands in for, or replaces, the PDF Accounting approved for the automation (Prince, 15 Dec).
+    same_kind = Statement.source == "manual" if source == "manual" else Statement.source != "manual"
     latest = session.scalars(
-        select(Statement).where(Statement.client_id == client_id).order_by(Statement.version.desc()).limit(1)
+        select(Statement)
+        .where(Statement.client_id == client_id, same_kind)
+        .order_by(Statement.version.desc())
+        .limit(1)
     ).first()
+    last_version = (
+        session.scalar(select(func.max(Statement.version)).where(Statement.client_id == client_id)) or 0
+    )
     # Same invoices on the same day: nothing new. A later day makes a new version, so the PDF says "As of" the day
     # Accounting approved or confirmed it (Prince, 14 Dec).
     if latest is not None and latest.content_hash == data["content_hash"] and latest.as_of == data["as_of"]:
         return latest, False
-    version = (latest.version if latest else 0) + 1
+    version = last_version + 1
     pdf = render_statement(data, preview=False)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", data["client_name"]).strip("-")[:60] or "client"
     key = f"{slug}/{slug}-v{version}-{hashlib.sha256(pdf).hexdigest()[:10]}.pdf"

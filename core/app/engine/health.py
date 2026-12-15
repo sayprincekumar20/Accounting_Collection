@@ -97,7 +97,9 @@ def _stuck(session: Session, now: datetime) -> list[Finding]:
                "Check the provider before anything is resent.")
         )  # fmt: skip
     today = now.astimezone(ZoneInfo("Asia/Manila")).replace(hour=0, minute=0, second=0, microsecond=0)
-    old = session.scalars(select(ReminderQueue).where(ReminderQueue.status == "WAITING_QUOTA")).all()
+    old = session.scalars(
+        select(ReminderQueue).where(ReminderQueue.status == "WAITING_QUOTA", ReminderQueue.manual.is_(False))
+    ).all()
     stale = 0
     for r in old:
         since = session.scalar(
