@@ -115,6 +115,27 @@ describe("computeInsights (mock data)", () => {
   it("promise pipeline: this week", () => {
     expect(r.pipeline.this_week).toEqual({ clients: 1, amount: 6000 });
   });
+  it("a cancelled promise is not a promise: no pipeline, no promised share, no funnel step (Prince, 15 Dec)", () => {
+    const cancelled = [
+      { client_id: "A Co___a", promise_date: "2026-11-13", status: "open", timestamp: "2026-11-10T01:00:00Z" },
+      { client_id: "B Co___b", promise_date: "2026-11-18", status: "cancelled", timestamp: "2026-11-11T01:00:00Z" },
+      { client_id: "A Co___a", promise_date: "2026-11-20", status: "cancelled", timestamp: "2026-11-11T01:30:00Z" },
+    ]; // prettier-ignore
+    const x = computeInsights(clients, cancelled, [], [], [], [], now);
+    // A's newest promise was cancelled, so its earlier open one (13 Nov) still stands; B has none.
+    expect(x.pipeline.this_week).toEqual({ clients: 1, amount: 6000 });
+    expect(x.pipeline.next_week).toEqual({ clients: 0, amount: 0 });
+    const by = Object.fromEntries(x.aging.map((a) => [a.bucket, a]));
+    expect(by["31-60 days"]).toMatchObject({ promised: 0 });
+  });
+  it("kept and broken follow the backend's status when it has one", () => {
+    const done = [
+      { client_id: "A Co___a", promise_date: "2026-11-05", status: "kept", timestamp: "2026-11-01T01:00:00Z" },
+      { client_id: "B Co___b", promise_date: "2026-11-06", status: "broken", timestamp: "2026-11-01T01:00:00Z" },
+    ]; // prettier-ignore
+    const x = computeInsights(clients, done, [], [], [], [], now);
+    expect([x.pipeline.kept, x.pipeline.broken]).toEqual([1, 1]);
+  });
   it("escalations by type exclude system rows", () => {
     expect(r.escalations.find((e) => e.type === "Paid claim")).toMatchObject({ open: 1 });
     expect(r.escalations.reduce((t, e) => t + e.open + e.in_progress + e.done, 0)).toBe(1);

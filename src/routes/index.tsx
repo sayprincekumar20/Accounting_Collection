@@ -331,9 +331,11 @@ function Overview() {
     promise_date: string;
     client_id?: string;
     recorded_at?: string;
+    status?: string;
   };
   const promisesAll = ((data?.promises ?? []) as PromiseLite[]).filter(
     (p) =>
+      p.status !== "cancelled" && // a cancelled promise (wrong or test) is no promise
       (!channelFilter || String(p.channel || "").toLowerCase() === channelFilter) &&
       matchesLogFilters(
         { name: p.client_name || p.client_id || "", lastActivity: p.recorded_at },
