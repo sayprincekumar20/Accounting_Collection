@@ -126,3 +126,12 @@ def test_phone_is_normalised_to_e164(raw, e164):
 def test_a_number_that_is_not_a_philippine_mobile_is_refused(bad):
     with pytest.raises(ValueError):
         vapi_number(bad)
+
+
+def test_grace_is_given_the_credit_limit_and_terms_from_zoho(  # Prince, 15 Dec
+):
+    s = snap(credit_terms="") | {"credit_limit": 2000, "credit_terms": "Net 30"}
+    v = vals(s)
+    assert v["credit_limit"] == "PHP 2,000.00" and v["credit_terms"] == "Net 30"
+    assert vals(snap() | {"credit_limit": None})["credit_limit"] == "not on file"
+    assert vals(snap() | {"credit_limit": 0})["credit_limit"] == "not on file"

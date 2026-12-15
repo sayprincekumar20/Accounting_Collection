@@ -515,3 +515,13 @@ def test_a_manual_contact_this_week_does_not_stop_the_automations_text_and_call(
     assert sorted((r.kind, r.status) for r in got) == [("CALL", "PENDING"), ("TEXT", "PENDING")]
     manual = db.scalars(select(ReminderQueue).where(ReminderQueue.manual.is_(True))).one()
     assert manual.status == "SENT"
+
+
+def test_the_reminder_snapshot_carries_the_payers_credit_limit_and_terms_for_grace(db):
+    seed(db)
+    acct = db.get(CrmAccount, "p")
+    acct.credit_limit, acct.credit_terms = 50000, "Net 30"
+    db.commit()
+    build(db)
+    snap = rows(db)[("CALL", "PENDING")].invoice_snapshot
+    assert snap["credit_limit"] == 50000 and snap["credit_terms"] == "Net 30"

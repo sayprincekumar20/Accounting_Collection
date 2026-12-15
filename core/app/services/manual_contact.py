@@ -137,7 +137,7 @@ def _snapshot(sel: Selection) -> dict[str, Any]:
         "email": s(row.get("email")), "branch_count": len({i["branch"] for i in sel.invoices}), "invoices": invoices,
         "total": round(sum(i["balance"] for i in sel.invoices), 2),
         "overdue_total": round(sum(i["balance"] for i in sel.invoices if i["status"] == "OVERDUE"), 2),
-        "manual": True,
+        "credit_limit": row.get("credit_limit"), "credit_terms": s(row.get("credit_terms")), "manual": True,
     }  # fmt: skip
 
 

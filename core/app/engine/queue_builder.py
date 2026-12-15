@@ -22,6 +22,7 @@ from app.engine.escalation_pause import REASON, escalated_keys
 from app.engine.source import load_inputs
 from app.models import (
     Approval,
+    CrmAccount,
     EngineCycle,
     Promise,
     ReminderEvent,
@@ -122,7 +123,12 @@ def _decide(
     return "PENDING", "", ""
 
 
-def _snapshot(g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], today: str) -> dict[str, Any]:
+def _snapshot(
+    g: Group,
+    approved: list[tuple[InvoiceIn, dict[str, bool]]],
+    today: str,
+    credit: tuple[float | None, str] = (None, ""),
+) -> dict[str, Any]:
     if not approved:
         return {}
     invoices = [
@@ -139,6 +145,7 @@ def _snapshot(g: Group, approved: list[tuple[InvoiceIn, dict[str, bool]]], today
         "branch_count": g.branch_count, "invoices": invoices,
         "total": round(sum(x["balance"] for x in invoices), 2),
         "overdue_total": round(sum(x["balance"] for x in invoices if x["overdue"]), 2),
+        "credit_limit": credit[0], "credit_terms": credit[1],
     }  # fmt: skip
 
 
@@ -149,6 +156,7 @@ def _desired(
     today: str,
     plan: tuple[date | None, str] = (None, ""),
     statement_id: int | None = None,
+    credit: tuple[float | None, str] = (None, ""),
 ) -> list[dict[str, Any]]:
     status, code, reason = decision
     live = status in ("PENDING", "WAITING_SCHEDULE", "SUPPRESSED")  # approved path
@@ -161,7 +169,7 @@ def _desired(
         kinds.append("TEXT")
     if g.mobile and (not live or any(f["call"] for _, f in approved)):
         kinds.append("CALL")
-    snap = _snapshot(g, approved, today) if live else {}
+    snap = _snapshot(g, approved, today, credit) if live else {}
     text_channel = choose_channel(g.mobile, g.email, overdue_total=g.overdue_total(today))
     base = {
         "group_key": g.key, "old_client_id": next((i.old_client_id for i in g.invoices if i.old_client_id), None),
@@ -233,6 +241,13 @@ def build_cycle(
         if cycle
         else {}
     )
+    # The payer's credit limit and terms from Zoho CRM, for Grace (Prince, 15 Dec).
+    credit = {
+        a.zoho_id: (float(a.credit_limit) if a.credit_limit is not None else None, a.credit_terms or "")
+        for a in session.scalars(
+            select(CrmAccount).where(CrmAccount.zoho_id.in_({g.payer_id for g in result.groups}))
+        )
+    }
     created = updated = frozen = 0
     by_status: dict[str, int] = {}
     seen: set[tuple[str, str]] = set()
@@ -256,6 +271,7 @@ def build_cycle(
             today,
             plan,
             _statement_for(approved, statements),
+            credit.get(g.payer_id, (None, "")),
         ):
             key = (want["group_key"], want["kind"])
             seen.add(key)

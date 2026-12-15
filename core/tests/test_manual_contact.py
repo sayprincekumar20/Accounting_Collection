@@ -58,7 +58,8 @@ class Caller:
 
 @pytest.fixture()
 def world(db, tmp_path):
-    row = clients_table()[0] | {"phone": "639171234567", "email": "ar@example.com", "contact_person": "Rishi"}
+    row = clients_table()[0] | {"phone": "639171234567", "email": "ar@example.com", "contact_person": "Rishi",
+                                "credit_limit": 2000.0, "credit_terms": "Net 30"}  # fmt: skip
     tables = FakeTables({"clients": [row]})
     store = LocalStatementStore(str(tmp_path))
     settings = Settings(outbound_enabled=True, statements_dir=str(tmp_path))
@@ -163,6 +164,8 @@ def test_a_manual_call_not_reached_is_not_called_again_by_itself(world):
     caller = Caller()
     assert send(world, channel="voice", caller=caller)["result"] == "STARTED"
     assert caller.calls[0]["variables"]["trigger_source"] == "MANUAL"
+    assert caller.calls[0]["variables"]["credit_limit"] == "PHP 2,000.00"
+    assert caller.calls[0]["variables"]["credit_terms"] == "Net 30"
     apply_call_report(
         db, settings, call_id="c1", ended_reason="customer-did-not-answer", transcript="", now=WED_1PM
     )
