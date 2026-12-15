@@ -56,6 +56,10 @@ beforeEach(() => {
       return j({ week_start: "2026-12-07", days: [{ date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), clients: [{ client: "Alpha", planned_by: "default", text: "PENDING", call: "WAITING_SCHEDULE" }] }], no_day_left: [] }); // prettier-ignore
     if (u.startsWith("/api/channel-counters")) return j({ counters: [] });
     if (u.startsWith("/api/promise-history")) return j({ promises: [] });
+    if (u.startsWith("/api/conversations?channel=whatsapp"))
+      return j({ items: [{ client_id: "W___1", client_name: "Whisky Bar", last: { at: "2026-12-15T01:00:00Z", channel: "whatsapp", author: "client", text: "Paid na po", status: "received" } }] }); // prettier-ignore
+    if (u.startsWith("/api/whatsapp-conversations"))
+      return new Response("Not found", { status: 404 });
     return j({});
   }) as typeof fetch;
 });
@@ -97,5 +101,11 @@ describe("Overview", () => {
     ).toBeTruthy();
     expect(screen.getByText("PHP 2,000.00")).toBeTruthy(); // total outstanding still shown
     expect(screen.queryByText("Could not load overview data.")).toBeNull();
+  });
+
+  it("Latest communications includes WhatsApp, read from the backend's inbox", async () => {
+    mount();
+    expect(await screen.findByText(/Paid na po/)).toBeTruthy();
+    expect(screen.getByText("Whisky Bar")).toBeTruthy();
   });
 });

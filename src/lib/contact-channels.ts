@@ -92,3 +92,22 @@ export function findEmailThread(c: ContactClient, threads: unknown[]): FoundConv
     preview: s(h["lastMessagePreview"]).slice(0, 200),
   };
 }
+
+/** This client's conversation in the backend's inbox (WhatsApp): same company. */
+export function findInboxConversation(
+  c: ContactClient,
+  items: unknown[],
+): FoundConversation | null {
+  const want = companyKey(c.client_id);
+  if (!want) return null;
+  const hit = items
+    .filter((x): x is Row => !!x && typeof x === "object")
+    .find((x) => companyKey(x["client_id"]) === want || s(x["company_key"]) === want);
+  if (!hit) return null;
+  const last = (hit["last"] ?? {}) as Row;
+  return {
+    open: s(hit["client_id"]),
+    lastAt: s(last["at"]),
+    preview: s(last["text"]).slice(0, 200),
+  };
+}

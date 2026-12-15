@@ -104,4 +104,18 @@ describe("week figures from the backend's weekly report", () => {
     });
     expect(weekFigures(null)).toBeNull();
   }); // prettier-ignore
+
+  it("manual contacts (Clients -> Contact) are their own line, 0 for weeks before they existed", async () => {
+    const { weekFigures } = await import("../src/lib/overview-calc");
+    const base = {
+      approvals: { clients: 1, amount: 1 }, texts: { sent: 3 }, calls: { placed: 2, picked_up: 1 },
+      replies: { total: 0 }, promises: 0, collected: { amount: 0 },
+    }; // prettier-ignore
+    const f = weekFigures({
+      week_start: "2026-12-14", week_end: "2026-12-20",
+      summary: { ...base, manual: { texts: 2, calls: 1, failed: 0, not_reached: 0 } }, previous: base,
+    }); // prettier-ignore
+    expect(f?.manual).toEqual({ now: 3, before: 0 });
+    expect(f?.texts).toEqual({ now: 3, before: 3 });
+  });
 });

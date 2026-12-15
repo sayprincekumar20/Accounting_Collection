@@ -7,6 +7,7 @@ import { getHandlerName } from "@/lib/handler-name";
 import {
   channelOptions,
   findEmailThread,
+  findInboxConversation,
   findPhoneConversation,
   normalizePhMobile,
   type ContactChannel,
@@ -34,7 +35,7 @@ const LIST_API: Record<Exclude<ContactChannel, "call">, string> = {
   email: "/api/gmail-threads-list",
   viber: "/api/viber-conversations",
   sms: "/api/sms-conversations",
-  whatsapp: "/api/whatsapp-conversations",
+  whatsapp: "/api/conversations?channel=whatsapp",
 };
 
 const when = (iso: string) =>
@@ -272,7 +273,9 @@ function ChannelPanel({
   const found =
     channel === "email"
       ? findEmailThread(client, (data?.["threads"] as unknown[]) ?? [])
-      : findPhoneConversation(client, (data?.["conversations"] as unknown[]) ?? []);
+      : channel === "whatsapp"
+        ? findInboxConversation(client, (data?.["items"] as unknown[]) ?? [])
+        : findPhoneConversation(client, (data?.["conversations"] as unknown[]) ?? []);
   const href = found ? `${PAGE[channel]}?open=${encodeURIComponent(found.open)}` : PAGE[channel];
 
   const [subject, setSubject] = useState(`Rare Global Food - ${client.client_name}`);
