@@ -1,20 +1,27 @@
-"""Sales Orders (phase 1, read-only): the Finance Hub's window on the RGF Sales Module.
+"""Sales Orders on AR hold: the Finance Hub's window on the RGF Sales Module.
 
 The dashboard server calls these with the service key; this backend calls the Sales API with its own key and passes
-the acting name on. Nothing here changes an order: hold, release and re-check come in phase 2.
-Sales Module rules (approval, margin, credit) stay in the Sales API; this only reads and reshapes.
+the acting name on. The AR team sees the orders the Sales Platform held for an overdue balance and can do two things:
+release one (with a reason) or re-check the balance. Nothing else changes an order (no edit, confirm or void here).
+Sales Module rules stay in the Sales API: an action is sent only when the order's own allowed actions include it.
 """
 
 import re
+import uuid
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.db import get_session
 from app.domain.sales_orders import HELD, map_customer, map_order, unwrap_list, unwrap_one
+from app.models import AuditLog
 from app.sales_client import SalesClient, SalesError, sales_enabled
-from app.security import require_service
+from app.security import acting_user, require_service
 
 router = APIRouter(prefix="/v1/sales", tags=["sales-orders"], dependencies=[Depends(require_service)])
 
@@ -163,3 +170,82 @@ def customers(
     body = _read(_client(settings), "/customers", {"q": q}, _acting(x_acting_user))
     rows, _ = unwrap_list(body)
     return {"items": [map_customer(r) for r in rows]}
+
+
+# The two AR actions, by the name the Sales API uses in an order's allowedOrderActions and in its path.
+ACTIONS = {"release": "release", "recheck-balance": "recheck-balance"}
+
+
+class ReleaseBody(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+
+
+def _order_now(client: SalesClient, order_id: str, user: str) -> dict[str, Any]:
+    raw = unwrap_one(_read(client, f"/orders/{order_id}", None, user))
+    if not raw:
+        raise HTTPException(status_code=404, detail="Not found in the Sales Platform")
+    return map_order(raw)
+
+
+def _act(
+    action: str, order_id: str, body: dict[str, Any], request: Request, session: Session, settings: Settings,
+    user: str,
+) -> dict[str, Any]:  # fmt: skip
+    if not ORDER_ID.match(order_id):
+        raise HTTPException(status_code=400, detail="order id is not valid")
+    client = _client(settings)
+    before = _order_now(client, order_id, user)
+    allowed = before["allowed_actions"]
+    if allowed is not None and action not in allowed:
+        raise HTTPException(
+            status_code=409,
+            detail=f"The Sales Platform does not allow '{action}' on this order now (status: {before['status']})",
+        )
+    key = request.headers.get("idempotency-key") or uuid.uuid4().hex
+    try:
+        client.post(f"/orders/{order_id}/{ACTIONS[action]}", body, user, key[:80])
+    except SalesError as exc:
+        if exc.status in (400, 409, 422):
+            raise HTTPException(status_code=409, detail=f"Sales Platform: {str(exc)[:200]}") from exc
+        if exc.status == 404:
+            raise HTTPException(status_code=404, detail="Not found in the Sales Platform") from exc
+        if exc.status in (401, 403):
+            raise HTTPException(
+                status_code=502, detail="The Sales Platform refused the integration key"
+            ) from exc
+        raise HTTPException(status_code=502, detail=f"Sales Platform: {str(exc)[:150]}") from exc
+    after = _order_now(client, order_id, user)
+    session.add(
+        AuditLog(
+            actor=user, action=f"sales_order.{action}", subject_type="sales_order", subject_id=order_id,
+            detail={"so_number": before["so_number"], "customer": before["customer_name"], **body,
+                    "status_before": before["status"], "status_after": after["status"],
+                    "recheck_status": after["hold"]["recheck_status"]},
+            request_id=getattr(request.state, "request_id", None),
+        )
+    )  # fmt: skip
+    try:
+        session.commit()
+    except SQLAlchemyError:
+        session.rollback()  # the action is done in the Sales Platform; a missing audit line must not hide that
+    return {"order": after, "status_before": before["status"]}
+
+
+@router.post("/orders/{order_id}/release")
+def release(
+    order_id: str, body: ReleaseBody, request: Request, session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings), user: str = Depends(acting_user),
+) -> dict[str, Any]:  # fmt: skip
+    """The AR team releases a held order, giving a reason. The Sales Platform moves it on (Confirmed, or For Approval
+    when it still needs approval) and records who released it."""
+    return _act("release", order_id, {"reason": body.reason.strip()}, request, session, settings, user)
+
+
+@router.post("/orders/{order_id}/recheck-balance")
+def recheck_balance(
+    order_id: str, request: Request, session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings), user: str = Depends(acting_user),
+) -> dict[str, Any]:  # fmt: skip
+    """Asks the Sales Platform to check the customer's balance again; it releases the order itself if the customer
+    has settled."""
+    return _act("recheck-balance", order_id, {}, request, session, settings, user)

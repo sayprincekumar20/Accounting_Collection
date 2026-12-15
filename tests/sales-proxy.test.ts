@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { salesPath, salesView } from "../src/lib/sales-proxy";
-import { longDate, STATUS_LABEL } from "../src/lib/sales-format";
+import { salesAction, salesPath, salesView } from "../src/lib/sales-proxy";
+import { canDo, longDate, pesos, salesDate, STATUS_LABEL } from "../src/lib/sales-format";
 import { groupFor } from "../src/lib/nav-groups";
 
 const CORE = "https://core.example";
@@ -94,11 +94,62 @@ describe("sales page helpers and menu", () => {
     expect(longDate("2026-12-15")).toBe("December 15, 2026");
     expect(longDate("2026-01-05 10:00:00")).toBe("January 5, 2026");
     expect(longDate("")).toBe("—");
-    expect(STATUS_LABEL["held"]).toBe("On hold");
+    expect(STATUS_LABEL["held"]).toBe("On hold (AR)");
+    expect(salesDate("2026-12-09T16:37:00", true)).toBe("9 Dec 2026, 16:37");
+    expect(salesDate("2026-12-10")).toBe("10 Dec 2026");
+    expect(pesos(483066.55)).toBe("₱ 483,066.55");
+    expect(pesos(null)).toBe("—");
   });
-  it("has a Sales Orders entry with On hold and All orders tabs", () => {
+  it("shows Release and Re-check only when the Sales Platform allows them", () => {
+    expect(canDo({ status: "held", allowed_actions: ["release"] }, "release")).toBe(true);
+    expect(canDo({ status: "held", allowed_actions: ["release"] }, "recheck-balance")).toBe(false);
+    expect(canDo({ status: "confirmed", allowed_actions: null }, "release")).toBe(false);
+    expect(canDo({ status: "held", allowed_actions: null }, "recheck-balance")).toBe(true);
+  });
+  it("has one Sales Orders menu entry", () => {
     const g = groupFor("/sales-orders")!;
     expect(g.label).toBe("Sales Orders");
-    expect(g.tabs.map((t) => t.label)).toEqual(["On hold", "All orders"]);
+    expect(g.tabs).toEqual([]);
+  });
+});
+
+describe("sales actions", () => {
+  it("releases with the reason, the person's name and the idempotency key", async () => {
+    answer = () => Response.json({ order: { status: "confirmed" } });
+    const res = await salesAction({
+      action: "release",
+      id: "9001",
+      reason: "  Paid on Dec 14 ",
+      who: "Maria Santos",
+      key: "0b0c-1234-abcd",
+    });
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(`${CORE}/v1/sales/orders/9001/release`);
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ reason: "Paid on Dec 14" });
+    expect(hdr(calls[0]!)["X-Acting-User"]).toBe("Maria%20Santos");
+    expect(hdr(calls[0]!)["Idempotency-Key"]).toBe("0b0c-1234-abcd");
+  });
+  it("re-checks the balance without a body", async () => {
+    await salesAction({ action: "recheck-balance", id: "9001", who: "M" });
+    expect(calls[0]!.url).toBe(`${CORE}/v1/sales/orders/9001/recheck-balance`);
+  });
+  it("refuses a missing name, a short reason, a bad id or another action, calling nothing", async () => {
+    expect((await salesAction({ action: "release", id: "9001", reason: "paid" })).status).toBe(400);
+    expect(
+      (await salesAction({ action: "release", id: "9001", who: "M", reason: "x" })).status,
+    ).toBe(400);
+    expect(
+      (await salesAction({ action: "release", id: "../x", who: "M", reason: "paid" })).status,
+    ).toBe(400);
+    expect((await salesAction({ action: "void", id: "9001", who: "M" })).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+  it("passes the Sales Platform's refusal on as 409", async () => {
+    answer = () => Response.json({ detail: "does not allow 'release'" }, { status: 409 });
+    const res = await salesAction({ action: "release", id: "9001", who: "M", reason: "paid" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "does not allow 'release'" });
   });
 });

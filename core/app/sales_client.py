@@ -1,8 +1,8 @@
-"""Read-only client of the RGF Sales Module API (Zoho Catalyst function `sales_order_api`).
+"""Client of the RGF Sales Module API (Zoho Catalyst function `sales_order_api`).
 
 The Finance Hub never calls the Sales Platform from the browser: the dashboard server asks this backend, and this
-backend calls the Sales API with a service key and the name of the person acting. Only GET requests exist here;
-hold, release and re-check come in phase 2, once the Sales team has an accounting role.
+backend calls the Sales API with a service key and the name of the person acting. Reads, plus the two AR
+actions on held orders: release (with a reason) and re-check balance. Nothing else changes an order.
 """
 
 from typing import Any
@@ -61,6 +61,26 @@ class SalesClient:
         if isinstance(last, SalesError):
             raise last
         raise SalesError(502, f"Sales API not reachable: {type(last).__name__}")
+
+    def post(self, path: str, body: dict[str, Any], acting: str, idempotency_key: str) -> Any:
+        """One workflow action (release, re-check balance). Never retried here: the caller re-reads the order first,
+        so an action that already landed is not sent twice. The idempotency key lets the Sales API spot a repeat."""
+        headers = {
+            **self.headers,
+            "Content-Type": "application/json",
+            "X-Acting-User": quote(acting),
+            "Idempotency-Key": idempotency_key,
+        }
+        try:
+            res = self.http.post(f"{self.base}{path}", json=body, headers=headers)
+        except httpx.HTTPError as exc:
+            raise SalesError(502, f"Sales API not reachable: {type(exc).__name__}") from exc
+        if res.status_code >= 400:
+            raise SalesError(res.status_code, _message(res))
+        try:
+            return res.json()
+        except ValueError:
+            return {}
 
 
 def _message(res: httpx.Response) -> str:

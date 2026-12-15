@@ -30,6 +30,21 @@ def text(v: Any) -> str:
     return "" if v is None else str(v).strip()
 
 
+def address(v: Any) -> str:
+    """An address as one line, whether the Sales API sends a string or Zoho's address object."""
+    if isinstance(v, dict):
+        parts = [v.get(k) for k in ("address", "street2", "city", "state", "zip", "country")]
+        return ", ".join(text(p) for p in parts if text(p))
+    return text(v)
+
+
+def ar_value(ar: dict[str, Any] | None, *names: str) -> float | None:
+    if not ar:
+        return None
+    v = pick(ar, *names)
+    return None if v is None else money(v)
+
+
 def map_line(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "item_id": text(pick(raw, "item_id", "itemId")),
@@ -41,6 +56,9 @@ def map_line(raw: dict[str, Any]) -> dict[str, Any]:
         "rate_ex_vat": money(pick(raw, "rate_ex_vat", "rateExVat")),
         "tax_id": text(pick(raw, "tax_id", "taxId")),
         "line_total": money(pick(raw, "line_total", "lineTotal", "item_total", "amount")),
+        "tax_name": text(pick(raw, "tax_name", "taxName")),
+        "est_cost": money(pick(raw, "cost_basis", "costBasis", "est_cost")),
+        "margin_pct": money(pick(raw, "margin_pct", "marginPct")),
         "qty_invoiced": money(pick(raw, "zoho_qty_invoiced", "zohoQtyInvoiced")),
         "qty_shipped": money(pick(raw, "zoho_qty_shipped", "zohoQtyShipped")),
         "qty_cancelled": money(pick(raw, "zoho_qty_cancelled", "zohoQtyCancelled")),
@@ -48,10 +66,12 @@ def map_line(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def map_order(raw: dict[str, Any]) -> dict[str, Any]:
-    """One order, list row or detail. Margin and cost fields are left out on purpose: accounting does not need them."""
+    """One order, list row or detail, shaped like the Sales Platform's own order page."""
     status = text(pick(raw, "status", default="unknown")).lower() or "unknown"
     lines = pick(raw, "lines", "line_items", "items", default=[])
-    ar = pick(raw, "arSnapshot", "ar_snapshot")
+    ar_raw = pick(raw, "arSnapshot", "ar_snapshot")
+    ar = ar_raw if isinstance(ar_raw, dict) else None
+    allowed = pick(raw, "allowedOrderActions", "allowed_actions")
     return {
         "id": text(pick(raw, "id", "ROWID", "rowid")),
         "so_number": text(pick(raw, "so_ref", "soRef", "so_number")),
@@ -74,21 +94,41 @@ def map_order(raw: dict[str, Any]) -> dict[str, Any]:
         "zoho_invoice_status": text(pick(raw, "zoho_invoice_status", "zohoInvoiceStatus")),
         "zoho_payment_status": text(pick(raw, "zoho_payment_status", "zohoPaymentStatus")),
         "zoho_shipment_status": text(pick(raw, "zoho_shipment_status", "zohoShipmentStatus")),
+        "created_at": text(pick(raw, "createdAt", "created_at", "CREATEDTIME", "submitted_at")),
+        "created_by": text(pick(raw, "createdByName", "created_by_name", "created_by", "submitted_by")),
+        "customer_po": text(
+            pick(raw, "customer_po_number", "customerPoNumber", "customerPO", "reference_number")
+        ),
+        "fulfillment_type": text(pick(raw, "fulfillment_type", "fulfillmentType")),
+        "payment_requirements": text(
+            pick(raw, "requirements_for_payment", "paymentRequirements", "payment_requirements")
+        ),
+        "transport_mode": text(pick(raw, "mode_of_transportation", "modeOfTransportation", "transport_mode")),
+        "notes": text(pick(raw, "notes")),
+        "shipping_address": address(pick(raw, "shipping_address", "shippingAddress")),
+        "billing_address": address(pick(raw, "billing_address", "billingAddress")),
         "hold": {
             "reason": text(pick(raw, "hold_reason", "holdReason")),
             "held_at": text(pick(raw, "held_at", "heldAt")),
-            "held_by": text(pick(raw, "heldByName", "held_by_name")),
+            "held_by": text(pick(raw, "heldByName", "held_by_name", "held_by")),
             "trigger": text(pick(raw, "holdTrigger", "hold_trigger")),
             "recheck_status": text(pick(raw, "recheckStatus", "recheck_status")),
-            "ar_snapshot": ar if isinstance(ar, dict) else None,
+            "threshold": ar_value(ar, "threshold", "holdThreshold", "limit", "hold_limit")
+            if pick(raw, "holdThreshold", "hold_threshold") is None
+            else money(pick(raw, "holdThreshold", "hold_threshold")),
+            "ar_snapshot": ar,
+        },
+        "customer_ar": {
+            "overdue_balance": ar_value(ar, "overdue_balance", "overdueBalance", "overdue"),
+            "total_receivable": ar_value(ar, "total_receivable", "totalReceivable", "receivable"),
+            "as_of": text(pick(ar or {}, "as_of", "asOf", "checked_at", "checkedAt")),
         },
         "reject_reason": text(pick(raw, "reject_reason", "rejectReason")),
         "approved_at": text(pick(raw, "approvedAt", "approved_at")),
         "confirmed_at": text(pick(raw, "confirmedAt", "confirmed_at")),
         "updated_at": text(pick(raw, "MODIFIEDTIME", "modifiedtime", "modified_time", "modifiedTime")),
-        "allowed_actions": [
-            str(a) for a in pick(raw, "allowedOrderActions", "allowed_actions", default=[]) or []
-        ],
+        # None = the Sales API did not say (list rows); a list = exactly what it allows now (order detail)
+        "allowed_actions": [str(a) for a in allowed] if isinstance(allowed, list) else None,
         "lines": [map_line(x) for x in lines if isinstance(x, dict)] if isinstance(lines, list) else [],
     }
 

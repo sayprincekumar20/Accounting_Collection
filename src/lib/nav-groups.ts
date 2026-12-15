@@ -72,10 +72,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "sales",
     label: "Sales Orders",
     to: "/sales-orders",
-    tabs: [
-      { label: "On hold", to: "/sales-orders" },
-      { label: "All orders", to: "/sales-orders", search: { view: "all" } },
-    ],
+    tabs: [],
     has: exact("/sales-orders"),
   },
 ];
