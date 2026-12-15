@@ -124,6 +124,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
 
     texts = {"sent": 0, "failed": 0, "fallback": 0, "delivered": 0, "by_channel": {}}
     calls = {"placed": 0, "picked_up": 0, "not_reached": 0}
+    # Manual contacts (Clients -> Contact) are counted apart: they are not the weekly reminders (Prince, 15 Dec).
+    manual = {"texts": 0, "calls": 0, "failed": 0, "not_reached": 0}
     rows = session.execute(
         select(ReminderAttempt, ReminderQueue)
         .join(ReminderQueue, ReminderQueue.id == ReminderAttempt.queue_id)
@@ -135,6 +137,18 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
     ).all()
     for a, q in rows:
         key = qkey(q)
+        if q.manual:
+            who = q.requested_by or "AR"
+            if a.channel == "voice" and a.outcome in ("STARTED", "ENDED"):
+                manual["calls"] += 1
+                act(a.started_at, key, f"Manual call by {who}")
+            elif a.channel != "voice" and a.outcome == "SENT":
+                manual["texts"] += 1
+                act(a.started_at, key, f"Manual {a.channel} by {who}")
+            elif a.outcome == "FAILED":
+                manual["failed"] += 1
+                act(a.started_at, key, f"Manual {a.channel} failed")
+            continue
         if a.channel == "voice":
             if a.outcome in ("STARTED", "ENDED"):
                 calls["placed"] += 1
@@ -158,6 +172,10 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
     ).all()  # fmt: skip
     for e, q in events:
         key = qkey(q)
+        if q.manual:
+            if e.event == "CALL_NOT_REACHED":
+                manual["not_reached"] += 1
+            continue
         if e.event == "FALLBACK":
             texts["fallback"] += 1
             clients[key]["fallback"] = True
@@ -232,6 +250,7 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
             "approvals": approvals,
             "texts": texts,
             "calls": calls,
+            "manual": manual,
             "replies": replies,
             "promises": promises,
             "escalations": escalations,

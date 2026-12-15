@@ -2,6 +2,8 @@
 
 from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.models import (
     ApprovalBatch,
     ClientMessage,
@@ -158,3 +160,50 @@ def test_a_client_approved_twice_in_the_window_is_one_client(db):
     a = window_report(db, *day_window(date(2026, 12, 10)))["summary"]["approvals"]
     assert a["batches"] == 2 and a["clients"] == 2  # Acme once, the test account once
     assert a["invoices"] == 3 and a["amount"] == 1300.0  # INV-2 approved twice counts once
+
+
+def test_manual_contacts_are_counted_apart_from_the_automation(db):
+    """Clients -> Contact sends are not the weekly reminders (Prince, 15 Dec): own counts, own action lines."""
+    seed(db)
+    cyc = db.scalar(select(EngineCycle))
+    snap = {"payer": "Acme Foods"}
+    text = ReminderQueue(cycle_id=cyc.id, group_key=ACME, kind="TEXT", channel="viber", status="SENT", manual=True,
+                         requested_by="Ana", invoice_snapshot=snap)  # fmt: skip
+    call = ReminderQueue(cycle_id=cyc.id, group_key=ACME, kind="CALL", channel="voice", status="CALL_NOT_REACHED",
+                         manual=True, requested_by="Ana", invoice_snapshot=snap)  # fmt: skip
+    db.add_all([text, call])
+    db.flush()
+    db.add_all([
+        ReminderAttempt(queue_id=text.id, channel="viber", provider="telerivet", started_at=D + timedelta(hours=5),
+                        outcome="SENT", dry_run=False),
+        ReminderAttempt(queue_id=call.id, channel="voice", provider="vapi", started_at=D + timedelta(hours=6),
+                        outcome="ENDED", dry_run=False),
+        ReminderEvent(queue_id=call.id, event="CALL_NOT_REACHED", at=D + timedelta(hours=6, minutes=1)),
+    ])  # fmt: skip
+    db.commit()
+    start, end = day_window(date(2026, 12, 10))
+    out = window_report(db, start, end)
+    s = out["summary"]
+    assert s["texts"]["sent"] == 1 and s["texts"]["by_channel"] == {"sms": 1}  # the automation's only
+    assert s["calls"] == {"placed": 1, "picked_up": 1, "not_reached": 0}
+    assert s["manual"] == {"texts": 1, "calls": 1, "failed": 0, "not_reached": 1}
+    whats = [a["what"] for a in out["actions"]]
+    assert "Manual viber by Ana" in whats and "Manual call by Ana" in whats
+
+
+def test_message_logs_mark_a_manual_contact_as_manual(db, client):
+    seed(db)
+    cyc = db.scalar(select(EngineCycle))
+    row = ReminderQueue(cycle_id=cyc.id, group_key=ACME, kind="TEXT", channel="sms", status="SENT", manual=True,
+                        requested_by="Ana", invoice_snapshot={"payer": "Acme Foods"})  # fmt: skip
+    db.add(row)
+    db.flush()
+    db.add(ReminderAttempt(queue_id=row.id, channel="sms", provider="telerivet", started_at=D, outcome="SENT",
+                           dry_run=False))  # fmt: skip
+    db.commit()
+    logs = client.get("/v1/compat/tables/message_logs").json()["rows"]
+    assert {
+        r["trigger_source"]
+        for r in logs
+        if r["log_id"] == str(db.scalars(select(ReminderAttempt)).all()[-1].id)
+    } == {"MANUAL"}

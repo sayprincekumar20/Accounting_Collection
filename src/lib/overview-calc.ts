@@ -83,6 +83,8 @@ interface WeekSummary {
   replies: { total: number };
   promises: number;
   collected: { amount: number };
+  /** Manual contacts from Clients -> Contact, counted apart from the automation (absent in older weeks). */
+  manual?: { texts: number; calls: number };
 }
 const shortDay = (ymd: string) =>
   new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", {
@@ -111,5 +113,6 @@ export function weekFigures(
     callsAnswered: pair((x) => x.calls.picked_up),
     promises: pair((x) => x.promises),
     replies: pair((x) => x.replies.total),
+    manual: pair((x) => (x.manual?.texts ?? 0) + (x.manual?.calls ?? 0)),
   };
 }

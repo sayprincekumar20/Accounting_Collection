@@ -195,7 +195,7 @@ function useRecentActivity() {
         get("/api/sms-conversations"),
         get("/api/vapi-calls-list"),
         get("/api/gmail-threads-list"),
-        get("/api/whatsapp-conversations"),
+        get("/api/conversations?channel=whatsapp"),
         get("/api/viber-conversations"),
       ]);
       const recent: RecentItem[] = [];
@@ -226,15 +226,16 @@ function useRecentActivity() {
           });
         }
       }
-      for (const c of waRes["conversations"] || []) {
-        const last = c.messages?.[c.messages.length - 1];
+      // WhatsApp now lives in the backend's inbox (the old n8n list route was removed).
+      for (const c of waRes["items"] || []) {
+        const last = c.last;
         if (last) {
           recent.push({
             channel: "whatsapp",
             client_name: c.client_name,
-            preview: last.content,
-            direction: last.role === "client" ? "inbound" : "outbound",
-            occurred_at: last.ts || c.lastMessageAt,
+            preview: last.text,
+            direction: last.author === "client" ? "inbound" : "outbound",
+            occurred_at: last.at,
             status: last.status || "",
           });
         }
@@ -629,6 +630,7 @@ function Overview() {
                       ["Texts sent", week.texts, String],
                       ["Calls placed", week.calls, String],
                       ["Calls answered", week.callsAnswered, String],
+                      ["Manual texts and calls (AR)", week.manual, String],
                       ["Client replies", week.replies, String],
                       ["Promises", week.promises, String],
                       ["Collected", week.collected, pesoShort],

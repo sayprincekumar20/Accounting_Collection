@@ -104,7 +104,7 @@ def message_log_row(a: ReminderAttempt, q: ReminderQueue, *, retry: bool = False
         "status": a.outcome,
         "timestamp": _iso(a.finished_at or a.started_at),
         "error_message": a.error_text or a.error_code or "",
-        "trigger_source": "RETRY" if retry else "ENGINE",
+        "trigger_source": "MANUAL" if q.manual else "RETRY" if retry else "ENGINE",
         "message_id": a.provider_message_id or "",
         "message_text": a.message_text or "",
     }

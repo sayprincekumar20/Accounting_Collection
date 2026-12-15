@@ -46,6 +46,8 @@ beforeEach(() => {
     }
     if (u.includes("viber-conversations")) return json({ conversations: viberConvs });
     if (u.includes("sms-conversations")) return json({ conversations: [] });
+    if (u.includes("/api/conversations?channel=whatsapp"))
+      return json({ items: [{ client_id: client.client_id, company_key: "102 izakaya", last: { at: "2026-12-15T01:00:00Z", text: "Paid na po" } }] }); // prettier-ignore
     if (u.includes("gmail-threads-list"))
       return json({
         threads: [
@@ -127,6 +129,10 @@ describe("Contact dialog (Clients module)", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: /^WhatsApp$/ }));
     await screen.findByText(/reply from the conversation/);
+    expect(
+      (await screen.findByRole("link", { name: "Open the conversation" })).getAttribute("href"),
+    ).toContain("/whatsapp");
+    expect(document.body.textContent).toContain("Paid na po");
     expect(screen.queryByLabelText("Message")).toBeNull();
     expect(await screen.findByRole("button", { name: "Review" })).toBeTruthy();
   });
