@@ -17,20 +17,28 @@ router = APIRouter(prefix="/v1/reports", tags=["reports"], dependencies=[Depends
 
 
 @router.get("/daily")
-def daily(day: date = Query(alias="date"), session: Session = Depends(get_session)) -> dict[str, Any]:
-    return {"date": day.isoformat(), **window_report(session, *day_window(day))}
+def daily(
+    day: date = Query(alias="date"), include_test: bool = False, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    """The test account is left out unless include_test=true (Prince, 16 Dec)."""
+    return {"date": day.isoformat(), **window_report(session, *day_window(day), include_test=include_test)}
 
 
 @router.get("/weekly")
-def weekly(week: date = Query(), session: Session = Depends(get_session)) -> dict[str, Any]:
+def weekly(
+    week: date = Query(), include_test: bool = False, session: Session = Depends(get_session)
+) -> dict[str, Any]:
     """`week` may be any day of the week; the report covers its Monday 00:00 to Sunday 23:59 Manila."""
     monday = week - timedelta(days=week.weekday())
-    out = window_report(session, *week_window(monday))
+    out = window_report(session, *week_window(monday), include_test=include_test)
     days = []
     for i in range(7):
         d = monday + timedelta(days=i)
-        days.append({"date": d.isoformat(), "summary": window_report(session, *day_window(d))["summary"]})
-    previous = window_report(session, *week_window(monday - timedelta(days=7)))["summary"]
+        day_out = window_report(session, *day_window(d), include_test=include_test)
+        days.append({"date": d.isoformat(), "summary": day_out["summary"]})
+    previous = window_report(session, *week_window(monday - timedelta(days=7)), include_test=include_test)[
+        "summary"
+    ]
     return {
         "week_start": monday.isoformat(),
         "week_end": (monday + timedelta(days=6)).isoformat(),

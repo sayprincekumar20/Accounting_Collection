@@ -27,12 +27,17 @@ const sum = (x: number) => ({
   collected: { amount: 600 * x, invoices: x },
 }); // prettier-ignore
 let broken = "";
+let withTest = false;
 beforeEach(() => {
   broken = "";
+  withTest = false;
+  sessionStorage.clear();
   globalThis.fetch = (async (url: string) => {
     const u = String(url);
     if (broken && u.includes(broken)) return new Response("<html>502</html>", { status: 502 });
     const j = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (u.startsWith("/api/clients-list") && withTest)
+      return j({ clients: [{ client_id: "A", client_name: "Alpha", collection_amount: 1000, overdue_total: 400 }, { client_id: "B", client_name: "Beta", collection_amount: 1000, overdue_total: 0 }, { client_id: "ZOHO FORM TEST ACCOUNT___t@x.ph", client_name: "ZOHO FORM TEST ACCOUNT", collection_amount: 116.44, overdue_total: 116.44 }] }); // prettier-ignore
     if (u.startsWith("/api/clients-list"))
       return j({ clients: [{ client_id: "A", client_name: "Alpha", collection_amount: 1000, overdue_total: 400 }, { client_id: "B", client_name: "Beta", collection_amount: 1000, overdue_total: 0 }] }); // prettier-ignore
     if (u.startsWith("/api/reminder-queue-list"))
@@ -54,10 +59,17 @@ beforeEach(() => {
       return j({ blocked: true, blocked_by: ["OUTBOUND_LOCKED"] });
     if (u.startsWith("/api/engine?view=plan"))
       return j({ week_start: "2026-12-07", days: [{ date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), clients: [{ client: "Alpha", planned_by: "default", text: "PENDING", call: "WAITING_SCHEDULE" }] }], no_day_left: [] }); // prettier-ignore
-    if (u.startsWith("/api/channel-counters")) return j({ counters: [] });
+    if (u.startsWith("/api/channel-counters"))
+      return j({ daily_limit: 100, counters: [
+        { channel: "email", date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), sent_count: 2, daily_limit: 100 },
+        { channel: "sms", date: "2026-01-01", sent_count: 9, daily_limit: 100 },
+      ] }); // prettier-ignore
     if (u.startsWith("/api/promise-history"))
       return j({ promises: [
         { client_name: "Cancelled Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-24", status: "cancelled", recorded_at: "2026-12-15T01:00:00Z" },
+        ...(withTest ? [{ client_name: "ZOHO FORM TEST ACCOUNT", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-19", status: "open", recorded_at: "2026-12-15T02:00:00Z" }] : []),
+        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-11-16", status: "open", recorded_at: "2026-11-10T01:00:00Z" },
+        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-11-16", status: "open", recorded_at: "2026-11-10T01:00:00Z" },
         { client_name: "Real Promise Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-18", status: "open", recorded_at: "2026-12-14T01:00:00Z" },
       ] }); // prettier-ignore
     if (u.startsWith("/api/conversations?channel=whatsapp"))
@@ -106,6 +118,38 @@ describe("Overview", () => {
     expect(box.textContent).toContain("5+ branches (PDF only)");
     expect(box.textContent).toContain("Other accounts");
   });
+  it("leaves the test account out of the totals and the lists (Prince, 16 Dec)", async () => {
+    withTest = true;
+    mount();
+    await screen.findByText("Approved this week");
+    expect(await screen.findByText("PHP 2,000.00")).toBeTruthy(); // total outstanding without the test account
+    expect(screen.getByText(/2 accounts with unpaid invoices/)).toBeTruthy();
+    expect(await screen.findByText("Real Promise Co")).toBeTruthy();
+    expect(screen.queryByText(/ZOHO FORM TEST ACCOUNT/i)).toBeNull();
+  });
+  it("says which cards ignore the filters when a filter is on (Prince, 16 Dec)", async () => {
+    sessionStorage.setItem(
+      "rgf-log-filters:overview",
+      JSON.stringify({ q: "Alpha", status: "all", range: "all", source: "all" }),
+    );
+    mount();
+    await screen.findByText("Approved this week");
+    expect(
+      (await screen.findAllByText(/all clients, filters not applied/)).length,
+    ).toBeGreaterThanOrEqual(3);
+    sessionStorage.clear();
+  });
+  it("says nothing about filters when none is on", async () => {
+    mount();
+    await screen.findByText("Approved this week");
+    expect(screen.queryByText(/filters not applied/)).toBeNull();
+  });
+  it("channel activity counts today's weekly reminders only, with the limit even when nothing was sent (Prince, 16 Dec)", async () => {
+    mount();
+    expect(await screen.findByText("2 reminders sent today · daily limit 100")).toBeTruthy(); // email
+    expect(screen.getAllByText("0 reminders sent today · daily limit 100").length).toBe(4); // sms (old day), viber, whatsapp, voice
+    expect(screen.getByText(/Weekly reminders only/)).toBeTruthy();
+  });
   it("due today lists the clients of today's plan", async () => {
     mount();
     expect(await screen.findByText("Due today")).toBeTruthy();
@@ -131,5 +175,10 @@ describe("Overview", () => {
     mount();
     expect(await screen.findByText("Real Promise Co")).toBeTruthy();
     expect(screen.queryByText("Cancelled Co")).toBeNull();
+  });
+  it("Recent payment promises shows each client once and marks a promise past its date (Prince, 16 Dec)", async () => {
+    mount();
+    expect((await screen.findAllByText("Old Promise Co")).length).toBe(1);
+    expect(screen.getByText(/Past due/)).toBeTruthy();
   });
 });

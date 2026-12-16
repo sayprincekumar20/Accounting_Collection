@@ -236,3 +236,43 @@ def test_a_later_approval_that_unticks_an_invoice_takes_it_out_of_the_week(db):
     db.commit()
     start, end = day_window(date(2026, 12, 10))
     assert window_report(db, start, end)["summary"]["approvals"]["amount"] == 1250.0
+
+
+def test_the_test_account_can_be_left_out_of_every_figure(db):
+    """The ZOHO FORM TEST ACCOUNT is used for live tests; the Overview and Reports leave it out (Prince, 16 Dec)."""
+    seed(db)
+    cyc = db.scalar(select(EngineCycle))
+    q = ReminderQueue(cycle_id=cyc.id, group_key=TEST, kind="TEXT", channel="viber", status="SENT",
+                      invoice_snapshot={"payer": "ZOHO FORM TEST ACCOUNT"})  # fmt: skip
+    db.add(q)
+    db.flush()
+    db.add_all([
+        ReminderAttempt(queue_id=q.id, channel="viber", provider="telerivet", started_at=D, outcome="SENT", dry_run=False),
+        ClientMessage(client_id=TEST, company_key="zoho form test account", channel="sms", direction="in", body="hi",
+                      occurred_at=D, cycle_start=cyc.start_at, source="live"),
+        Promise(client_id=TEST, company_key="zoho form test account", promise_date=date(2026, 12, 11),
+                reason="payment_promise", channel="sms", status="open", created_at=D),
+        Escalation(ref="t1", client_id=TEST, company_key="zoho form test account", reason="Test", status="open",
+                   created_at=D),
+    ])  # fmt: skip
+    db.commit()
+    window = day_window(date(2026, 12, 10))
+    with_test = window_report(db, *window)["summary"]
+    assert (
+        with_test["approvals"]["clients"] == 2
+        and with_test["texts"]["sent"] == 2
+        and with_test["promises"] == 2
+    )
+    out = window_report(db, *window, include_test=False)
+    s = out["summary"]
+    assert s["approvals"] == {"batches": 1, "clients": 1, "invoices": 2, "amount": 1000.0}
+    assert s["texts"]["sent"] == 1 and s["texts"]["by_channel"] == {"sms": 1}
+    assert s["replies"]["total"] == 1 and s["promises"] == 1 and s["escalations"]["opened"] == 1
+    assert all(not c["test_account"] for c in out["clients"])
+
+
+def test_the_report_endpoints_leave_the_test_account_out_unless_asked(db, client):
+    seed(db)
+    plain = client.get("/v1/reports/daily?date=2026-12-10").json()["summary"]
+    asked = client.get("/v1/reports/daily?date=2026-12-10&include_test=true").json()["summary"]
+    assert plain["approvals"]["clients"] == 1 and asked["approvals"]["clients"] == 2

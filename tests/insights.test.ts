@@ -278,3 +278,93 @@ describe("contact funnel: more detail (Prince, 16 Dec)", () => {
     expect(by["Texted"]?.names).toEqual(["B Co", "A Co"]); // biggest balance first
   });
 });
+
+describe("contact funnel: weekly automation only, approved amounts (Prince, 16 Dec)", () => {
+  it("leaves out manual texts and calls, counts an answer only for an automatic call, and uses the approved invoices' amount", async () => {
+    const { computeInsights } = await import("../src/routes/api/insights");
+    const now = new Date("2026-12-16T04:00:00Z").getTime();
+    const t = "2026-12-15T02:00:00Z";
+    const branches = (invs: [string, number][]) =>
+      JSON.stringify([{ branch_name: "B", invoice_details: JSON.stringify(invs.map(([n, b]) => ({ invoice_number: n, balance: b, due_date: "2026-12-01", status: "OVERDUE" }))) }]); // prettier-ignore
+    const clients = [
+      { client_id: "A Co___a", client_name: "A Co", status: "ACTIVE", collection_amount: 1100, branches_data: branches([["1", 100], ["2", 1000]]) },
+      { client_id: "B Co___b", client_name: "B Co", status: "ACTIVE", collection_amount: 500, branches_data: branches([["3", 500]]) },
+    ]; // prettier-ignore
+    const r = computeInsights(
+      clients,
+      [],
+      [],
+      [
+        { company_key: "a co", approved: true, approved_at: t, excluded_invoices: '["2"]' },
+        { company_key: "b co", approved: true, approved_at: t, excluded_invoices: [] },
+      ],
+      [
+        {
+          client_id: "A Co___a",
+          channel: "VOICE",
+          event_type: "CALL_INITIATED",
+          trigger_source: "ENGINE",
+          timestamp: t,
+        },
+        {
+          client_id: "B Co___b",
+          channel: "VOICE",
+          event_type: "CALL_INITIATED",
+          trigger_source: "MANUAL",
+          timestamp: t,
+        },
+        {
+          client_id: "B Co___b",
+          channel: "SMS",
+          event_type: "SEND_SUCCESS",
+          trigger_source: "MANUAL",
+          timestamp: t,
+        },
+      ],
+      [
+        {
+          client_id: "A Co___a",
+          channel: "VOICE",
+          direction: "OUTBOUND",
+          message_text: "AI: Hello",
+          timestamp: t,
+        },
+        {
+          client_id: "B Co___b",
+          channel: "VOICE",
+          direction: "OUTBOUND",
+          message_text: "AI: Hello",
+          timestamp: t,
+        },
+      ],
+      now,
+    );
+    const by = Object.fromEntries(r.funnel.map((f) => [f.step, f]));
+    expect(by["Approved"]).toMatchObject({ clients: 2, amount: 600 }); // A: only invoice 1 (100); B: 500
+    expect(by["Texted"]).toMatchObject({ clients: 0 }); // B's SMS was a manual contact
+    expect(by["Called"]).toMatchObject({ clients: 1, amount: 100, names: ["A Co"] });
+    expect(by["Answered"]).toMatchObject({ clients: 1, names: ["A Co"] }); // B answered a manual call: not counted
+  });
+});
+
+describe("the Overview leaves the test account out (Prince, 16 Dec)", () => {
+  it("no funnel step, aging amount or top-overdue row comes from the ZOHO FORM TEST ACCOUNT", async () => {
+    const { computeInsights } = await import("../src/routes/api/insights");
+    const now = new Date("2026-12-16T04:00:00Z").getTime();
+    const t = "2026-12-15T02:00:00Z";
+    const id = "ZOHO FORM TEST ACCOUNT___pk@x.com";
+    const branches = JSON.stringify([{ branch_name: "B", invoice_details: JSON.stringify([{ invoice_number: "T1", balance: 116.44, due_date: "2026-12-09", status: "OVERDUE" }]) }]); // prettier-ignore
+    const r = computeInsights(
+      [{ client_id: id, client_name: "ZOHO FORM TEST ACCOUNT", status: "ACTIVE", collection_amount: 116.44, overdue_total: 116.44, branches_data: branches }],
+      [{ client_id: id, promise_date: "2026-12-18", timestamp: t }],
+      [],
+      [{ company_key: "zoho form test account", approved: true, approved_at: t }],
+      [{ client_id: id, channel: "SMS", event_type: "SEND_SUCCESS", timestamp: t }],
+      [{ client_id: id, channel: "SMS", direction: "INBOUND", message_text: "hi", timestamp: t }],
+      now,
+    ); // prettier-ignore
+    expect(r.funnel.every((f) => f.clients === 0)).toBe(true);
+    expect(r.aging.reduce((s, a) => s + a.amount, 0)).toBe(0);
+    expect(r.top_overdue).toEqual([]);
+  });
+});

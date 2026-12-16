@@ -9,6 +9,8 @@ import { LogFilterBar } from "@/components/collections/LogFilters";
 import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { AppShell } from "@/components/AppShell";
 import { ArInsights } from "@/components/collections/ArInsights";
+import { withoutTestAccount } from "@/lib/test-account";
+import { recentPromises } from "@/lib/recent-promises";
 import { outstandingBreakdown, type BreakdownClient } from "@/lib/outstanding-breakdown";
 import {
   StatCard,
@@ -127,6 +129,7 @@ function useOverviewData() {
           clients: (got.clients?.["clients"] as AnyRow[]) ?? [],
           queue: (got.queue?.["queue"] as AnyRow[]) ?? [],
           counters: (got.counters?.["counters"] as unknown[]) ?? [],
+          dailyLimit: (got.counters?.["daily_limit"] as number | null | undefined) ?? null,
           week: (got.week as Parameters<typeof weekFigures>[0]) ?? null,
           status: (got.status as { blocked?: boolean; blocked_by?: string[] } | undefined) ?? null,
           plan:
@@ -299,19 +302,32 @@ function Overview() {
     () => (data?.queue ?? []).filter((q: { client_id: string }) => allowByAccount(q.client_id)),
     [data, allowByAccount],
   );
-  const counters = (data?.counters ?? []) as {
-    channel: string;
-    sent_count: number;
-    daily_limit: number;
-  }[];
+  // Today's counters only (the backend lists past days too): the weekly reminders, not AI replies or manual sends.
+  const counters = (
+    (data?.counters ?? []) as {
+      channel: string;
+      date?: string;
+      sent_count: number;
+      daily_limit: number;
+    }[]
+  ).filter((c) => !c.date || c.date === manilaToday());
+  const dailyLimit = data?.dailyLimit ?? null;
   const week = weekFigures(data?.week ?? null);
   const locked = data?.status ? data.status.blocked === true : null;
   const today = manilaToday();
+  // The test account is used for live tests: the Overview leaves it out everywhere (Prince, 16 Dec).
   const dueToday = data?.plan
-    ? (data.plan.days?.find((d) => d.date === today)?.clients ?? [])
+    ? withoutTestAccount(data.plan.days?.find((d) => d.date === today)?.clients ?? [])
     : null;
   // Shared filters (search, channel, period) narrow every card and list on this page.
   const [filters, setFilters, clearFilters] = useLogFilters("overview");
+  // The weekly figures come from the backend's report, which knows nothing of these filters: say so when one is on.
+  const filtered =
+    accountFilter.active ||
+    filters.q.trim() !== "" ||
+    filters.status !== "all" ||
+    filters.range !== "all";
+  const allNote = filtered ? " · all clients, filters not applied" : "";
   const OVERVIEW_CHANNELS = [
     { value: "all", label: "All channels" },
     { value: "ch_email", label: "Email" },
@@ -325,7 +341,7 @@ function Overview() {
       ? filters.status.slice(3)
       : "";
   const base = { ...filters, status: "all", source: "all" as const };
-  const allRecent = recentQ.data ?? [];
+  const allRecent = withoutTestAccount(recentQ.data ?? []);
   const recentAll = allRecent.filter(
     (m) =>
       (!channelFilter || m.channel === channelFilter) &&
@@ -344,7 +360,7 @@ function Overview() {
     recorded_at?: string;
     status?: string;
   };
-  const promisesAll = ((data?.promises ?? []) as PromiseLite[]).filter(
+  const promisesAll = withoutTestAccount((data?.promises ?? []) as PromiseLite[]).filter(
     (p) =>
       p.status !== "cancelled" && // a cancelled promise (wrong or test) is no promise
       (!channelFilter || String(p.channel || "").toLowerCase() === channelFilter) &&
@@ -353,7 +369,8 @@ function Overview() {
         base,
       ),
   );
-  const promises = promisesAll.slice(0, 6);
+  // Each client's newest promise only, with its state (open, past due, kept, broken): Prince, 16 Dec.
+  const promises = recentPromises(promisesAll, today).slice(0, 6);
   type ClientLite = {
     client_name: string;
     parent_name?: string;
@@ -363,7 +380,7 @@ function Overview() {
     collection_amount: number;
     overdue_total?: number;
   };
-  const visibleClients = (clients as ClientLite[]).filter((c) =>
+  const visibleClients = withoutTestAccount(clients as ClientLite[]).filter((c) =>
     matchesLogFilters(
       {
         name: `${c.client_name} ${c.parent_name || ""}`,
@@ -381,16 +398,16 @@ function Overview() {
     created_date?: string;
     collection_amount: number;
   };
-  const visibleQueue = (queue as QueueLite[]).filter(
+  const visibleQueue = withoutTestAccount(queue as QueueLite[]).filter(
     (q) =>
       String(q.queue_status || "").toUpperCase() !== "STALE" &&
       (!channelFilter || String(q.preferred_channel || "").toLowerCase() === channelFilter) &&
       matchesLogFilters({ name: q.client_name, lastActivity: q.sent_date || q.created_date }, base),
   );
   const breakdown = outstandingBreakdown(
-    ((approvalsQ.data ?? []) as (BreakdownClient & { client_name: string })[]).filter((c) =>
-      matchesLogFilters({ name: c.client_name }, { ...base, range: "all" }),
-    ),
+    withoutTestAccount(
+      (approvalsQ.data ?? []) as (BreakdownClient & { client_name: string })[],
+    ).filter((c) => matchesLogFilters({ name: c.client_name }, { ...base, range: "all" })),
   );
   const outstanding = visibleClients.reduce((sum, c) => sum + Number(c.collection_amount), 0);
   const overdueSum = visibleClients.reduce((sum, c) => sum + Number(c.overdue_total || 0), 0);
@@ -475,7 +492,7 @@ function Overview() {
           value={week ? String(week.approved.now) : "—"}
           hint={
             week
-              ? `clients · ${pesoShort(week.approvedAmount)} approved${vsLastWeek(week.approved.before)}`
+              ? `clients · ${pesoShort(week.approvedAmount)} approved${vsLastWeek(week.approved.before)}${allNote}`
               : "not available"
           }
         />
@@ -484,7 +501,7 @@ function Overview() {
           value={week ? peso(week.collected.now) : "—"}
           hint={
             week
-              ? `on approved invoices${vsLastWeek(week.collected.before, peso)}`
+              ? `on approved invoices${vsLastWeek(week.collected.before, peso)}${allNote}`
               : "not available"
           }
         />
@@ -503,7 +520,7 @@ function Overview() {
           value={week ? String(week.promises.now) : "—"}
           hint={
             week
-              ? `${week.replies.now} client replies${week.promises.before == null ? "" : ` · last week ${week.promises.before} promises`}`
+              ? `${week.replies.now} client replies${week.promises.before == null ? "" : ` · last week ${week.promises.before} promises`}${allNote}`
               : "not available"
           }
         />
@@ -518,19 +535,22 @@ function Overview() {
         />
       </div>
 
-      <ArInsights />
+      <ArInsights filtered={filtered} />
 
       <CallFollowUps />
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2 space-y-5">
-          <Panel title="Channel activity" description="Sent today vs. daily provider limit">
+          <Panel
+            title="Channel activity"
+            description="Weekly reminders only, sent today, against the daily limit (AI replies and manual sends not counted)"
+          >
             <ul className="divide-y divide-border">
               {CHANNELS.map((ch) => {
                 const counter = counters.find((c: { channel: string }) => c.channel === ch.id);
-                const pct = counter
-                  ? Math.min(100, (counter.sent_count / counter.daily_limit) * 100)
-                  : 0;
+                const sent = counter?.sent_count ?? 0;
+                const limit = counter?.daily_limit ?? dailyLimit ?? 0;
+                const pct = limit ? Math.min(100, (sent / limit) * 100) : 0;
                 return (
                   <li key={ch.id} className="flex items-center gap-4 px-4 py-3">
                     <div className="w-32 shrink-0">
@@ -544,7 +564,7 @@ function Overview() {
                         />
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {counter?.sent_count ?? 0} sent today of {counter?.daily_limit ?? 0} limit
+                        {`${sent} ${sent === 1 ? "reminder" : "reminders"} sent today${limit ? ` · daily limit ${limit}` : ""}`}
                       </p>
                     </div>
                   </li>
@@ -619,34 +639,38 @@ function Overview() {
             </div>
           </Panel>
 
-          <Panel title="Recent payment promises" description="Recorded by the AI reply agent">
+          <Panel
+            title="Recent payment promises"
+            description="Each client's latest promise, recorded by the AI Reply Agent or Grace"
+          >
             {promises.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">
                 None recorded yet.
               </p>
             ) : (
               <ul className="divide-y divide-border">
-                {promises.map(
-                  (
-                    p: {
-                      client_name: string;
-                      channel: string;
-                      reason: string;
-                      promise_date: string;
-                    },
-                    i: number,
-                  ) => (
-                    <li key={i} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold">{p.client_name}</span>
-                        <ChannelBadge channel={p.channel} />
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {reasonLabel(p.reason)} · by {shortDate(p.promise_date)}
-                      </p>
-                    </li>
-                  ),
-                )}
+                {promises.map((p, i) => (
+                  <li key={i} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold">{p.client_name}</span>
+                      <ChannelBadge channel={p.channel} />
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {reasonLabel(p.reason)} · by {shortDate(p.promise_date)} ·{" "}
+                      <span
+                        className={
+                          p.state === "Past due" || p.state === "Broken"
+                            ? "font-semibold text-destructive"
+                            : p.state === "Kept"
+                              ? "font-semibold text-success"
+                              : ""
+                        }
+                      >
+                        {p.state}
+                      </span>
+                    </p>
+                  </li>
+                ))}
               </ul>
             )}
           </Panel>

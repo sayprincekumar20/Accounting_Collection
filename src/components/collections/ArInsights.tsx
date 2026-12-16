@@ -66,7 +66,7 @@ export function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
   return (
     <Panel
       title="Contact funnel (this week, Monday to Sunday)"
-      description="Since Monday 00:00 · click a step to see its clients"
+      description="Weekly reminders only (manual contacts not counted) · since Monday 00:00 · click a step to see its clients"
     >
       <div className="space-y-3 p-4">
         {funnel.map((f) => (
@@ -92,7 +92,7 @@ export function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
             </p>
             {f.amount !== undefined ? (
               <p className="pl-[6.75rem] text-[11px] font-semibold tabular-nums">
-                {`${peso(f.amount)} · ${f.pct ?? 0}% of approved`}
+                {`${peso(f.amount)} approved · ${f.pct ?? 0}% of approved clients`}
               </p>
             ) : null}
             {open === f.step ? (
@@ -124,7 +124,7 @@ const short = (v: number) =>
       ? `${Math.round(v / 1000)}K`
       : String(Math.round(v));
 
-export function ArInsights() {
+export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["insights"],
     queryFn: async () => {
@@ -156,6 +156,11 @@ export function ArInsights() {
   const escTotalOpen = data.escalations.reduce((t, e) => t + e.open + e.in_progress, 0);
   return (
     <div className="mt-5 grid gap-5 xl:grid-cols-2">
+      {filtered ? (
+        <p className="text-xs text-muted-foreground xl:col-span-2">
+          The charts below are for all clients, filters not applied.
+        </p>
+      ) : null}
       <Panel
         title="Aging"
         description="Open balance by days past due · green = covered by a payment promise"

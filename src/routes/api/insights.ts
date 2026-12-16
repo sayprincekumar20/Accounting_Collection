@@ -5,6 +5,7 @@ import { approvalCounts } from "@/lib/cycle";
 import { isNotReachedAlert } from "@/lib/authorship";
 import { ESCALATION_TYPES, escalationAgeHours, escalationType } from "@/lib/escalation-type";
 import { isSystemRow } from "@/lib/escalation-alerts";
+import { withoutTestAccount } from "@/lib/test-account";
 
 // AR management summary for the Overview page: aging with the promised part, promise pipeline,
 // escalations by type, this cycle's contact funnel and the top overdue clients.
@@ -38,14 +39,21 @@ export function bucketOf(
 }
 
 export function computeInsights(
-  clients: Row[],
-  allPromises: Row[],
-  escalations: Row[],
-  approvals: Row[],
-  logs: Row[],
-  convos: Row[],
+  allClients: Row[],
+  everyPromise: Row[],
+  allEscalations: Row[],
+  allApprovals: Row[],
+  allLogs: Row[],
+  allConvos: Row[],
   now = Date.now(),
 ) {
+  // The test account is used for live tests: it never counts here (Prince, 16 Dec).
+  const clients = withoutTestAccount(allClients);
+  const allPromises = withoutTestAccount(everyPromise);
+  const escalations = withoutTestAccount(allEscalations);
+  const approvals = withoutTestAccount(allApprovals);
+  const logs = withoutTestAccount(allLogs);
+  const convos = withoutTestAccount(allConvos);
   const today = manilaDay(now);
   // A cancelled promise (wrong or test, Cancel promise) is no promise at all (Prince, 15 Dec).
   const promises = allPromises.filter((p) => s(p["status"]).toLowerCase() !== "cancelled");
@@ -77,6 +85,7 @@ export function computeInsights(
     oldest_days: number;
     promised: boolean;
   }[] = [];
+  const invoicesOf = new Map<string, Map<string, number>>(); // company -> invoice number -> balance
   for (const c of active) {
     const k = companyKey(c["client_id"]);
     let oldest = 0;
@@ -91,6 +100,8 @@ export function computeInsights(
         for (const i of inv) {
           const bal = n(i["balance"]);
           if (bal <= 0) continue;
+          if (!invoicesOf.has(k)) invoicesOf.set(k, new Map());
+          invoicesOf.get(k)!.set(s(i["invoice_number"]), bal);
           const bk = bucketOf(s(i["due_date"]), s(i["status"]).toUpperCase(), today);
           const row = aging.find((a) => a.bucket === bk)!;
           row.amount += bal;
@@ -188,21 +199,45 @@ export function computeInsights(
 
   // contact funnel this cycle
   const cs = cycleStart(new Date(now)).getTime();
+  // Approved this week: each company's newest approval, with the invoices AR unticked.
+  const approvedRows = new Map<string, Row>();
+  for (const a of approvals) {
+    const k = s(a["company_key"]).toLowerCase();
+    const prev = approvedRows.get(k);
+    if (
+      !prev ||
+      (new Date(s(a["approved_at"])).getTime() || 0) >
+        (new Date(s(prev["approved_at"])).getTime() || 0)
+    )
+      approvedRows.set(k, a);
+  }
   const approved = new Set(
-    approvals
+    [...approvedRows.entries()]
       .filter(
-        (a) =>
+        ([, a]) =>
           (a["approved"] === true || s(a["approved"]) === "true") &&
           approvalCounts(new Date(s(a["approved_at"])).getTime() || 0, cs),
       )
-      .map((a) => s(a["company_key"]).toLowerCase()),
+      .map(([k]) => k),
   );
+  const excludedOf = (k: string): Set<string> => {
+    const raw = approvedRows.get(k)?.["excluded_invoices"];
+    try {
+      const list = Array.isArray(raw) ? raw : (JSON.parse(s(raw) || "[]") as unknown[]);
+      return new Set(list.map((x) => s(x)));
+    } catch {
+      return new Set();
+    }
+  };
   const since = (r: Row) => at(r) >= cs;
   const coSet = (rows: Row[]) => new Set(rows.map((r) => companyKey(r["client_id"])));
+  // The funnel follows this week's automatic reminders only: AR's manual contacts are left out (Prince, 16 Dec).
+  const auto = (l: Row) => s(l["trigger_source"]).toUpperCase() !== "MANUAL";
   const texted = coSet(
     logs.filter(
       (l) =>
         since(l) &&
+        auto(l) &&
         s(l["event_type"]).toUpperCase() === "SEND_SUCCESS" &&
         s(l["channel"]).toUpperCase() !== "VOICE",
     ),
@@ -211,17 +246,22 @@ export function computeInsights(
     logs.filter(
       (l) =>
         since(l) &&
+        auto(l) &&
         s(l["channel"]).toUpperCase() === "VOICE" &&
         s(l["event_type"]).toUpperCase() === "CALL_INITIATED",
     ),
   );
-  const answered = coSet(
-    convos.filter(
-      (c) =>
-        since(c) &&
-        s(c["channel"]).toUpperCase() === "VOICE" &&
-        !/no transcript available/i.test(s(c["message_text"])),
-    ),
+  const answered = new Set(
+    [
+      ...coSet(
+        convos.filter(
+          (c) =>
+            since(c) &&
+            s(c["channel"]).toUpperCase() === "VOICE" &&
+            !/no transcript available/i.test(s(c["message_text"])),
+        ),
+      ),
+    ].filter((k) => called.has(k)), // an answer counts only for an automatic call
   );
   const replied = coSet(
     convos.filter(
@@ -233,7 +273,20 @@ export function computeInsights(
   );
   const promisedCycle = coSet(promises.filter(since));
   // Each step: how many clients, what they owe, their share of the approved clients and who they are (Prince, 16 Dec).
-  const owed = new Map(active.map((c) => [companyKey(c["client_id"]), n(c["collection_amount"])]));
+  // What each client was approved for: its open invoices minus the ones AR unticked (its whole balance when the
+  // invoice list is not known).
+  const owed = new Map(
+    active.map((c) => {
+      const k = companyKey(c["client_id"]);
+      const inv = invoicesOf.get(k);
+      if (!inv || !inv.size) return [k, n(c["collection_amount"])] as const;
+      const out = excludedOf(k);
+      return [
+        k,
+        [...inv.entries()].reduce((t, [no, bal]) => t + (out.has(no) ? 0 : bal), 0),
+      ] as const;
+    }),
+  );
   const named = new Map(active.map((c) => [companyKey(c["client_id"]), s(c["client_name"])]));
   const step = (name: string, keys: Set<string>) => {
     const list = [...keys].filter(Boolean);
