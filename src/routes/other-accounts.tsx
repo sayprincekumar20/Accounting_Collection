@@ -112,6 +112,16 @@ export function OtherAccountsContent({
   };
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  // Invoices left out of each client's PDF, ticked in the invoice table as on the Overdue tab (Prince, 16 Dec).
+  const [unticked, setUnticked] = useState<Record<string, Set<string>>>({});
+  const untickedOf = (i: Item) => unticked[i.client_id] ?? new Set<string>();
+  const toggleInvoice = (i: Item, n: string) =>
+    setUnticked((prev) => {
+      const next = new Set(prev[i.client_id] ?? []);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return { ...prev, [i.client_id]: next };
+    });
   const visible = items.filter(
     (i) =>
       !q ||
@@ -261,17 +271,34 @@ export function OtherAccountsContent({
                             Employee
                           </span>
                         ) : null}
-                        <p className="mt-1">
-                          <StatementActions
-                            clientId={i.client_id}
-                            clientName={i.client_name}
-                            excluded={[]}
-                            approved={false}
-                            pdfWithoutApproval
-                            invoices={i.invoices}
-                            getName={previewName}
-                          />
-                        </p>
+                        {(() => {
+                          const left = untickedOf(i);
+                          const chosen = i.invoices.filter((v) => !left.has(v.number));
+                          const sum = chosen.reduce((t, v) => t + Number(v.balance || 0), 0);
+                          return (
+                            <>
+                              <p className="mt-1 text-[11px] font-semibold text-primary">
+                                {`${chosen.length} of ${i.invoices.length} invoices selected · ${peso(sum)} in the PDF`}
+                              </p>
+                              <p className="mt-1">
+                                {chosen.length ? (
+                                  <StatementActions
+                                    clientId={i.client_id}
+                                    clientName={i.client_name}
+                                    excluded={[...left]}
+                                    approved={false}
+                                    pdfWithoutApproval
+                                    getName={previewName}
+                                  />
+                                ) : (
+                                  <span className="text-[11px] text-muted-foreground">
+                                    Tick at least one invoice to build the PDF
+                                  </span>
+                                )}
+                              </p>
+                            </>
+                          );
+                        })()}
                         {i.credit_terms || i.credit_limit ? (
                           <CreditLine terms={i.credit_terms} limit={i.credit_limit} />
                         ) : null}
@@ -312,7 +339,13 @@ export function OtherAccountsContent({
                     {open === i.client_id ? (
                       <tr>
                         <td colSpan={6} className="px-3 pb-4">
-                          <InvoiceTable invoices={i.invoices} />
+                          <InvoiceTable
+                            invoices={i.invoices}
+                            selectable={{
+                              unticked: untickedOf(i),
+                              onToggle: (n) => toggleInvoice(i, n),
+                            }}
+                          />
                         </td>
                       </tr>
                     ) : null}

@@ -223,13 +223,39 @@ export function computeInsights(
         !/no transcript available/i.test(s(c["message_text"])),
     ),
   );
+  const replied = coSet(
+    convos.filter(
+      (c) =>
+        since(c) &&
+        s(c["direction"]).toUpperCase() === "INBOUND" &&
+        s(c["channel"]).toUpperCase() !== "VOICE",
+    ),
+  );
   const promisedCycle = coSet(promises.filter(since));
+  // Each step: how many clients, what they owe, their share of the approved clients and who they are (Prince, 16 Dec).
+  const owed = new Map(active.map((c) => [companyKey(c["client_id"]), n(c["collection_amount"])]));
+  const named = new Map(active.map((c) => [companyKey(c["client_id"]), s(c["client_name"])]));
+  const step = (name: string, keys: Set<string>) => {
+    const list = [...keys].filter(Boolean);
+    const amount = list.reduce((t, k) => t + (owed.get(k) ?? 0), 0);
+    return {
+      step: name,
+      clients: list.length,
+      amount: r2(amount),
+      pct: approved.size ? Math.round((list.length / approved.size) * 100) : 0,
+      names: list
+        .sort((a, b) => (owed.get(b) ?? 0) - (owed.get(a) ?? 0))
+        .slice(0, 50)
+        .map((k) => named.get(k) || k),
+    };
+  };
   const funnel = [
-    { step: "Approved", clients: approved.size },
-    { step: "Texted", clients: texted.size },
-    { step: "Called", clients: called.size },
-    { step: "Answered", clients: answered.size },
-    { step: "Promised", clients: promisedCycle.size },
+    step("Approved", approved),
+    step("Texted", texted),
+    step("Replied", replied),
+    step("Called", called),
+    step("Answered", answered),
+    step("Promised", promisedCycle),
   ];
 
   return {

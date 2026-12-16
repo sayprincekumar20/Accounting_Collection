@@ -62,6 +62,11 @@ beforeEach(() => {
       ] }); // prettier-ignore
     if (u.startsWith("/api/conversations?channel=whatsapp"))
       return j({ items: [{ client_id: "W___1", client_name: "Whisky Bar", last: { at: "2026-12-15T01:00:00Z", channel: "whatsapp", author: "client", text: "Paid na po", status: "received" } }] }); // prettier-ignore
+    if (u.startsWith("/api/contact-approvals"))
+      return j({ items: [
+        { client_id: "A", client_name: "Alpha", overdue: 400, current: 600, total: 1000, multibranch: false, sales_team: true },
+        { client_id: "B", client_name: "Beta", overdue: 0, current: 1000, total: 1000, multibranch: false, sales_team: true },
+      ] }); // prettier-ignore
     if (u.startsWith("/api/whatsapp-conversations"))
       return new Response("Not found", { status: 404 });
     return j({});
@@ -91,6 +96,15 @@ describe("Overview", () => {
     expect(screen.queryByText(/n8n/)).toBeNull();
     expect(screen.queryByText("Contacted manually today")).toBeNull();
     expect(screen.queryByText("Daily run summary")).toBeNull();
+  });
+  it("Total outstanding explains itself: Overdue, Current only, 5+ branches and Other accounts (Prince, 16 Dec)", async () => {
+    mount();
+    const box = await screen.findByRole("group", { name: "Total outstanding breakdown" });
+    expect(box.textContent).toContain("Overdue");
+    expect((await screen.findAllByText("1 client · PHP 1,000.00")).length).toBe(2); // Alpha overdue, Beta current only
+    expect(box.textContent).toContain("Current only");
+    expect(box.textContent).toContain("5+ branches (PDF only)");
+    expect(box.textContent).toContain("Other accounts");
   });
   it("due today lists the clients of today's plan", async () => {
     mount();

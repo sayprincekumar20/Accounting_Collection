@@ -9,6 +9,7 @@ import { LogFilterBar } from "@/components/collections/LogFilters";
 import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { AppShell } from "@/components/AppShell";
 import { ArInsights } from "@/components/collections/ArInsights";
+import { outstandingBreakdown, type BreakdownClient } from "@/lib/outstanding-breakdown";
 import {
   StatCard,
   Panel,
@@ -270,6 +271,16 @@ function useRecentActivity() {
 function Overview() {
   const { data, isLoading, isFetching, error, refetchFresh } = useOverviewData();
   const recentQ = useRecentActivity();
+  // The same list as Reminders > Approve: used to split Total outstanding into its groups.
+  const approvalsQ = useQuery({
+    queryKey: ["contact-approvals"],
+    queryFn: async () => {
+      const r = await fetch("/api/contact-approvals");
+      if (!r.ok) throw new Error("Approvals fetch failed");
+      return ((await r.json()).items ?? []) as unknown[];
+    },
+    refetchInterval: 600000,
+  });
   const accountFilter = useAccountFilter(
     (data?.clients ?? []).map(
       (c: { client_id: string; client_name: string; parent_name?: string }) => ({
@@ -376,6 +387,11 @@ function Overview() {
       (!channelFilter || String(q.preferred_channel || "").toLowerCase() === channelFilter) &&
       matchesLogFilters({ name: q.client_name, lastActivity: q.sent_date || q.created_date }, base),
   );
+  const breakdown = outstandingBreakdown(
+    ((approvalsQ.data ?? []) as (BreakdownClient & { client_name: string })[]).filter((c) =>
+      matchesLogFilters({ name: c.client_name }, { ...base, range: "all" }),
+    ),
+  );
   const outstanding = visibleClients.reduce((sum, c) => sum + Number(c.collection_amount), 0);
   const overdueSum = visibleClients.reduce((sum, c) => sum + Number(c.overdue_total || 0), 0);
   const overdueAccounts = visibleClients.filter((c) => Number(c.overdue_total || 0) > 0).length;
@@ -420,12 +436,35 @@ function Overview() {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total outstanding"
-          value={peso(outstanding)}
-          hint={`${visibleClients.length} accounts with unpaid invoices, internal accounts included`}
-          tone="primary"
-        />
+        <div className="group relative" tabIndex={0}>
+          <StatCard
+            label="Total outstanding"
+            value={peso(outstanding)}
+            hint={`${visibleClients.length} accounts with unpaid invoices · hover for the breakdown`}
+            tone="primary"
+          />
+          <div
+            role="group"
+            aria-label="Total outstanding breakdown"
+            className="absolute left-0 top-full z-30 mt-2 hidden w-80 rounded-xl border border-border bg-card p-3 text-sm text-foreground shadow-lg group-focus-within:block group-hover:block"
+          >
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Where the total comes from
+            </p>
+            {breakdown.map((b) => (
+              <div key={b.key} className="flex items-baseline justify-between gap-3 py-1">
+                <span className="font-semibold">{b.label}</span>
+                <span className="text-right tabular-nums">
+                  {`${b.clients} ${b.clients === 1 ? "client" : "clients"} · ${peso(b.amount)}`}
+                </span>
+              </div>
+            ))}
+            <p className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
+              Same groups as Reminders: Overdue and Current only are on the Approve page, 5+
+              branches on its own tab, Other accounts are never texted or called.
+            </p>
+          </div>
+        </div>
         <StatCard
           label="Overdue"
           value={peso(overdueSum)}

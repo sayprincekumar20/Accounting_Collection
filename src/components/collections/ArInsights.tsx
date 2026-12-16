@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { SkeletonBlock } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -29,7 +30,7 @@ interface Insights {
     done: number;
     avg_open_hours: number;
   }[];
-  funnel: { step: string; clients: number }[];
+  funnel: FunnelStep[];
   top_overdue: {
     client_id: string;
     client_name: string;
@@ -39,6 +40,81 @@ interface Insights {
     promised: boolean;
   }[];
 }
+export interface FunnelStep {
+  step: string;
+  clients: number;
+  amount?: number;
+  pct?: number;
+  names?: string[];
+}
+
+/** What each step of the funnel means, in AR's words. */
+const STEP_MEANING: Record<string, string> = {
+  Approved: "approved by AR for this week",
+  Texted: "got at least one text reminder (email, SMS, Viber or WhatsApp)",
+  Replied: "wrote back by email, SMS, Viber or WhatsApp",
+  Called: "Grace called at least once",
+  Answered: "picked up Grace's call",
+  Promised: "gave a date to pay",
+};
+
+/** This week's contact funnel: clients at each step, what they owe, their share of the approved clients and who they
+ * are (click a step). Prince, 16 Dec. */
+export function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const max = Math.max(1, ...funnel.map((f) => f.clients));
+  return (
+    <Panel
+      title="Contact funnel (this week, Monday to Sunday)"
+      description="Since Monday 00:00 · click a step to see its clients"
+    >
+      <div className="space-y-3 p-4">
+        {funnel.map((f) => (
+          <div key={f.step}>
+            <button
+              type="button"
+              aria-expanded={open === f.step}
+              onClick={() => setOpen(open === f.step ? null : f.step)}
+              className="flex w-full items-center gap-3 rounded-md text-left text-sm hover:bg-muted/50"
+            >
+              <span className="w-24 shrink-0 font-semibold">{f.step}</span>
+              <span className="h-6 flex-1 overflow-hidden rounded-md bg-muted">
+                <span
+                  className="flex h-full items-center rounded-md bg-primary/80 px-2 text-xs font-semibold text-primary-foreground"
+                  style={{ width: `${Math.max(6, (f.clients / max) * 100)}%` }}
+                >
+                  {f.clients}
+                </span>
+              </span>
+            </button>
+            <p className="mt-0.5 pl-[6.75rem] text-[11px] text-muted-foreground">
+              {STEP_MEANING[f.step] ?? ""}
+            </p>
+            {f.amount !== undefined ? (
+              <p className="pl-[6.75rem] text-[11px] font-semibold tabular-nums">
+                {`${peso(f.amount)} · ${f.pct ?? 0}% of approved`}
+              </p>
+            ) : null}
+            {open === f.step ? (
+              <div className="mt-1 pl-[6.75rem] text-xs">
+                {f.names && f.names.length ? (
+                  <ul className="list-disc pl-4">
+                    {f.names.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">No client at this step yet.</p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
 const peso = (v: number) =>
   "PHP " + Number(v || 0).toLocaleString("en-PH", { maximumFractionDigits: 0 });
 const short = (v: number) =>
@@ -77,7 +153,6 @@ export function ArInsights() {
     data.pipeline.kept + data.pipeline.broken
       ? Math.round((data.pipeline.kept / (data.pipeline.kept + data.pipeline.broken)) * 100)
       : null;
-  const maxFunnel = Math.max(1, ...data.funnel.map((f) => f.clients));
   const escTotalOpen = data.escalations.reduce((t, e) => t + e.open + e.in_progress, 0);
   return (
     <div className="mt-5 grid gap-5 xl:grid-cols-2">
@@ -186,26 +261,7 @@ export function ArInsights() {
         </div>
       </Panel>
 
-      <Panel
-        title="Contact funnel (this week, Monday to Sunday)"
-        description="Since Monday 00:00 · clients at each step"
-      >
-        <div className="space-y-2 p-4">
-          {data.funnel.map((f) => (
-            <div key={f.step} className="flex items-center gap-3 text-sm">
-              <span className="w-24 shrink-0 text-muted-foreground">{f.step}</span>
-              <div className="h-6 flex-1 overflow-hidden rounded-md bg-muted">
-                <div
-                  className="flex h-full items-center rounded-md bg-primary/80 px-2 text-xs font-semibold text-primary-foreground"
-                  style={{ width: `${Math.max(6, (f.clients / maxFunnel) * 100)}%` }}
-                >
-                  {f.clients}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Panel>
+      <FunnelPanel funnel={data.funnel} />
 
       <div className="xl:col-span-2">
         <Panel title="Top 10 overdue clients" description="Click a client to open its page">
