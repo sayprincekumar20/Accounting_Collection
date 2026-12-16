@@ -206,3 +206,12 @@ def test_not_reached_alerts_and_system_notices_are_not_escalations(db):
     alert = next(e for e in tl["events"] if e["ref"] == "R2")
     assert alert["author"] == "system" and alert["text"].startswith("Not reached by phone")
     assert conversations(db)["counts"]["escalated"] == 0
+
+
+def test_a_sent_ai_draft_is_shown_once_as_the_ai_answer_not_again_as_a_draft(db):
+    msg(db, ZOHO, "in", "what is my balance", 1, channel="sms")
+    db.add(ReplyDraft(client_id=ZOHO, company_key="zoho form test account", channel="sms", reply_text="PHP 116.44",
+                      status="sent", created_at=T0 + timedelta(minutes=2)))  # fmt: skip
+    msg(db, ZOHO, "out", "PHP 116.44", 2, channel="sms", author="ai", source="agent")
+    db.commit()
+    assert kinds(build_timeline(db, ZOHO)) == [("client", "client"), ("ai", "ai")]
