@@ -64,7 +64,8 @@ def test_sms_and_viber_go_out_on_their_own_routes():
     http = Http()
     dispatch("sms", {"phone": "639171234567"}, "hello", settings=settings(), http=http)
     dispatch("viber", {"phone": "639171234567"}, "hello", settings=settings(), http=http)
-    (u1, k1), (u2, k2) = http.calls
+    (u1, k1), (u0, k0), (u2, k2) = http.calls  # viber: the number joins the AR group first
+    assert u0.endswith("/projects/PJv/contacts") and k0["json"]["phone_number"] == "+639171234567"
     assert u1.endswith("/projects/PJa/messages/send") and k1["json"]["route_id"] == "PNsms"
     assert u2.endswith("/projects/PJv/messages/send") and k2["json"]["route_id"] == "PNviber"
     assert k1["json"]["to_number"] == "+639171234567" and k1["auth"] == ("k", "")

@@ -44,7 +44,7 @@ def test_sms_and_viber_event_to_provider_reply_and_messages_page(hooks, db, chan
     http = Http()
     out = run_parsed(db, parsed, http)
     assert out["result"] == "drafted" and out["status"] == "sent"
-    ((url, kw),) = http.calls
+    url, kw = http.calls[-1]  # a viber reply first puts the number in the AR group
     assert url.endswith("/messages/send") and kw["json"]["content"] == "Thanks, noted."
     page = rows(hooks)
     assert {(r["direction"], r["channel"]) for r in page} == {
