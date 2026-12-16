@@ -137,7 +137,9 @@ def _snapshot(sel: Selection) -> dict[str, Any]:
         "email": s(row.get("email")), "branch_count": len({i["branch"] for i in sel.invoices}), "invoices": invoices,
         "total": round(sum(i["balance"] for i in sel.invoices), 2),
         "overdue_total": round(sum(i["balance"] for i in sel.invoices if i["status"] == "OVERDUE"), 2),
-        "credit_limit": row.get("credit_limit"), "credit_terms": s(row.get("credit_terms")), "manual": True,
+        # A number, not the database's Decimal: the snapshot is stored as JSON (16 Dec: every manual send failed on it).
+        "credit_limit": float(row["credit_limit"]) if row.get("credit_limit") is not None else None,
+        "credit_terms": s(row.get("credit_terms")), "manual": True,
     }  # fmt: skip
 
 
