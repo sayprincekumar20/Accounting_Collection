@@ -13,8 +13,12 @@ vi.mock("@/components/AppShell", () => ({
     createElement("div", null, actions, children),
 }));
 vi.mock("@/components/conversation/ConversationView", () => ({
-  ConversationView: (p: { clientId: string; onBack?: () => void }) =>
-    createElement("div", { "data-testid": "panel" }, `conversation of ${p.clientId}`),
+  ConversationView: (p: { clientId: string; onlyChannel?: string }) =>
+    createElement(
+      "div",
+      { "data-testid": "panel", "data-channel": p.onlyChannel ?? "" },
+      `conversation of ${p.clientId}`,
+    ),
 }));
 const { Route } = await import("../src/routes/conversations");
 const Page = (Route as unknown as { component: () => ReactNode }).component;
@@ -129,12 +133,12 @@ describe("Messages: all clients", () => {
     ).toBe("true");
     expect(screen.queryByText("Bravo")).toBeNull();
   });
-  it("one channel filter on the list, Calls not Voice", async () => {
+  it("no second channel filter above the list: the page tabs (All, Email, SMS, ...) choose the channel", async () => {
     show();
     await screen.findByText("Bravo");
-    fireEvent.click(screen.getByRole("radio", { name: "Calls" }));
-    await waitFor(() => expect(urls.at(-1)).toContain("channel=voice"));
-    expect(screen.queryByRole("combobox", { name: "Channel" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Channel" })).toBeNull();
+    fireEvent.click(screen.getByText("Bravo"));
+    expect(screen.getByTestId("panel").getAttribute("data-channel")).toBe(""); // All clients: everything
   });
   it("search says what matched in the messages, and an empty result offers to clear it", async () => {
     show();
@@ -185,10 +189,10 @@ describe("Messages: all clients", () => {
       ),
     );
     await waitFor(() => expect(urls.some((u) => u.includes("channel=whatsapp"))).toBe(true));
-    expect(screen.getByRole("radio", { name: "WhatsApp" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
     expect(urls.every((u) => u.startsWith("/api/conversations"))).toBe(true);
+    // the conversation opens on WhatsApp only, and its reply box is WhatsApp
+    fireEvent.click(await screen.findByText("Bravo"));
+    expect(screen.getByTestId("panel").getAttribute("data-channel")).toBe("whatsapp");
   });
 
   it.each(["sms", "viber"])("the %s page is this inbox, opened on that channel", async (ch) => {
