@@ -5,6 +5,7 @@ import { getHandlerName } from "@/lib/handler-name";
 import { PhoneCall } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
 import { displayName, plural, relativeWhen } from "@/lib/inbox-format";
+import { withoutTestAccount } from "@/lib/test-account";
 
 // Overview: clients Grace could not reach (the call and its retry unanswered). A friendly to-do for AR, never an
 // escalation; each opens the client, where AR can call by hand, ask Grace to call again, or see the call history.
@@ -12,7 +13,11 @@ import { displayName, plural, relativeWhen } from "@/lib/inbox-format";
 interface Row {
   client_id: string;
   client_name: string;
-  call_followup: { since: string } | null;
+  call_followup: {
+    since: string;
+    contact_number?: string;
+    attempts?: { at: string }[];
+  } | null;
 }
 
 export function CallFollowUps() {
@@ -51,7 +56,8 @@ export function CallFollowUps() {
       return (await r.json()) as { items: Row[] };
     },
   });
-  const rows = data?.items ?? [];
+  // Only clients with an open follow-up (Grace's two calls unanswered this week), never the test account.
+  const rows = withoutTestAccount(data?.items ?? []).filter((r) => r.call_followup);
   if (!rows.length) return null;
   return (
     <div className="mt-5">
@@ -77,8 +83,16 @@ export function CallFollowUps() {
               >
                 {displayName(r.client_name)}
               </a>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {r.call_followup ? relativeWhen(r.call_followup.since) : ""}
+              <span className="shrink-0 text-right text-xs text-muted-foreground">
+                {[
+                  r.call_followup?.attempts?.length
+                    ? plural(r.call_followup.attempts.length, "call")
+                    : "",
+                  r.call_followup?.contact_number ?? "",
+                  r.call_followup ? `last ${relativeWhen(r.call_followup.since)}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </li>
           ))}

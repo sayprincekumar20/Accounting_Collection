@@ -912,3 +912,13 @@ describe("GET /api/promise-history", () => {
     expect(list[0]!.channel).toBe("EMAIL");
   });
 });
+
+describe("GET /api/conversations: the call follow-up state (Prince, 16 Dec)", () => {
+  it("passes state=followup to the backend, so the Overview gets only clients Grace could not reach", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ items: [], counts: {} }));
+    await call("conversations", "GET", "/api/conversations?state=followup");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      "https://core.example/v1/conversations?state=followup",
+    );
+  });
+});
