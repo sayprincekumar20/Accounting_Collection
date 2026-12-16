@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CallFollowUps } from "../src/components/collections/CallFollowUps";
 
 afterEach(() => {
@@ -54,5 +54,38 @@ describe("Overview: call follow-ups", () => {
     const { container } = show();
     await new Promise((r) => setTimeout(r, 20));
     expect(container.textContent).toBe("");
+  });
+  it("each client has Contact (opens the Contact window) and Done (closes it, recording who and why)", async () => {
+    sessionStorage.setItem("rgf-handler-name", "Joanna");
+    window.prompt = () => "Paid by bank transfer";
+    let done = false;
+    const posts: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push({ url: String(url), body: JSON.parse(String(init.body)) });
+          done = true;
+          return Response.json({ queue_id: 7, done_by: "Joanna" });
+        }
+        return Response.json({
+          items: done ? [] : [
+            { client_id: "ALPHA CO___1", client_name: "ALPHA CO", call_followup: { queue_id: 7, since: "2026-12-16T06:00:00Z", contact_number: "639171234567", attempts: [] } },
+          ],
+        });
+      }),
+    ); // prettier-ignore
+    show();
+    await screen.findByText("Alpha Co");
+    fireEvent.click(screen.getByRole("button", { name: "Contact Alpha Co" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Done: Alpha Co" }));
+    await waitFor(() => expect(posts.length).toBe(1));
+    expect(posts[0]).toEqual({
+      url: "/api/followup-done",
+      body: { queue_id: 7, note: "Paid by bank transfer", done_by: "Joanna" },
+    });
+    await waitFor(() => expect(screen.queryByText("Alpha Co")).toBeNull());
   });
 });

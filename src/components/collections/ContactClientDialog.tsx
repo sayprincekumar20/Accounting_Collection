@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/inbox-format";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail, MessageCircle, MessageSquare, Phone, Send, X } from "lucide-react";
@@ -80,6 +81,7 @@ export function ContactClientButton({
           e.stopPropagation();
           setOpen(true);
         }}
+        aria-label={`Contact ${displayName(client.client_name)}`}
         className={`rounded-lg font-semibold ${size} ${tone}`}
       >
         Contact

@@ -177,3 +177,21 @@ def test_migration_closes_old_not_reached_escalations_and_keeps_them(db, migrate
         assert rows[ref].status == "resolved" and rows[ref].resolved_by == "system"
         assert "not an escalation" in rows[ref].ar_note and rows[ref].resolved_at is not None
     assert rows["D1"].status == "open"
+
+
+def test_ar_marks_a_follow_up_done_without_a_call(client, db):
+    """The client paid or answered by email: AR closes the follow-up with Done, and it stays closed (Prince, 16 Dec)."""
+    from app.domain.timeline import build_timeline, conversations
+    from app.models import ReminderEvent
+
+    q = _not_reached(db)
+    r = client.post(f"/v1/followups/{q.id}/done", json={"note": "Paid by bank transfer"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert build_timeline(db, CID)["now"]["call_followup"] is None
+    assert conversations(db)["counts"]["followup"] == 0
+    ev = db.scalar(
+        select(ReminderEvent).where(ReminderEvent.queue_id == q.id, ReminderEvent.event == "FOLLOWUP_DONE")
+    )
+    assert ev.actor == "Joanna" and ev.detail == {"note": "Paid by bank transfer"}
+    assert db.get(ReminderQueue, q.id).status == "CALL_NOT_REACHED"  # the engine's own record is untouched
+    assert client.post("/v1/followups/999999/done", json={}, headers=H).status_code == 404
