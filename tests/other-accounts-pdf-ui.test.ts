@@ -74,11 +74,12 @@ describe("Other accounts: building a statement PDF", () => {
     expect(screen.queryByText(/not on file/)).toBeNull();
   });
 
-  it("the invoice picker chooses which invoices go into the PDF", async () => {
+  it("invoices are ticked in the invoice table, as on the Overdue tab, and only the ticked ones go into the PDF (Prince, 16 Dec)", async () => {
     await mount();
-    fireEvent.click(await screen.findByRole("button", { name: /Invoices in PDF: all 3/ }));
-    fireEvent.click(screen.getByLabelText("Include invoice INV-2"));
-    expect(screen.getByRole("button", { name: /Invoices in PDF: 2 of 3/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Invoices in PDF/ })).toBeNull(); // no separate dropdown any more
+    fireEvent.click(await screen.findByRole("button", { name: "Show 3 invoice(s)" }));
+    fireEvent.click(screen.getByLabelText("Send invoice INV-2"));
+    expect(screen.getByText("2 of 3 invoices selected · PHP 400.00 in the PDF")).toBeTruthy();
     fireEvent.click(screen.getByText("Preview statement"));
     await screen.findByTitle("Statement preview");
     expect(posts[0]).toMatchObject({
@@ -88,17 +89,15 @@ describe("Other accounts: building a statement PDF", () => {
     });
   });
 
-  it("None clears every invoice and the preview button waits for at least one", async () => {
+  it("with every invoice unticked there is no PDF to preview until one is ticked again", async () => {
     await mount();
-    fireEvent.click(await screen.findByRole("button", { name: /Invoices in PDF/ }));
-    fireEvent.click(screen.getByRole("button", { name: "None" }));
-    expect(
-      (screen.getByText("Preview statement").closest("button") as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(
-      (screen.getByText("Preview statement").closest("button") as HTMLButtonElement).disabled,
-    ).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Show 3 invoice(s)" }));
+    for (const n of ["INV-1", "INV-2", "INV-3"])
+      fireEvent.click(screen.getByLabelText(`Send invoice ${n}`));
+    expect(screen.queryByText("Preview statement")).toBeNull();
+    expect(screen.getByText("Tick at least one invoice to build the PDF")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Send invoice INV-3"));
+    expect(screen.getByText("Preview statement")).toBeTruthy();
   });
 
   it("the preview window only previews and downloads: nothing to save or confirm", async () => {

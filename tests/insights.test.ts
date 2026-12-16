@@ -141,7 +141,7 @@ describe("computeInsights (mock data)", () => {
     expect(r.escalations.reduce((t, e) => t + e.open + e.in_progress + e.done, 0)).toBe(1);
   });
   it("contact funnel this cycle", () => {
-    expect(r.funnel.map((f) => f.clients)).toEqual([1, 1, 1, 1, 1]);
+    expect(r.funnel.map((f) => f.clients)).toEqual([1, 1, 0, 1, 1, 1]); // nobody replied in writing
   });
   it("top overdue sorted by overdue amount", () => {
     expect(r.top_overdue.map((c) => c.client_name)).toEqual(["A Co", "B Co"]);
@@ -224,6 +224,57 @@ describe("contact funnel: the approval week", () => {
       [],
       now,
     );
-    expect(r.funnel[0]).toEqual({ step: "Approved", clients: 1 });
+    expect(r.funnel[0]).toMatchObject({ step: "Approved", clients: 1 });
+  });
+});
+
+describe("contact funnel: more detail (Prince, 16 Dec)", () => {
+  it("each step has its amount, its share of the approved clients and who is in it, and a Replied step", async () => {
+    const { computeInsights } = await import("../src/routes/api/insights");
+    const now = new Date("2026-12-16T04:00:00Z").getTime(); // Wednesday Dec 16, Manila
+    const client = (id: string, amount: number) => ({
+      client_id: id,
+      client_name: id.split("___")[0],
+      status: "ACTIVE",
+      collection_amount: amount,
+      branches_data: "[]",
+    });
+    const t = "2026-12-15T02:00:00Z";
+    const r = computeInsights(
+      [client("A Co___a", 1000), client("B Co___b", 3000)],
+      [{ client_id: "A Co___a", promise_date: "2026-12-18", timestamp: t }],
+      [],
+      [
+        { company_key: "a co", approved: true, approved_at: t },
+        { company_key: "b co", approved: true, approved_at: t },
+      ],
+      [
+        { client_id: "A Co___a", channel: "SMS", event_type: "SEND_SUCCESS", timestamp: t },
+        { client_id: "B Co___b", channel: "VIBER", event_type: "SEND_SUCCESS", timestamp: t },
+      ],
+      [
+        {
+          client_id: "A Co___a",
+          channel: "SMS",
+          direction: "INBOUND",
+          message_text: "ok",
+          timestamp: t,
+        },
+      ],
+      now,
+    );
+    expect(r.funnel.map((f) => f.step)).toEqual([
+      "Approved",
+      "Texted",
+      "Replied",
+      "Called",
+      "Answered",
+      "Promised",
+    ]);
+    const by = Object.fromEntries(r.funnel.map((f) => [f.step, f]));
+    expect(by["Approved"]).toMatchObject({ clients: 2, amount: 4000, pct: 100 });
+    expect(by["Replied"]).toMatchObject({ clients: 1, amount: 1000, pct: 50, names: ["A Co"] });
+    expect(by["Called"]).toMatchObject({ clients: 0, amount: 0, pct: 0, names: [] });
+    expect(by["Texted"]?.names).toEqual(["B Co", "A Co"]); // biggest balance first
   });
 });
