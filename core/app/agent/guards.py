@@ -55,10 +55,11 @@ def out_of_scope_invoices(reply: str, scope: dict[str, Any], all_invoice_numbers
 
 
 def handoff_active(escalations: list[dict[str, Any]], now: datetime | None = None) -> bool:
-    """Once an escalation is raised, AR has the client for the rest of the weekly cycle: the agent only reads, even after AR
-    marks the case resolved (AR answers by hand in the same thread). It speaks again when the next cycle's reminder goes out."""
+    """While an escalation raised this cycle is unresolved (open, in progress, waiting for the customer), AR has the client:
+    the AI Reply Agent only reads. Once AR resolves it, the agent answers again (Prince, 16 Dec 2026; before, it stayed
+    silent for the rest of the cycle as n8n's ar_handoff_until did)."""
     start = cycle_start(now)
-    return any(e["created_at"] >= start for e in escalations)
+    return any(e["created_at"] >= start and e.get("status") != "resolved" for e in escalations)
 
 
 def finalize(
