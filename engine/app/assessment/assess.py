@@ -643,9 +643,12 @@ def email_format_ok(value) -> bool:
 
 
 def _contact_mobile(c: dict) -> tuple[str | None, str | None]:
-    """(raw value, '+63 9XX XXX XXXX' or None): the Mobile field, else the Phone field."""
-    raw = c.get("mobile") or c.get("phone")
-    return raw, policy.ph_mobile(raw)
+    """(raw value, '+63 9XX XXX XXXX' or None): the Mobile field; the Phone field when Mobile
+    is empty or not a PH mobile number (e.g. a landline in Mobile, the cell in Phone)."""
+    for raw in (c.get("mobile"), c.get("phone")):
+        if policy.ph_mobile(raw):
+            return raw, policy.ph_mobile(raw)
+    return c.get("mobile") or c.get("phone"), None
 
 
 def _proposal_for(proposals: list[dict], field: str) -> dict | None:
@@ -698,37 +701,37 @@ def activation_checks(snap: dict, facts: dict, proposals: list[dict], form: str,
                 "detail": f"Payment Terms: {terms or 'empty'}"})
 
     contacts = snap.get("_contacts")
-    label = "Accounting or primary contact (name, PH mobile, email)"
+    label = "Accounting or primary contact (name, PH mobile; email optional)"
     if contacts is None:
         status, detail = "FAIL", "Contacts could not be read"
     else:
         eligible = [c for c in contacts if c.get("primary") or any(
             role in str(v).upper() for v in (c.get("roles") or {}).values()
             for role in policy.ACCOUNTING_ROLES)]
-        # rules-1.5: a name and at least one way to reach them (PH mobile or email)
-        complete = sorted([c for c in eligible if c.get("name") and (
-            _contact_mobile(c)[1] or email_format_ok(c.get("email")))],
-            key=lambda c: bool(_contact_mobile(c)[1]) + email_format_ok(c.get("email")),
-            reverse=True)
+        # rules-1.8: a name and a PH mobile number are required; an email is optional
+        complete = sorted([c for c in eligible if c.get("name") and _contact_mobile(c)[1]],
+                          key=lambda c: email_format_ok(c.get("email")), reverse=True)
         if complete:
             c = complete[0]
             status = "PASS"
-            reach = [x for x in (_contact_mobile(c)[1], str(c.get("email") or "").strip()
-                                 if email_format_ok(c.get("email")) else None) if x]
+            email = str(c.get("email") or "").strip()
+            reach = [_contact_mobile(c)[1]]
+            if email_format_ok(email):
+                reach.append(email)
+            elif email:
+                reach.append(f"email {email} not in a valid format (optional)")
             detail = (f"{c['name']}, {', '.join(reach)}"
                       + (" (primary contact)" if c.get("primary") else " (Accounting)"))
         elif eligible:
-            c = eligible[0]
+            named = [c for c in eligible if c.get("name")]
+            c = named[0] if named else eligible[0]
             raw_mobile, _ = _contact_mobile(c)
-            missing = []
             if not c.get("name"):
-                missing.append("a name")
-            if c.get("name"):
-                missing.append("a mobile number in Philippine format, e.g. 0917 123 4567 "
-                               f"(has {raw_mobile or 'none'}), or an email in a valid format "
-                               f"(has {c.get('email') or 'none'})")
-            status, detail = "FAIL", f"{c.get('name') or 'The contact'} needs " \
-                                     + " and ".join(missing)
+                need = "a name and a mobile number in Philippine format, e.g. 0917 123 4567"
+            else:
+                need = ("a mobile number in Philippine format, e.g. 0917 123 4567 "
+                        f"(has {raw_mobile or 'none'}); an email alone is not enough")
+            status, detail = "FAIL", f"{c.get('name') or 'The contact'} needs {need}"
         else:
             status, detail = "FAIL", ("no Contact with Contact of = Accounting or marked as the "
                                       "primary contact")
