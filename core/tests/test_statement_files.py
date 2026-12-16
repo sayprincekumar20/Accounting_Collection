@@ -44,7 +44,7 @@ S = Settings(outbound_enabled=True, telerivet_api_key="k", telerivet_viber_proje
 def test_viber_carries_the_pdf_inline_as_a_media_item():
     http = Http()
     send_text(S, channel="viber", phone="639171234567", text="hi", file=("A.pdf", PDF), http=http)
-    media = http.posts[0][1]["json"]["media"][0]
+    media = http.posts[-1][1]["json"]["media"][0]
     assert media["filename"] == "A.pdf" and media["type"] == "application/pdf"
     assert base64.b64decode(media["url"].split(",", 1)[1]) == PDF
 
@@ -78,7 +78,7 @@ def test_provider_sender_needs_the_statement_for_file_channels_and_sends_it(monk
     blocked = ps.send(channel="viber", to="639171234567", text="t", statement=None, ref="1")
     assert blocked.outcome == "BLOCKED" and blocked.error_code == "NO_STATEMENT"
     ok = ps.send(channel="viber", to="639171234567", text="t", statement=StatementFile("A.pdf", PDF), ref="1")
-    assert ok.outcome == "SENT" and "media" in http.posts[0][1]["json"]
+    assert ok.outcome == "SENT" and "media" in http.posts[-1][1]["json"]
     assert ps.can_send("email") and ps.can_send("viber") and ps.can_send("sms")
     assert not ProviderSender(Settings(outbound_enabled=True)).can_send(
         "whatsapp"
