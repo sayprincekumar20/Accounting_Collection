@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { Panel } from "@/components/collections/Bits";
+import { plural } from "@/lib/inbox-format";
 
 // AR management summary on the Overview page (data: /api/insights).
 interface Insights {
@@ -29,7 +30,9 @@ interface Insights {
     in_progress: number;
     done: number;
     avg_open_hours: number;
+    avg_resolve_hours?: number;
   }[];
+  avg_resolve_hours?: number;
   funnel: FunnelStep[];
   top_overdue: {
     client_id: string;
@@ -115,8 +118,11 @@ export function FunnelPanel({ funnel }: { funnel: FunnelStep[] }) {
   );
 }
 
+// One money format on the Overview: PHP with centavos (Overview review, 16 Dec).
 const peso = (v: number) =>
-  "PHP " + Number(v || 0).toLocaleString("en-PH", { maximumFractionDigits: 0 });
+  "PHP " +
+  Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hoursText = (h: number) => (h >= 48 ? plural(Math.round(h / 24), "day") : `${h} h`);
 const short = (v: number) =>
   v >= 1_000_000
     ? `${(v / 1_000_000).toFixed(1)}M`
@@ -149,6 +155,8 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
     "Not promised": Math.max(0, a.amount - a.promised),
     invoices: a.invoices,
   }));
+  // No "Promised" series (and no legend for it) when no open balance is covered by a promise.
+  const anyPromised = data.aging.some((a) => a.promised > 0);
   const keptRate =
     data.pipeline.kept + data.pipeline.broken
       ? Math.round((data.pipeline.kept / (data.pipeline.kept + data.pipeline.broken)) * 100)
@@ -163,7 +171,11 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
       ) : null}
       <Panel
         title="Aging"
-        description="Open balance by days past due · green = covered by a payment promise"
+        description={
+          anyPromised
+            ? "Open balance by days past due · green = covered by a payment promise"
+            : "Open balance by days past due · no balance is covered by a payment promise"
+        }
       >
         <div className="h-64 px-2 pb-2">
           <ResponsiveContainer width="100%" height="100%">
@@ -174,7 +186,7 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
               <Tooltip formatter={(v: number) => peso(v)} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Bar dataKey="Not promised" stackId="a" fill="hsl(0 72% 42%)" />
-              <Bar dataKey="Promised" stackId="a" fill="hsl(142 55% 38%)" />
+              {anyPromised ? <Bar dataKey="Promised" stackId="a" fill="hsl(142 55% 38%)" /> : null}
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -191,7 +203,7 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
             </p>
             <p className="mt-1 text-xl font-bold">{peso(data.pipeline.this_week.amount)}</p>
             <p className="text-xs text-muted-foreground">
-              {data.pipeline.this_week.clients} client(s)
+              {plural(data.pipeline.this_week.clients, "client")}
             </p>
           </div>
           <div className="rounded-xl border border-border p-3">
@@ -200,7 +212,7 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
             </p>
             <p className="mt-1 text-xl font-bold">{peso(data.pipeline.next_week.amount)}</p>
             <p className="text-xs text-muted-foreground">
-              {data.pipeline.next_week.clients} client(s)
+              {plural(data.pipeline.next_week.clients, "client")}
             </p>
           </div>
           <a href="/promises" className="rounded-xl border border-border p-3 hover:bg-muted">
@@ -218,7 +230,7 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
 
       <Panel
         title="Escalations by type"
-        description={`${escTotalOpen} open or in progress · average time open`}
+        description={`${escTotalOpen} open or in progress${data.avg_resolve_hours ? ` · average time to resolve ${hoursText(data.avg_resolve_hours)}` : ""}`}
       >
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -228,7 +240,8 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
                 <th className="px-3 py-2 text-right">Open</th>
                 <th className="px-3 py-2 text-right">In progress</th>
                 <th className="px-3 py-2 text-right">Done</th>
-                <th className="px-3 py-2 text-right">Avg. open</th>
+                <th className="px-3 py-2 text-right">Open for</th>
+                <th className="px-3 py-2 text-right">Time to resolve</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -253,11 +266,10 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
                     <td
                       className={`px-3 py-2 text-right tabular-nums ${e.avg_open_hours >= 48 ? "font-semibold text-destructive" : ""}`}
                     >
-                      {e.open + e.in_progress
-                        ? e.avg_open_hours >= 48
-                          ? `${Math.round(e.avg_open_hours / 24)} days`
-                          : `${e.avg_open_hours} h`
-                        : "–"}
+                      {e.open + e.in_progress ? hoursText(e.avg_open_hours) : "–"}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                      {e.done && e.avg_resolve_hours ? hoursText(e.avg_resolve_hours) : "–"}
                     </td>
                   </tr>
                 ))}
@@ -292,12 +304,14 @@ export function ArInsights({ filtered = false }: { filtered?: boolean } = {}) {
                         {c.client_name}
                       </a>
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-destructive">
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-destructive">
                       {peso(c.overdue)}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{peso(c.total)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                      {peso(c.total)}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {c.oldest_days ? `${c.oldest_days} days` : "–"}
+                      {c.oldest_days ? plural(c.oldest_days, "day") : "–"}
                     </td>
                     <td className="px-3 py-2">
                       {c.promised ? (

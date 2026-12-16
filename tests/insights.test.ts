@@ -368,3 +368,35 @@ describe("the Overview leaves the test account out (Prince, 16 Dec)", () => {
     expect(r.top_overdue).toEqual([]);
   });
 });
+
+describe("escalations: time to resolve (Prince, 16 Dec)", () => {
+  it("gives each type the average hours from raised to resolved, and an overall average", async () => {
+    const { computeInsights } = await import("../src/routes/api/insights");
+    const now = new Date("2026-12-16T04:00:00Z").getTime();
+    const esc = (reason: string, raised: string, handled: string) => ({
+      entry_id: raised, client_id: "A Co___a", channel: "SMS", reason, status: "DONE", timestamp: raised, handled_at: handled,
+    }); // prettier-ignore
+    const r = computeInsights(
+      [],
+      [],
+      [
+        esc("Claims already paid", "2026-12-10T00:00:00Z", "2026-12-10T10:00:00Z"), // 10 h
+        esc("Claims already paid", "2026-12-11T00:00:00Z", "2026-12-11T20:00:00Z"), // 20 h
+        esc("Dispute: balance is wrong", "2026-12-12T00:00:00Z", "2026-12-14T00:00:00Z"), // 48 h
+      ],
+      [],
+      [],
+      [],
+      now,
+    );
+    expect(r.escalations.find((e) => e.type === "Paid claim")).toMatchObject({
+      done: 2,
+      avg_resolve_hours: 15,
+    });
+    expect(r.escalations.find((e) => e.type === "Dispute")).toMatchObject({
+      done: 1,
+      avg_resolve_hours: 48,
+    });
+    expect(r.avg_resolve_hours).toBe(26); // (10 + 20 + 48) / 3
+  });
+});

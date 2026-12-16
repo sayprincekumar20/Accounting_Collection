@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: Record<string, unknown>) => opts,
@@ -52,7 +52,10 @@ beforeEach(() => {
         week_end: "2026-12-13",
         summary: sum(4),
         previous: sum(2),
-        clients: [],
+        clients: [
+          { client: "Alpha", replies: 2, test_account: false },
+          { client: "Beta", replies: 0, test_account: false },
+        ],
         days: [],
       });
     if (u.startsWith("/api/engine?view=status"))
@@ -68,8 +71,9 @@ beforeEach(() => {
       return j({ promises: [
         { client_name: "Cancelled Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-24", status: "cancelled", recorded_at: "2026-12-15T01:00:00Z" },
         ...(withTest ? [{ client_name: "ZOHO FORM TEST ACCOUNT", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-19", status: "open", recorded_at: "2026-12-15T02:00:00Z" }] : []),
-        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-11-16", status: "open", recorded_at: "2026-11-10T01:00:00Z" },
-        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-11-16", status: "open", recorded_at: "2026-11-10T01:00:00Z" },
+        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-12-05", status: "open", recorded_at: new Date(Date.now() - 12 * 864e5).toISOString() },
+        { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-12-05", status: "open", recorded_at: new Date(Date.now() - 12 * 864e5).toISOString() },
+        { client_name: "Ancient Promise Co", channel: "EMAIL", reason: "payment_promise", promise_date: "2026-10-30", status: "broken", recorded_at: new Date(Date.now() - 45 * 864e5).toISOString() },
         { client_name: "Real Promise Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-18", status: "open", recorded_at: "2026-12-14T01:00:00Z" },
       ] }); // prettier-ignore
     if (u.startsWith("/api/conversations?channel=whatsapp"))
@@ -79,6 +83,8 @@ beforeEach(() => {
         { client_id: "A", client_name: "Alpha", overdue: 400, current: 600, total: 1000, multibranch: false, sales_team: true },
         { client_id: "B", client_name: "Beta", overdue: 0, current: 1000, total: 1000, multibranch: false, sales_team: true },
       ] }); // prettier-ignore
+    if (u.startsWith("/api/gmail-threads-list"))
+      return j({ threads: [{ client_name: "Gamma Co", lastMessagePreview: "Will pay Friday  On Wed, 16 Dec 2026, Rare <someone.personal@gmail.com> wrote: > Hi", lastDirection: "inbound", lastMessageAt: new Date().toISOString() }] }); // prettier-ignore
     if (u.startsWith("/api/whatsapp-conversations"))
       return new Response("Not found", { status: 404 });
     return j({});
@@ -94,7 +100,7 @@ describe("Overview", () => {
     mount();
     expect(await screen.findByText("Approved this week")).toBeTruthy();
     expect(screen.getByText("Collected this week")).toBeTruthy();
-    expect(await screen.findByText("PHP 2,400.00")).toBeTruthy(); // collected this week
+    expect((await screen.findAllByText("PHP 2,400.00")).length).toBeGreaterThan(0); // collected this week (card and table)
     expect(screen.getByText(/last week PHP 1,200\.00/)).toBeTruthy();
     expect(screen.getByText("Sending")).toBeTruthy();
     expect(screen.getByText("Locked")).toBeTruthy();
@@ -149,6 +155,29 @@ describe("Overview", () => {
     expect(await screen.findByText("2 reminders sent today · daily limit 100")).toBeTruthy(); // email
     expect(screen.getAllByText("0 reminders sent today · daily limit 100").length).toBe(4); // sms (old day), viber, whatsapp, voice
     expect(screen.getByText(/Weekly reminders only/)).toBeTruthy();
+  });
+  it("Recent payment promises keeps the last 30 days (Overview review, 16 Dec)", async () => {
+    mount();
+    expect(await screen.findByText("Real Promise Co")).toBeTruthy();
+    expect(screen.queryByText("Ancient Promise Co")).toBeNull();
+  });
+  it("reads plainly: messages from clients, 1 call, what is shown (Overview review, 16 Dec)", async () => {
+    mount();
+    expect(await screen.findByText(/2 messages from 1 client/)).toBeTruthy();
+    expect(screen.getByText(/Showing \d+ of \d+ messages/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\b1 calls\b|client\(s\)/);
+  });
+  it("the Total outstanding breakdown also opens on a tap (phones have no hover)", async () => {
+    mount();
+    const card = await screen.findByRole("button", { name: /Total outstanding/ });
+    expect(card.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(card);
+    expect(card.getAttribute("aria-expanded")).toBe("true");
+  });
+  it("email previews leave out the quoted earlier message and its addresses", async () => {
+    mount();
+    expect(await screen.findByText(/Will pay Friday/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("someone.personal@gmail.com");
   });
   it("due today lists the clients of today's plan", async () => {
     mount();

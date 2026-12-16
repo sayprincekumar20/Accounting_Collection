@@ -4,13 +4,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SkeletonCards } from "@/components/collections/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { LogFilterBar } from "@/components/collections/LogFilters";
 import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { AppShell } from "@/components/AppShell";
 import { ArInsights } from "@/components/collections/ArInsights";
 import { withoutTestAccount } from "@/lib/test-account";
 import { recentPromises } from "@/lib/recent-promises";
+import { plural } from "@/lib/inbox-format";
+import { stripQuoted } from "@/lib/strip-quoted";
 import { outstandingBreakdown, type BreakdownClient } from "@/lib/outstanding-breakdown";
 import {
   StatCard,
@@ -258,7 +260,7 @@ function useRecentActivity() {
         recent.push({
           channel: "email",
           client_name: t.client_name,
-          preview: t.lastMessagePreview,
+          preview: stripQuoted(t.lastMessagePreview), // never the quoted earlier message
           direction: t.lastDirection,
           occurred_at: t.lastMessageAt,
           status: "",
@@ -274,6 +276,7 @@ function useRecentActivity() {
 function Overview() {
   const { data, isLoading, isFetching, error, refetchFresh } = useOverviewData();
   const recentQ = useRecentActivity();
+  const [breakdownOpen, setBreakdownOpen] = useState(false); // tap to open: phones have no hover
   // The same list as Reminders > Approve: used to split Total outstanding into its groups.
   const approvalsQ = useQuery({
     queryKey: ["contact-approvals"],
@@ -370,7 +373,11 @@ function Overview() {
       ),
   );
   // Each client's newest promise only, with its state (open, past due, kept, broken): Prince, 16 Dec.
-  const promises = recentPromises(promisesAll, today).slice(0, 6);
+  const since30 = Date.now() - 30 * 864e5; // the last 30 days only (Overview review, 16 Dec)
+  const promises = recentPromises(
+    promisesAll.filter((p) => (new Date(p.recorded_at ?? "").getTime() || 0) >= since30),
+    today,
+  ).slice(0, 6);
   type ClientLite = {
     client_name: string;
     parent_name?: string;
@@ -415,7 +422,7 @@ function Overview() {
   const overduePct = outstanding > 0 ? Math.round((overdueSum / outstanding) * 100) : 0;
   // This week's queue by client (approved clients only): contacted, waiting, paused, needs attention.
   const wq = weekQueue(visibleQueue as unknown as Record<string, unknown>[]);
-  const pesoShort = (v: number) => peso(v).replace(/\.00$/, "");
+  const pesoShort = peso; // one money format on the Overview (Overview review, 16 Dec)
 
   return (
     <AppShell
@@ -437,6 +444,7 @@ function Overview() {
           filters={filters}
           onChange={setFilters}
           onClear={clearFilters}
+          unit="messages"
           shown={recentAll.length}
           total={allRecent.length}
           statusOptions={OVERVIEW_CHANNELS}
@@ -453,7 +461,19 @@ function Overview() {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="group relative" tabIndex={0}>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={breakdownOpen}
+          onClick={() => setBreakdownOpen((v) => !v)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setBreakdownOpen((v) => !v);
+            }
+          }}
+          className="group relative cursor-pointer"
+        >
           <StatCard
             label="Total outstanding"
             value={peso(outstanding)}
@@ -463,7 +483,7 @@ function Overview() {
           <div
             role="group"
             aria-label="Total outstanding breakdown"
-            className="absolute left-0 top-full z-30 mt-2 hidden w-80 rounded-xl border border-border bg-card p-3 text-sm text-foreground shadow-lg group-focus-within:block group-hover:block"
+            className={`absolute left-0 top-full z-30 mt-2 w-80 rounded-xl border border-border bg-card p-3 text-sm text-foreground shadow-lg group-hover:block ${breakdownOpen ? "block" : "hidden"}`}
           >
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Where the total comes from
@@ -508,7 +528,7 @@ function Overview() {
         <StatCard
           label="Contacted this week"
           value={String(wq.contacted)}
-          hint={`of ${wq.approved} approved clients${week ? ` · ${week.texts.now} texts sent · ${week.callsAnswered.now} calls answered` : ""}`}
+          hint={`of ${wq.approved} approved clients${week ? ` · ${plural(week.texts.now, "text")} sent · ${plural(week.callsAnswered.now, "call")} answered` : ""}`}
         />
         <StatCard
           label="Waiting to be contacted"
@@ -520,7 +540,7 @@ function Overview() {
           value={week ? String(week.promises.now) : "—"}
           hint={
             week
-              ? `${week.replies.now} client replies${week.promises.before == null ? "" : ` · last week ${week.promises.before} promises`}${allNote}`
+              ? `${plural(week.replies.now, "message")} from ${plural(week.replyClients, "client")}${week.promises.before == null ? "" : ` · last week ${week.promises.before} promises`}${allNote}`
               : "not available"
           }
         />
@@ -641,11 +661,11 @@ function Overview() {
 
           <Panel
             title="Recent payment promises"
-            description="Each client's latest promise, recorded by the AI Reply Agent or Grace"
+            description="Last 30 days · each client's latest promise, recorded by the AI Reply Agent or Grace"
           >
             {promises.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-                None recorded yet.
+                No promises in the last 30 days.
               </p>
             ) : (
               <ul className="divide-y divide-border">
