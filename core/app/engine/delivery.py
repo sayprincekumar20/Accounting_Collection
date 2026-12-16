@@ -103,6 +103,8 @@ class ProviderSender:
             out = self._dispatch(channel, to, text, statement, template_vars)
         except TemplateNotSet as exc:
             return SendResult("FAILED", provider, error_code="WA_TEMPLATE_NOT_SET", error_text=str(exc))
+        except RuntimeError as exc:  # a provider setting is missing on this service: nothing left, say which
+            return SendResult("FAILED", provider, error_code="NOT_CONFIGURED", error_text=str(exc)[:300])
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
             return SendResult(

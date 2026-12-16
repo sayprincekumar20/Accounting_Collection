@@ -321,3 +321,36 @@ def test_the_engine_queue_api_leaves_a_manual_row_out(world, client):
     db.commit()
     rows = client.get("/v1/engine/queue").json()["rows"]
     assert [r["group_key"] for r in rows] == ["OTHER"]
+
+
+class Broken:
+    def send(self, **kw):
+        raise RuntimeError(
+            "whatsapp: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_NUMBER must be set"
+        )
+
+
+def test_an_unexpected_error_while_sending_is_told_to_ar_and_leaves_no_row_stuck(world, client):
+    """15/16 Dec: a manual WhatsApp answered only 'backend answered 500'. AR must see why, and nothing stays PROCESSING."""
+    with pytest.raises(mc.ManualRefused) as exc:
+        send(world, channel="whatsapp", sender=Broken())
+    assert exc.value.code == "SEND_ERROR" and "TWILIO_ACCOUNT_SID" in str(exc.value)
+    row = manual_rows(world[0])[0]
+    assert row.status == "FAILED" and "TWILIO_ACCOUNT_SID" in row.reason
+
+
+def test_a_missing_provider_setting_is_a_failed_send_not_a_crash(monkeypatch):
+    from app.engine.delivery import ProviderSender
+
+    p = ProviderSender(Settings(outbound_enabled=True))
+
+    def boom(*a, **k):
+        raise RuntimeError("sms: TELERIVET_API_KEY, the project id and the route id must all be set")
+
+    monkeypatch.setattr(p, "_dispatch", boom)
+    res = p.send(channel="sms", to="639171234567", text="hi", statement=None, ref="r")
+    assert (
+        res.outcome == "FAILED"
+        and res.error_code == "NOT_CONFIGURED"
+        and "TELERIVET" in (res.error_text or "")
+    )

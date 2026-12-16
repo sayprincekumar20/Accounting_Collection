@@ -216,6 +216,7 @@ describe("Manual reminder from Contact (review, then send)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
     fireEvent.click(screen.getByRole("button", { name: "Send Email now" }));
     expect(await screen.findByText("Not sent: global kill switch is on")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("It is in the client's timeline");
   });
 });
 

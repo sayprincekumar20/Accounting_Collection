@@ -226,14 +226,28 @@ def send(
         )
     )  # fmt: skip
     session.commit()
-    if channel == "voice":
-        result = _start(session, row, now, caller, actor=who)  # type: ignore[arg-type]
-        text = {"STARTED": "Grace is calling the client now.", "MISSED": "The call could not be started.",
-                "BLOCKED": "The call was blocked. Nothing was called."}  # fmt: skip
-    else:
-        result = deliver_text(session, row, settings, now, sender, _statement_file(session, settings, row))
-        text = {"SENT": f"{LABEL[channel]} sent.", "UNKNOWN": "It may have been sent: check the timeline before sending again.",
-                "BLOCKED": "Not sent.", "FAILED": f"{LABEL[channel]} failed.", "REFUSED": "Not sent."}  # fmt: skip
+    try:
+        if channel == "voice":
+            result = _start(session, row, now, caller, actor=who)  # type: ignore[arg-type]
+            text = {"STARTED": "Grace is calling the client now.", "MISSED": "The call could not be started.",
+                    "BLOCKED": "The call was blocked. Nothing was called."}  # fmt: skip
+        else:
+            result = deliver_text(
+                session, row, settings, now, sender, _statement_file(session, settings, row)
+            )
+            text = {"SENT": f"{LABEL[channel]} sent.", "UNKNOWN": "It may have been sent: check the timeline before sending again.",
+                    "BLOCKED": "Not sent.", "FAILED": f"{LABEL[channel]} failed.", "REFUSED": "Not sent."}  # fmt: skip
+    except Exception as exc:  # never leave AR with a bare error or the row stuck in PROCESSING
+        session.rollback()
+        row = session.get(ReminderQueue, row.id)
+        row.status, row.reason_code, row.reason = "FAILED", "SEND_ERROR", f"Not sent: {exc}"[:300]
+        session.add(
+            ReminderEvent(
+                queue_id=row.id, event="FAILED", reason_code="SEND_ERROR", detail={"error": str(exc)[:300]}
+            )
+        )
+        session.commit()
+        raise ManualRefused("SEND_ERROR", f"Not sent: {exc}"[:300]) from exc
     session.refresh(row)
     reply = text.get(result, result)
     if row.status == "FAILED" and row.reason:
