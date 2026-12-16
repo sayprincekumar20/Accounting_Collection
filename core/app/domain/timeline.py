@@ -239,9 +239,21 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
     _load_followups(session, by, want)
     for k in by:
         by[k].sort(key=lambda ev: (ev["at"], ev["ref"]))
+        _retire_overtaken_drafts(by[k])
         if k in names:
             by[k][0]["detail"].setdefault("client_name", names[k])
     return by
+
+
+def _retire_overtaken_drafts(events: list[dict[str, Any]]) -> None:
+    """A draft still waiting after the AI or AR has since answered on its channel is no longer anything to review: it is
+    shown with the held-back drafts (hidden unless asked for) and not counted as an AI draft to review."""
+    answered: set[str] = set()
+    for e in reversed(events):
+        if e["kind"] in ("ai", "ar") and e["status"] in ("sent", "delivered"):
+            answered.add(e["channel"])
+        elif e["kind"] == "ai_draft" and e["status"] == "waiting" and e["channel"] in answered:
+            e["status"] = "held"
 
 
 def _load_followups(session: Session, by: dict[str, list[dict[str, Any]]], want: Any) -> None:
