@@ -25,10 +25,9 @@ from app.domain.cycle import cycle_start
 from app.domain.groups import company_key
 from app.domain.statement import invoice_status, selected_invoices
 from app.engine.delivery import Sender, _statement_file, deliver_text
-from app.engine.escalation_pause import escalated_keys
 from app.engine.guard import SendBlocked, check_send
 from app.engine.voice import Caller, _start
-from app.models import EngineCycle, FeatureSwitch, Promise, ReminderEvent, ReminderQueue
+from app.models import EngineCycle, Escalation, FeatureSwitch, Promise, ReminderEvent, ReminderQueue
 from app.senders import gdrive
 from app.services.statements import ClientNotFound, confirm_statement, current_statement
 from app.storage import LocalStatementStore
@@ -87,7 +86,14 @@ def warnings(session: Session, client_id: str, row: dict[str, Any], now: datetim
     for p in session.scalars(select(Promise).where(Promise.company_key.in_(keys), Promise.status == "open")):
         if p.promise_date >= today:
             out.append({"kind": "promise", "text": f"Open promise to pay by {p.promise_date.isoformat()}"})
-    if keys & escalated_keys(session, now):
+    # Only an escalation AR has not resolved yet: a resolved one still pauses this week's automatic reminders, but it is
+    # no reason to warn before a manual contact.
+    open_esc = select(Escalation.id).where(
+        Escalation.company_key.in_(keys),
+        Escalation.status != "resolved",
+        Escalation.created_at >= cycle_start(now),
+    )
+    if session.scalars(open_esc).first() is not None:
         out.append({"kind": "escalation", "text": "Open escalation: the AR team is handling this client"})
     return out
 

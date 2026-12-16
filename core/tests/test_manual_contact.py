@@ -111,6 +111,15 @@ def test_an_open_promise_and_an_escalation_are_warned_and_must_be_confirmed(worl
     assert db.scalars(select(Promise)).one().status == "open"  # the promise stays
 
 
+def test_a_resolved_escalation_is_not_warned_about(world):
+    db = world[0]
+    db.add(Escalation(client_id=CLIENT, company_key="zoho form test account", client_name="ZOHO FORM TEST ACCOUNT",
+                      channel="sms", reason="Half payment offer", status="resolved", ref="E-2"))  # fmt: skip
+    db.commit()
+    assert mc.preview(db, world[1], CLIENT, [], WED_1PM)["warnings"] == []
+    assert send(world, sender=Sender())["result"] == "SENT"  # no confirmation needed
+
+
 # Sending
 
 
