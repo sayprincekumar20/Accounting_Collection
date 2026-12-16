@@ -43,14 +43,6 @@ const STATS: [Exclude<State, "">, string, string][] = [
   ["failed", "Failed send", "bg-danger-soft text-danger-strong"],
   ["followup", "Call follow-up", "bg-muted text-foreground"],
 ];
-const CHANNELS = [
-  ["", "All"],
-  ["email", "Email"],
-  ["sms", "SMS"],
-  ["viber", "Viber"],
-  ["whatsapp", "WhatsApp"],
-  ["voice", "Calls"],
-] as const;
 const PAGE = 50;
 
 /** Debounce a value (search as you type without a request per key). */
@@ -175,29 +167,6 @@ export function MessagesInbox({ initialChannel = "" }: { initialChannel?: string
                 className="w-full rounded-lg border border-input bg-card py-2 pl-8 pr-3 text-sm"
               />
             </label>
-            <div
-              role="radiogroup"
-              aria-label="Channel"
-              className="flex gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 [scrollbar-width:none]"
-            >
-              {CHANNELS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={channel === id}
-                  onClick={() => {
-                    setChannel(id);
-                    setShown(PAGE);
-                  }}
-                  className={`flex-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold ${
-                    channel === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>{data ? plural(data.items.length, "client") : " "}</span>
               <label className="flex items-center gap-1">
@@ -287,10 +256,11 @@ export function MessagesInbox({ initialChannel = "" }: { initialChannel?: string
               <ThreadHeader item={open} onBack={() => setOpen(null)} />
               <div className="min-h-0 flex-1">
                 <ConversationView
-                  key={open.client_id}
+                  key={`${open.client_id}-${channel}`}
                   pane
                   clientId={open.client_id}
                   clientName={open.client_name}
+                  onlyChannel={channel === "voice" ? "" : channel}
                 />
               </div>
             </>

@@ -362,3 +362,70 @@ describe("Cancel promise (timeline)", () => {
     expect(screen.queryByRole("button", { name: "Cancel promise" })).toBeNull();
   });
 });
+
+describe("Opened from a channel tab (Messages, 16 Dec)", () => {
+  const open = (onlyChannel: string, data: unknown = timeline) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(data)),
+    );
+    return render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(ConversationView, {
+          clientId: "ZOHO FORM TEST ACCOUNT___1",
+          phone: "09171234567",
+          email: "pk@x.co",
+          pane: true,
+          onlyChannel,
+        }),
+      ),
+    );
+  };
+
+  it("WhatsApp shows only WhatsApp and replies on WhatsApp even when the client last wrote by email", async () => {
+    const wa = {
+      ...timeline,
+      events: [
+        ev({ kind: "client", channel: "whatsapp", text: "can i pay half now?" }),
+        ev({ kind: "client", channel: "email", text: "Email from client", at: "2026-12-11T02:00:00+00:00" }),
+      ],
+    }; // prettier-ignore
+    open("whatsapp", wa);
+    await screen.findByText("can i pay half now?");
+    expect(screen.queryByText("Email from client")).toBeNull();
+    expect(screen.getByTestId("composer").textContent).toMatch(/^whatsapp\|/);
+    expect(screen.getByText(/Showing WhatsApp only · 1 item on other channels/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(await screen.findByText("Email from client")).toBeTruthy();
+    expect(screen.getByTestId("composer").textContent).toMatch(/^whatsapp\|/); // still replies on WhatsApp
+  });
+
+  it("held-back AI drafts are hidden until asked for, and a repeated one is shown once", async () => {
+    const held = (t: string) => ev({ kind: "ai_draft", author: "ai", text: t, status: "held" });
+    const data = {
+      ...timeline,
+      events: [ev({ text: "hello" }), held("Same answer"), held("Same answer")],
+    };
+    open("viber", data);
+    await screen.findByText("hello");
+    expect(screen.queryByText("Same answer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 held-back AI drafts" }));
+    expect(screen.getAllByText("Same answer")).toHaveLength(1);
+  });
+
+  it("a long call transcript shows its first lines, the rest on request", async () => {
+    const lines = ["AI: Hi Rishi", "User: Hello", ...Array.from({ length: 12 }, (_, i) => `User: line ${i} of a long call`), "[Call ended: customer-ended-call]"]; // prettier-ignore
+    const data = {
+      ...timeline,
+      events: [ev({ kind: "call", channel: "voice", author: "grace", text: lines.join("\n") })],
+    };
+    open("", data);
+    await screen.findByText(/AI: Hi Rishi/);
+    expect(document.body.textContent).not.toContain("line 5 of a long call");
+    expect(document.body.textContent).toContain("[Call ended: customer-ended-call]");
+    fireEvent.click(screen.getByRole("button", { name: /Show full transcript/ }));
+    expect(document.body.textContent).toContain("line 5 of a long call");
+  });
+});

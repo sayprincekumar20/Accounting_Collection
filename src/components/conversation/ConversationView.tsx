@@ -49,6 +49,12 @@ const TONE: Record<string, string> = {
   ar: "border-transparent bg-primary text-primary-foreground",
   call: "border-border bg-muted text-foreground",
 };
+const LABEL: Record<string, string> = {
+  email: "Email",
+  sms: "SMS",
+  viber: "Viber",
+  whatsapp: "WhatsApp",
+};
 const BAD = new Set(["failed", "broken", "open", "in_progress", "waiting", "not_reached"]);
 
 const ago = (iso: string) => {
@@ -64,6 +70,7 @@ export function ConversationView({
   pane = false,
   tabs = "channel",
   maxBodyHeight,
+  onlyChannel = "",
 }: {
   clientId: string;
   clientName?: string;
@@ -76,9 +83,13 @@ export function ConversationView({
   tabs?: "channel" | "kind";
   /** Let the messages scroll inside this height, newest in view (client page). */
   maxBodyHeight?: string;
+  /** Opened from a channel tab (SMS, Viber, WhatsApp, Email): show that channel's messages like a chat, and reply on
+   * that channel only. "Show everything" brings the full history back (Prince, 16 Dec 2026). */
+  onlyChannel?: string;
 }) {
   const qc = useQueryClient();
-  const [channel, setChannel] = useState("");
+  const [channel, setChannel] = useState(onlyChannel);
+  const [showHeld, setShowHeld] = useState(false);
   const [draft, setDraft] = useState<{ id: number; text: string; channel: string } | null>(null);
   const key = ["client-conversation", clientId];
   const { data, isLoading, error } = useQuery({
@@ -117,9 +128,21 @@ export function ConversationView({
   if (error || !data)
     return <p className="p-4 text-sm text-destructive">The conversation could not be loaded.</p>;
 
-  const events = data.events.filter((e) =>
+  const inChannel = data.events.filter((e) =>
     tabs === "kind" ? !channel || kindOf(e) === channel : !channel || e.channel === channel,
   );
+  // AI drafts the agent was told not to send (AR has the case) are hidden unless asked for; repeats are shown once.
+  const held = inChannel.filter((e) => e.kind === "ai_draft" && e.status === "held");
+  const seenText = new Set<string>();
+  const events = inChannel.filter((e) => {
+    if (e.kind !== "ai_draft" || e.status !== "held") return true;
+    if (!showHeld) return false;
+    const k = e.text.trim();
+    if (seenText.has(k)) return false;
+    seenText.add(k);
+    return true;
+  });
+  const others = onlyChannel ? data.events.length - inChannel.length : 0;
   const now = data.now;
   const facts = [
     now.waiting_since ? `Client waiting for an answer for ${ago(now.waiting_since)}` : "",
@@ -150,9 +173,11 @@ export function ConversationView({
   const replySubject = lastSubject
     ? `Re: ${lastSubject.replace(/^(?:(?:re|fwd?):\s*)+/i, "")}`
     : "";
-  const composerChannel = draft
-    ? replyChannel(data.events, draft.channel)
-    : replyChannel(data.events, channel);
+  const composerChannel = onlyChannel
+    ? replyChannel(data.events, onlyChannel)
+    : draft
+      ? replyChannel(data.events, draft.channel)
+      : replyChannel(data.events, channel);
   // WhatsApp: free text only within 24 hours of the client's last WhatsApp message; otherwise the approved template.
   const lastWhatsAppFromClient = [...data.events]
     .reverse()
@@ -191,6 +216,38 @@ export function ConversationView({
         style={maxBodyHeight ? { maxHeight: maxBodyHeight } : undefined}
         className={pane ? "min-h-0 flex-1 overflow-y-auto" : maxBodyHeight ? "overflow-y-auto" : ""}
       >
+        {onlyChannel || held.length ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border px-4 py-1.5 text-[11px] text-muted-foreground">
+            {onlyChannel ? (
+              channel ? (
+                <span>
+                  Showing {LABEL[onlyChannel] ?? onlyChannel} only
+                  {others ? ` · ${plural(others, "item")} on other channels` : ""} ·{" "}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => setChannel("")}
+                  >
+                    Show everything
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="font-semibold underline"
+                  onClick={() => setChannel(onlyChannel)}
+                >
+                  Show {LABEL[onlyChannel] ?? onlyChannel} only
+                </button>
+              )
+            ) : null}
+            {held.length ? (
+              <button type="button" className="underline" onClick={() => setShowHeld(!showHeld)}>
+                {showHeld ? "Hide" : "Show"} {plural(held.length, "held-back AI draft")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <ol className="space-y-5 p-4">
           {events.length === 0 ? (
             <li className="text-sm text-muted-foreground">Nothing here yet.</li>
@@ -321,7 +378,7 @@ function Entry({
           data-bubble
           className={`max-w-[85%] whitespace-pre-wrap rounded-xl border px-3.5 py-2.5 text-sm ${TONE[e.kind] ?? TONE["client"]}`}
         >
-          {text}
+          {e.channel === "voice" && text.length > 220 ? <Transcript text={text} /> : text}
           {quoted ? <Quoted text={quoted} /> : null}
         </div>
       ) : quoted ? (
@@ -366,6 +423,26 @@ function Entry({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** A call transcript: its first lines, the rest on request (calls were long walls of text). */
+function Transcript({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const lines = text.split("\n");
+  const end = lines.find((l) => l.startsWith("[Call ended")) ?? "";
+  return (
+    <>
+      {open ? text : `${lines.slice(0, 2).join("\n")}\n…${end ? `\n${end}` : ""}`}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="mt-1 block text-xs font-semibold underline opacity-80"
+      >
+        {open ? "Hide transcript" : `Show full transcript (${lines.length} lines)`}
+      </button>
+    </>
   );
 }
 
