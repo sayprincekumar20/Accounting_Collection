@@ -1,6 +1,6 @@
 # Reply agent in the backend (LangGraph), no n8n
 
-Approved by Prince 2026-12-04 ("yes builds it"). Same model as before (OPENAI_MODEL, default gpt-5-mini), same tools as the
+Approved by Prince 2026-12-04 ("yes builds it"). Same model as before (OPENAI_MODEL, default gpt-6.1-terra (gpt-5-mini until 11 Dec 2026)), same tools as the
 n8n AR_Reply_Agent, no n8n dependency. Drafts only: nothing is sent while OUTBOUND_ENABLED is false.
 
 Graph: load (prompt, handoff check) -> agent <-> tools (max 8 steps) -> guards -> draft stored (reply_drafts).

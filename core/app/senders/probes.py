@@ -119,6 +119,17 @@ def _openai(s: Settings, http: Any) -> Callable[[datetime], list[Finding]]:
                            "Add credit or raise the limit in the OpenAI billing settings.")]  # fmt: skip
             return []  # busy for a moment: not a problem
         r.raise_for_status()
+        # The model the reply agent uses must still exist (16 Dec 2026: gpt-5-mini was shut down on 11 Dec and every
+        # client reply failed until OPENAI_MODEL changed). Reading one model's details is free.
+        m = http.get(
+            f"https://api.openai.com/v1/models/{s.openai_model}",
+            headers={"Authorization": f"Bearer {s.openai_api_key}"},
+        )
+        if m.status_code == 404:
+            return [_f("probe:openai_model", "urgent", f"OpenAI: the reply agent's model {s.openai_model} is retired",
+                       "The AI Reply Agent cannot answer any client message with this model.", "",
+                       "Set OPENAI_MODEL in Dokploy (rgf-core) to a current model (see platform.openai.com/docs/"
+                       "deprecations), then redeploy.")]  # fmt: skip
         return []
 
     return probe
