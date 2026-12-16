@@ -87,11 +87,15 @@ def test_every_kind_with_who_and_its_status(db):
     ]  # fmt: skip
     ev = tl["events"]
     assert ev[0]["status"] == "sent" and ev[0]["detail"]["statement_version"] == 3
-    assert ev[2]["status"] == "waiting" and ev[3]["status"] == "cancelled" and ev[4]["status"] == "hold"
+    assert (
+        ev[2]["status"] == "held" and ev[3]["status"] == "cancelled"
+    )  # AR answered after the draft and ev[4]["status"] == "hold"
     assert ev[5]["status"] == "resolved" and ev[5]["detail"]["ar_note"] == "Checked with bank"
     now = tl["now"]
     assert now["active_promise"] is None and now["holds"] == 1 and now["open_escalations"] == 0
-    assert now["drafts_waiting"] == 1 and now["waiting_since"] is None  # AR answered after the client
+    assert (
+        now["drafts_waiting"] == 0 and now["waiting_since"] is None
+    )  # AR answered after the client and the draft
 
 
 def test_the_client_wrote_last_so_it_waits_for_an_answer(db):
@@ -215,3 +219,20 @@ def test_a_sent_ai_draft_is_shown_once_as_the_ai_answer_not_again_as_a_draft(db)
     msg(db, ZOHO, "out", "PHP 116.44", 2, channel="sms", author="ai", source="agent")
     db.commit()
     assert kinds(build_timeline(db, ZOHO)) == [("client", "client"), ("ai", "ai")]
+
+
+def test_a_draft_left_waiting_after_a_later_answer_on_its_channel_is_no_longer_to_review(db):
+    msg(db, ZOHO, "in", "balance?", 1, channel="sms")
+    db.add(ReplyDraft(client_id=ZOHO, company_key="zoho form test account", channel="sms", reply_text="old",
+                      status="draft", created_at=T0 + timedelta(minutes=2)))  # fmt: skip
+    db.add(ReplyDraft(client_id=ZOHO, company_key="zoho form test account", channel="whatsapp", reply_text="wa",
+                      status="draft", created_at=T0 + timedelta(minutes=2)))  # fmt: skip
+    msg(db, ZOHO, "out", "PHP 116.44", 5, channel="sms", author="ai", source="agent")
+    db.commit()
+    tl = build_timeline(db, ZOHO)
+    drafts = {e["channel"]: e["status"] for e in tl["events"] if e["kind"] == "ai_draft"}
+    assert drafts == {
+        "sms": "held",
+        "whatsapp": "waiting",
+    }  # answered later on SMS; nothing later on WhatsApp
+    assert tl["now"]["drafts_waiting"] == 1
