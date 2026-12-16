@@ -46,6 +46,26 @@ describe("Overview: call follow-ups", () => {
     );
     expect(screen.queryByText(/escalat/i)).toBeNull();
   });
+  it("shows only clients with an open call follow-up, never the test account, with when and how Grace tried", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [
+            { client_id: "ALPHA CO___1", client_name: "ALPHA CO", call_followup: { since: "2026-12-16T06:00:00Z", contact_number: "639171234567", attempts: [{ at: "2026-12-16T04:00:00Z" }, { at: "2026-12-16T06:00:00Z" }] } },
+            { client_id: "BETA CO___2", client_name: "BETA CO", call_followup: null },
+            { client_id: "ZOHO FORM TEST ACCOUNT___3", client_name: "ZOHO FORM TEST ACCOUNT", call_followup: { since: "2026-12-16T06:00:00Z" } },
+          ],
+        }),
+      ),
+    ); // prettier-ignore
+    show();
+    await screen.findByText("Alpha Co");
+    expect(screen.queryByText("Beta Co")).toBeNull();
+    expect(screen.queryByText(/test account/i)).toBeNull();
+    expect(screen.getByText(/1 customer to try by phone/)).toBeTruthy();
+    expect(screen.getByText(/2 calls · 639171234567/)).toBeTruthy();
+  });
   it("says nothing when there is no one to follow up", async () => {
     vi.stubGlobal(
       "fetch",
