@@ -384,3 +384,37 @@ def test_any_other_error_reaches_ar_with_its_reason(world, client, monkeypatch):
         f"/v1/clients/{CLIENT}/manual-contact", json={"channel": "sms"}, headers={"X-Acting-User": "Ana"}
     )
     assert r.status_code == 500 and "Decimal" in r.json()["detail"]["message"]
+
+
+# 16 Dec: reminder emails were never remembered as reminder threads, so the AI Reply Agent treated every client's email
+# reply as "not a reminder thread" and stayed silent. And the Messages SMS / Viber / WhatsApp tabs only listed a client
+# whose very last message was on that channel.
+
+
+def test_a_sent_reminder_email_marks_its_gmail_thread_as_a_reminder_thread(world):
+    from app.intake.threads import make_thread_lookup
+
+    db = world[0]
+    sender = Sender(SendResult("SENT", "gmail", provider_message_id="g1", thread_id="T-77"))
+    send(world, channel="email", sender=sender)
+    client_id, is_reminder = make_thread_lookup(db)("T-77")
+    assert client_id == CLIENT and is_reminder
+
+
+def test_the_thread_note_does_not_show_twice_in_the_conversation(world, client):
+    sender = Sender(SendResult("SENT", "gmail", provider_message_id="g1", thread_id="T-77"))
+    send(world, channel="email", sender=sender)
+    events = client.get(f"/v1/clients/{CLIENT}/timeline").json()["events"]
+    assert len([e for e in events if e["channel"] == "email" and e["author"] != "system"]) == 1
+
+
+def test_a_channel_tab_lists_the_client_even_when_its_last_message_was_on_another_channel(world, client):
+    send(world, channel="sms")
+    send(
+        world,
+        channel="email",
+        sender=Sender(SendResult("SENT", "gmail", provider_message_id="g1", thread_id="T-1")),
+    )
+    sms = client.get("/v1/conversations", params={"channel": "sms"}).json()["items"]
+    assert [i["client_id"] for i in sms] == [CLIENT] and sms[0]["last"]["channel"] == "sms"
+    assert client.get("/v1/conversations", params={"channel": "viber"}).json()["items"] == []

@@ -59,4 +59,5 @@ def send_email(
         headers={"Authorization": f"Bearer {_token(settings, client)}"},
     )  # fmt: skip
     r.raise_for_status()
-    return {"provider_id": str(r.json().get("id", ""))}
+    out = r.json()
+    return {"provider_id": str(out.get("id", "")), "thread_id": str(out.get("threadId", ""))}

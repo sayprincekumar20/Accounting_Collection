@@ -146,6 +146,8 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
         return stmt.where(model.company_key.in_(keys)) if keys is not None else stmt
 
     for m in session.scalars(where(ClientMessage)):
+        if m.source == "reminder":  # the thread note of a reminder email: the send itself is already shown
+            continue
         by[m.company_key].append(_message_event(m))
     for d in session.scalars(where(ReplyDraft)):
         by[d.company_key].append(
@@ -358,12 +360,17 @@ def conversations(
     """One row per company that has a conversation, newest activity first (longest waiting first for 'waiting')."""
     items = []
     events_of = _load(session, None)
+    want_channel = (channel or "").lower()
     for key, events in events_of.items():
         talk = [
             e
             for e in events
             if e["kind"] in ("client", "ai", "ar", "reminder", "call", "ai_draft", "followup")
         ]
+        if (
+            want_channel
+        ):  # a channel tab lists every client with a message on that channel, and shows that message
+            talk = [e for e in talk if e["channel"] == want_channel]
         if not talk:
             continue
         now = _now(events)
@@ -383,11 +390,7 @@ def conversations(
         "failed": lambda i: i["last_failed_send"] is not None,
     }
     counts = {s: sum(1 for i in items if flags[s](i)) for s in STATES}
-    shown = [
-        i
-        for i in items
-        if (not state or flags[state](i)) and (not channel or i["last"]["channel"] == channel.lower())
-    ]
+    shown = [i for i in items if not state or flags[state](i)]
     if q:
         shown = [i for i in shown if _match(i, events_of[i["company_key"]], q.lower()) is not None]
     if state == "waiting":
