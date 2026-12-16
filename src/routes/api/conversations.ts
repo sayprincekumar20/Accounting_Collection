@@ -7,7 +7,7 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-const STATES = new Set(["waiting", "escalated", "drafts", "promised", "failed"]);
+const STATES = new Set(["waiting", "escalated", "drafts", "promised", "failed", "followup"]);
 const CHANNELS = new Set(["email", "sms", "viber", "whatsapp", "voice"]);
 
 export const Route = createFileRoute("/api/conversations")({
