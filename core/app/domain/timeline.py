@@ -16,6 +16,7 @@ from app.models import (
     Escalation,
     Promise,
     ReminderAttempt,
+    ReminderEvent,
     ReminderQueue,
     ReplyDraft,
     Statement,
@@ -282,6 +283,11 @@ def _load_followups(session: Session, by: dict[str, list[dict[str, Any]]], want:
         )
         if not attempts:
             continue
+        done = session.scalar(
+            select(ReminderEvent.id).where(
+                ReminderEvent.queue_id == q.id, ReminderEvent.event == "FOLLOWUP_DONE"
+            )
+        )  # AR closed it with Done (Prince, 16 Dec)
         at = attempts[-1].finished_at or attempts[-1].started_at
         by[key].append(
             _event(
@@ -290,7 +296,7 @@ def _load_followups(session: Session, by: dict[str, list[dict[str, Any]]], want:
                 "voice",
                 "system",
                 FOLLOWUP_TEXT,
-                "open" if q.cycle_id == latest else "closed",
+                "done" if done else "open" if q.cycle_id == latest else "closed",
                 f"f{q.id}",
                 queue_id=q.id,
                 client_id=q.group_key,

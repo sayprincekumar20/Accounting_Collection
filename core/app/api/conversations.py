@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.context import actor_name
 from app.db import get_session
 from app.domain.timeline import build_timeline, conversations
-from app.models import ReplyDraft
+from app.models import ReminderEvent, ReminderQueue, ReplyDraft
 from app.security import require_service
 from app.services import context as svc
 
@@ -37,6 +37,26 @@ def conversation_list(
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     return conversations(session, state=state, channel=channel, q=q.strip())
+
+
+class FollowupDone(BaseModel):
+    note: str = Field(default="", max_length=500)
+
+
+@router.post("/followups/{queue_id}/done")
+def followup_done(
+    queue_id: int, body: FollowupDone, session: Session = Depends(get_session), who: str = Depends(actor_name)
+) -> dict[str, Any]:
+    """AR closes a call follow-up handled another way (paid, answered by email). Records who and why; the engine's
+    own call record is left as it is. Sends nothing."""
+    q = session.get(ReminderQueue, queue_id)
+    if q is None or q.kind != "CALL" or q.manual:
+        raise HTTPException(status_code=404, detail="follow-up not found")
+    session.add(
+        ReminderEvent(queue_id=q.id, event="FOLLOWUP_DONE", actor=who, detail={"note": body.note.strip()})
+    )
+    session.commit()
+    return {"queue_id": q.id, "done_by": who}
 
 
 class DraftReview(BaseModel):

@@ -52,6 +52,7 @@ import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
 import { Route as ApiEngineRouteImport } from './routes/api/engine'
 import { Route as ApiEscalationsRouteImport } from './routes/api/escalations'
+import { Route as ApiFollowupDoneRouteImport } from './routes/api/followup-done'
 import { Route as ApiGmailAttachmentRouteImport } from './routes/api/gmail-attachment'
 import { Route as ApiGmailSendRouteImport } from './routes/api/gmail-send'
 import { Route as ApiGmailThreadDetailRouteImport } from './routes/api/gmail-thread-detail'
@@ -326,6 +327,11 @@ const ApiEngineRoute = ApiEngineRouteImport.update({
 const ApiEscalationsRoute = ApiEscalationsRouteImport.update({
   id: '/api/escalations',
   path: '/api/escalations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFollowupDoneRoute = ApiFollowupDoneRouteImport.update({
+  id: '/api/followup-done',
+  path: '/api/followup-done',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGmailAttachmentRoute = ApiGmailAttachmentRouteImport.update({
@@ -679,6 +685,7 @@ export interface FileRoutesByFullPath {
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
+  '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
   '/api/gmail-thread-detail': typeof ApiGmailThreadDetailRoute
@@ -784,6 +791,7 @@ export interface FileRoutesByTo {
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
+  '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
   '/api/gmail-thread-detail': typeof ApiGmailThreadDetailRoute
@@ -890,6 +898,7 @@ export interface FileRoutesById {
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
   '/api/escalations': typeof ApiEscalationsRoute
+  '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
   '/api/gmail-send': typeof ApiGmailSendRoute
   '/api/gmail-thread-detail': typeof ApiGmailThreadDetailRoute
@@ -997,6 +1006,7 @@ export interface FileRouteTypes {
     | '/api/dv-reviews'
     | '/api/engine'
     | '/api/escalations'
+    | '/api/followup-done'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
     | '/api/gmail-thread-detail'
@@ -1102,6 +1112,7 @@ export interface FileRouteTypes {
     | '/api/dv-reviews'
     | '/api/engine'
     | '/api/escalations'
+    | '/api/followup-done'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
     | '/api/gmail-thread-detail'
@@ -1207,6 +1218,7 @@ export interface FileRouteTypes {
     | '/api/dv-reviews'
     | '/api/engine'
     | '/api/escalations'
+    | '/api/followup-done'
     | '/api/gmail-attachment'
     | '/api/gmail-send'
     | '/api/gmail-thread-detail'
@@ -1313,6 +1325,7 @@ export interface RootRouteChildren {
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
   ApiEngineRoute: typeof ApiEngineRoute
   ApiEscalationsRoute: typeof ApiEscalationsRoute
+  ApiFollowupDoneRoute: typeof ApiFollowupDoneRoute
   ApiGmailAttachmentRoute: typeof ApiGmailAttachmentRoute
   ApiGmailSendRoute: typeof ApiGmailSendRoute
   ApiGmailThreadDetailRoute: typeof ApiGmailThreadDetailRoute
@@ -1668,6 +1681,13 @@ declare module '@tanstack/react-router' {
       path: '/api/escalations'
       fullPath: '/api/escalations'
       preLoaderRoute: typeof ApiEscalationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/followup-done': {
+      id: '/api/followup-done'
+      path: '/api/followup-done'
+      fullPath: '/api/followup-done'
+      preLoaderRoute: typeof ApiFollowupDoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/gmail-attachment': {
@@ -2192,6 +2212,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
   ApiEngineRoute: ApiEngineRoute,
   ApiEscalationsRoute: ApiEscalationsRoute,
+  ApiFollowupDoneRoute: ApiFollowupDoneRoute,
   ApiGmailAttachmentRoute: ApiGmailAttachmentRoute,
   ApiGmailSendRoute: ApiGmailSendRoute,
   ApiGmailThreadDetailRoute: ApiGmailThreadDetailRoute,

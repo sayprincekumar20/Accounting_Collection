@@ -1,4 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ContactClientButton } from "@/components/collections/ContactClientDialog";
+import { getHandlerName } from "@/lib/handler-name";
 import { PhoneCall } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
 import { displayName, plural, relativeWhen } from "@/lib/inbox-format";
@@ -11,6 +14,7 @@ interface Row {
   client_id: string;
   client_name: string;
   call_followup: {
+    queue_id?: number;
     since: string;
     contact_number?: string;
     attempts?: { at: string }[];
@@ -18,6 +22,32 @@ interface Row {
 }
 
 export function CallFollowUps() {
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState("");
+  // Done: AR handled it another way (paid, answered by email). Who and why are recorded; nothing is sent.
+  const markDone = async (r: Row) => {
+    const id = r.call_followup?.queue_id;
+    if (!id) return;
+    const note = window.prompt(
+      `Why is ${displayName(r.client_name)} done? (optional, e.g. paid, answered by email)`,
+      "",
+    );
+    if (note === null) return;
+    const who = getHandlerName();
+    if (!who) return;
+    setMsg("");
+    const res = await fetch("/api/followup-done", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queue_id: id, note: note.trim(), done_by: who }),
+    });
+    if (!res.ok) {
+      const out = (await res.json().catch(() => ({}))) as { error?: string };
+      setMsg(out.error || "Could not mark it done. Try again.");
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: ["conversations", "followup"] });
+  };
   const { data } = useQuery({
     queryKey: ["conversations", "followup"],
     refetchOnWindowFocus: true,
@@ -41,6 +71,7 @@ export function CallFollowUps() {
           Grace tried calling these customers twice, but there was no answer. You can try contacting
           them manually.
         </p>
+        {msg ? <p className="px-4 pt-2 text-xs text-destructive">{msg}</p> : null}
         <ul className="divide-y divide-border">
           {rows.slice(0, 8).map((r) => (
             <li
@@ -53,7 +84,7 @@ export function CallFollowUps() {
               >
                 {displayName(r.client_name)}
               </a>
-              <span className="shrink-0 text-right text-xs text-muted-foreground">
+              <span className="ml-auto shrink-0 text-right text-xs text-muted-foreground">
                 {[
                   r.call_followup?.attempts?.length
                     ? plural(r.call_followup.attempts.length, "call")
@@ -63,6 +94,24 @@ export function CallFollowUps() {
                 ]
                   .filter(Boolean)
                   .join(" · ")}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <ContactClientButton
+                  label={`Contact ${displayName(r.client_name)}`}
+                  client={{
+                    client_id: r.client_id,
+                    client_name: r.client_name,
+                    phone: r.call_followup?.contact_number ?? "",
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={`Done: ${displayName(r.client_name)}`}
+                  onClick={() => void markDone(r)}
+                  className="h-8 rounded-lg border border-border px-2.5 text-xs font-semibold hover:bg-muted"
+                >
+                  Done
+                </button>
               </span>
             </li>
           ))}
