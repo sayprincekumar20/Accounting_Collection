@@ -440,7 +440,7 @@ function Overview() {
           <StatCard
             label="Total outstanding"
             value={peso(outstanding)}
-            hint={`${visibleClients.length} accounts with unpaid invoices · hover for the breakdown`}
+            hint={`${visibleClients.length} accounts with unpaid invoices`}
             tone="primary"
           />
           <div
