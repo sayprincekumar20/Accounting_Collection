@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     employee_owners: str = "mark yap"
     # The reply agent (LangGraph). Same variable names as the dashboard. Drafts only while outbound_enabled is False.
     openai_api_key: str = ""
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = "gpt-6.1-terra"  # OpenAI's replacement for gpt-5-mini, shut down on 11 Dec 2026
     # Read-only Gmail intake of client replies (same variable names as the dashboard).
     gmail_business_email: str = ""
     ar_report_email: str = (

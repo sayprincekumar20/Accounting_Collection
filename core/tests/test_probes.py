@@ -154,7 +154,7 @@ def test_openai_check_makes_a_tiny_billed_call_so_an_empty_balance_shows():
     """Listing models is free and keeps working at zero credit; a one-word embedding is billed (a tiny fraction of a cent)."""
     http = Http({"api.openai.com": R(200, {"data": []})})
     run(http, openai_api_key="sk-x")
-    (call,) = [c for c in http.calls if "openai" in c[1]]
+    (call,) = [c for c in http.calls if "openai" in c[1] and c[0] == "POST"]
     assert call == ("POST", "https://api.openai.com/v1/embeddings")
 
 
@@ -186,3 +186,20 @@ def test_resolved_alerts_say_who_resolved_them(client, db):
     db.commit()
     items = client.get("/v1/engine/alerts?status=resolved", headers={"X-API-Key": "test-key"}).json()["items"]
     assert items[0]["resolved_by"] == "Joanna"
+
+
+def test_a_retired_reply_agent_model_is_urgent():
+    """16 Dec 2026: OpenAI shut gpt-5-mini down on 11 Dec; every client reply failed with 404 until OPENAI_MODEL changed."""
+    http = Http(
+        {
+            "embeddings": R(200, {"data": []}),
+            "models/gpt-5-mini": R(404, {"error": {"code": "model_not_found"}}),
+        }
+    )
+    out = run(http, openai_api_key="sk-x", openai_model="gpt-5-mini")
+    (f,) = out["OpenAI"]
+    assert f["key"] == "probe:openai_model" and f["severity"] == "urgent" and "OPENAI_MODEL" in f["fix"]
+
+
+def test_the_default_reply_agent_model_is_a_current_one():
+    assert Settings().openai_model != "gpt-5-mini"
