@@ -72,8 +72,15 @@ def _approved_invoices(session: Session) -> dict[str, tuple[str, str, float]]:
     return out
 
 
-def window_report(session: Session, start: datetime, end: datetime) -> dict[str, Any]:
+def window_report(
+    session: Session, start: datetime, end: datetime, *, include_test: bool = True
+) -> dict[str, Any]:
+    """include_test=False leaves the ZOHO FORM TEST ACCOUNT out of every figure, row and action (Prince, 16 Dec)."""
     names: dict[str, str] = {}
+
+    def skip(key: str) -> bool:
+        return not include_test and TEST_ACCOUNT in key
+
     actions: list[dict[str, Any]] = []
     clients: dict[str, dict[str, Any]] = {}
 
@@ -104,6 +111,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
         approvals["batches"] += 1
         for c in b.clients or []:
             key = company_key(str(c.get("client_id") or ""))
+            if skip(key):
+                continue
             row = client(key, str(c.get("client_name") or ""))
             row["approved"] = True
             approved_keys.add(key)
@@ -142,6 +151,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
         )
     ).all()
     for a, q in rows:
+        if skip(company_key(q.old_client_id or q.group_key)):
+            continue
         key = qkey(q)
         if q.manual:
             who = q.requested_by or "AR"
@@ -177,6 +188,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
                ReminderEvent.event.in_(("FALLBACK", "DELIVERED", "CALL_CONNECTED", "CALL_NOT_REACHED")))
     ).all()  # fmt: skip
     for e, q in events:
+        if skip(company_key(q.old_client_id or q.group_key)):
+            continue
         key = qkey(q)
         if q.manual:
             if e.event == "CALL_NOT_REACHED":
@@ -204,6 +217,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
         ClientMessage.occurred_at >= start, ClientMessage.occurred_at < end,
     )):  # fmt: skip
         key = company_key(m.client_id)
+        if skip(key):
+            continue
         client(key)["replies"] += 1
         replies["total"] += 1
         replies["by_channel"][m.channel] = replies["by_channel"].get(m.channel, 0) + 1
@@ -213,12 +228,16 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
         Promise.status != "cancelled", Promise.created_at >= start, Promise.created_at < end
     )):  # fmt: skip
         key = company_key(p.client_id)
+        if skip(key):
+            continue
         promises += 1
         client(key)["promise_date"] = p.promise_date.isoformat()
         act(p.created_at, key, f"Promise to pay {p.promise_date.isoformat()} ({p.reason})")
     escalations = {"opened": 0, "resolved": 0}
     for e in session.scalars(select(Escalation)):
         key = company_key(e.client_id)
+        if skip(key):
+            continue
         if inside(e.created_at):
             escalations["opened"] += 1
             client(key, e.client_name)["escalated"] = True
@@ -234,6 +253,8 @@ def window_report(session: Session, start: datetime, end: datetime) -> dict[str,
     if approved:
         for inv in session.scalars(select(Invoice).where(Invoice.invoice_number.in_(list(approved)))):
             key, name, then = approved[str(inv.invoice_number)]
+            if skip(key):
+                continue
             drop = round(then - _money(inv.balance), 2)
             paid = _paid_on(inv)
             if drop > 0 and inside(paid):

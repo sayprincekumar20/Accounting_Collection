@@ -19,8 +19,8 @@ export const Route = createFileRoute("/api/channel-counters")({
             timeoutMs: 10_000,
           });
           if (!res.ok) return json({ counters: [], error: `backend answered ${res.status}` }, 502);
-          const out = (await res.json()) as { counters?: unknown[] };
-          return json({ counters: out.counters ?? [] });
+          const out = (await res.json()) as { counters?: unknown[]; daily_limit?: number };
+          return json({ counters: out.counters ?? [], daily_limit: out.daily_limit ?? null });
         } catch (err) {
           console.error("[channel-counters] backend unreachable:", String(err).slice(0, 120));
           return json({ counters: [], error: "The backend could not be reached" }, 502);

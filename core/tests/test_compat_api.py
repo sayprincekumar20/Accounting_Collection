@@ -134,7 +134,9 @@ def test_the_counters_endpoint_gives_real_sends_per_channel_and_day_with_the_dai
         ]
     )
     db.commit()
-    rows = client.get("/v1/compat/counters", headers={"X-API-Key": "test-key"}).json()["counters"]
+    body = client.get("/v1/compat/counters", headers={"X-API-Key": "test-key"}).json()
+    assert body["daily_limit"] == 100  # the limit is known even for a channel with no send yet today
+    rows = body["counters"]
     assert [(r["channel"], r["date"], r["sent_count"], r["daily_limit"]) for r in rows] == [
         ("sms", "2026-12-09", 12, 100),
         ("voice", "2026-12-08", 3, 100),

@@ -20,8 +20,8 @@ const funnel = [
 describe("FunnelPanel", () => {
   it("shows each step's clients, amount, share of approved, and what the step means", () => {
     render(createElement(FunnelPanel, { funnel }));
-    expect(screen.getAllByText("PHP 4,000 · 100% of approved").length).toBe(2);
-    expect(screen.getAllByText("PHP 1,000 · 50% of approved").length).toBe(2);
+    expect(screen.getAllByText("PHP 4,000 approved · 100% of approved clients").length).toBe(2);
+    expect(screen.getAllByText("PHP 1,000 approved · 50% of approved clients").length).toBe(2);
     expect(screen.getByText(/wrote back by email, SMS, Viber or WhatsApp/)).toBeTruthy();
   });
   it("lists who is at a step when AR opens it", () => {

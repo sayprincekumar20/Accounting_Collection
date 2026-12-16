@@ -474,10 +474,13 @@ describe("GET /api/reminder-queue-list", () => {
 describe("GET /api/channel-counters", () => {
   it("are the reminder engine's own counters from the backend", async () => {
     fetchMock.mockResolvedValueOnce(
-      Response.json({ counters: [{ channel: "sms", sent_count: 1 }] }),
+      Response.json({ daily_limit: 100, counters: [{ channel: "sms", sent_count: 1 }] }),
     );
     const r = await call("channel-counters", "GET", "/api/channel-counters");
-    expect(await r.json()).toEqual({ counters: [{ channel: "sms", sent_count: 1 }] });
+    expect(await r.json()).toEqual({
+      counters: [{ channel: "sms", sent_count: 1 }],
+      daily_limit: 100, // the limit even for a channel with no send today
+    });
     expect(String(fetchMock.mock.calls[0]![0])).toBe("https://core.example/v1/compat/counters");
   });
 });

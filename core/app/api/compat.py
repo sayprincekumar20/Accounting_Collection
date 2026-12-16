@@ -211,6 +211,7 @@ def counter_rows(
         .limit(500)
     )
     return {
+        "daily_limit": settings.engine_daily_limit,
         "counters": [
             {
                 "channel": c.channel, "date": c.day.isoformat(), "sent_count": c.count,
