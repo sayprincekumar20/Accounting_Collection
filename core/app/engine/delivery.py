@@ -47,6 +47,7 @@ class SendResult:
     http_status: int | None = None
     error_code: str | None = None
     error_text: str | None = None
+    thread_id: str | None = None  # email: the Gmail thread the message started
 
 
 @dataclass
@@ -117,7 +118,12 @@ class ProviderSender:
             return SendResult("RETRY", provider, error_code="NETWORK_BEFORE_SEND", error_text=str(exc)[:200])
         except httpx.TransportError as exc:  # it may have been accepted before the line broke: do not guess
             return SendResult("UNKNOWN", provider, error_code="TIMEOUT_AFTER_SEND", error_text=str(exc)[:200])
-        return SendResult("SENT", provider, provider_message_id=out.get("provider_id") or None)
+        return SendResult(
+            "SENT",
+            provider,
+            provider_message_id=out.get("provider_id") or None,
+            thread_id=out.get("thread_id") or None,
+        )
 
     def _dispatch(
         self, channel: str, to: str, text: str, statement: StatementFile | None,
@@ -216,6 +222,19 @@ def _whatsapp_template_vars(
     return v
 
 
+def _remember_thread(session: Session, row: ReminderQueue, res: SendResult, text: str, now: datetime) -> None:
+    """Remember the Gmail thread a reminder email started, so a client's reply in it is known as a reply to our reminder
+    and the AI Reply Agent answers it (n8n kept the same list). Not shown again in the conversation: the send is."""
+    from app.services.context import add_message
+
+    add_message(
+        session, actor="engine", client_id=row.old_client_id or row.group_key,
+        data={"channel": "email", "direction": "out", "subject": "Statement of account", "body": text,
+              "external_id": f"gmail-{res.provider_message_id or ''}", "thread_id": res.thread_id, "occurred_at": now,
+              "source": "reminder", "author": "ar" if row.manual else "reminder", "sent_by": row.requested_by or ""},
+    )  # fmt: skip
+
+
 def deliver_text(
     session: Session,
     row: ReminderQueue,
@@ -270,6 +289,8 @@ def deliver_text(
             channel=channel,
             file=statement.filename if statement else None,
         )
+        if res.outcome == "SENT" and channel == "email" and res.thread_id:
+            _remember_thread(session, row, res, text, now)
         session.commit()
         return "SENT"
     if res.outcome == "UNKNOWN":
