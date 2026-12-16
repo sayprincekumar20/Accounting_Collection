@@ -14,6 +14,7 @@ interface Row {
   client_id: string;
   client_name: string;
   call_followup: {
+    queue_id?: number;
     since: string;
     contact_number?: string;
     attempts?: { at: string }[];
@@ -83,7 +84,7 @@ export function CallFollowUps() {
               >
                 {displayName(r.client_name)}
               </a>
-              <span className="shrink-0 text-right text-xs text-muted-foreground">
+              <span className="ml-auto shrink-0 text-right text-xs text-muted-foreground">
                 {[
                   r.call_followup?.attempts?.length
                     ? plural(r.call_followup.attempts.length, "call")
@@ -93,6 +94,24 @@ export function CallFollowUps() {
                 ]
                   .filter(Boolean)
                   .join(" · ")}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <ContactClientButton
+                  label={`Contact ${displayName(r.client_name)}`}
+                  client={{
+                    client_id: r.client_id,
+                    client_name: r.client_name,
+                    phone: r.call_followup?.contact_number ?? "",
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={`Done: ${displayName(r.client_name)}`}
+                  onClick={() => void markDone(r)}
+                  className="h-8 rounded-lg border border-border px-2.5 text-xs font-semibold hover:bg-muted"
+                >
+                  Done
+                </button>
               </span>
             </li>
           ))}

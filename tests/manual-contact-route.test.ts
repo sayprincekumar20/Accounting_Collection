@@ -95,3 +95,17 @@ describe("POST /api/promise-cancel", () => {
     expect((init.headers as Record<string, string>)["X-Acting-User"]).toBe("Ana");
   });
 });
+
+describe("POST /api/followup-done", () => {
+  it("closes a call follow-up with the person's name and the reason, and needs a name", async () => {
+    const f = vi.fn(async () => reply({ queue_id: 7, done_by: "Ana" }));
+    vi.stubGlobal("fetch", f);
+    expect((await call("followup-done", { queue_id: 7 })).status).toBe(400);
+    const r = await call("followup-done", { queue_id: 7, done_by: "Ana", note: "Paid" });
+    expect((await r.json()).done_by).toBe("Ana");
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${CORE}/v1/followups/7/done`);
+    expect((init.headers as Record<string, string>)["X-Acting-User"]).toBe("Ana");
+    expect(JSON.parse(String(init.body))).toEqual({ note: "Paid" });
+  });
+});

@@ -1,4 +1,3 @@
-import { displayName } from "@/lib/inbox-format";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail, MessageCircle, MessageSquare, Phone, Send, X } from "lucide-react";
@@ -56,8 +55,11 @@ export function ContactClientButton({
   primary = false,
   amountDue,
   dueDate,
+  label,
 }: {
   client: ContactClient;
+  /** A name for screen readers where several Contact buttons share a list (Call follow-ups). */
+  label?: string;
   /** Full width and 44px tall (phone cards). */
   wide?: boolean;
   /** The page's main action (client page header). */
@@ -81,7 +83,7 @@ export function ContactClientButton({
           e.stopPropagation();
           setOpen(true);
         }}
-        aria-label={`Contact ${displayName(client.client_name)}`}
+        aria-label={label}
         className={`rounded-lg font-semibold ${size} ${tone}`}
       >
         Contact
