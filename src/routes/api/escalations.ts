@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchAllDataTableRows } from "@/lib/tables";
 
-// Direct n8n Data Table REST API call -- replaces the old N8N_WEBHOOK_BASE_URL
-// webhook proxy. Pure read, no longer counts against workflow execution quota.
+// The escalations from the backend. The status (OPEN / IN_PROGRESS / DONE ...) must come along: the Email and
+// Calls pages use it to stop showing a case AR resolved (Prince, 16 Dec 2026).
 
 const ESCALATIONS_DATA_TABLE_ID = "ANfkZZDIrDuC4RjK";
 
@@ -13,6 +13,9 @@ interface EscalationTableRow {
   channel: string;
   reason: string;
   timestamp: string;
+  status?: string;
+  resolved_by?: string;
+  handled_at?: string;
 }
 
 export const Route = createFileRoute("/api/escalations")({
@@ -29,6 +32,9 @@ export const Route = createFileRoute("/api/escalations")({
             channel: r.channel,
             reason: r.reason,
             recorded_at: r.timestamp,
+            status: r.status ?? "",
+            resolved_by: r.resolved_by ?? "",
+            handled_at: r.handled_at ?? "",
             // Same "Ref" ID as the escalation's post in the Cliq Sales channel (empty for older rows).
             ref: (r as { ref?: string }).ref || "",
           }));
