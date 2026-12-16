@@ -28,6 +28,7 @@ export function LogFilterBar({
   onClear,
   shown,
   total,
+  unit,
   variant = "text",
   statusOptions,
   hideStatus = false,
@@ -42,6 +43,8 @@ export function LogFilterBar({
   onClear: () => void;
   shown: number;
   total: number;
+  /** What is counted, e.g. "messages" ("Showing 61 of 61 messages"). */
+  unit?: string;
   variant?: "text" | "voice";
   /** Page-specific status options (first one should be the "all" option). */
   statusOptions?: { value: string; label: string }[] | undefined;
@@ -122,6 +125,7 @@ export function LogFilterBar({
       )}
       <span className="ml-auto text-xs text-muted-foreground tabular-nums">
         Showing {shown} of {total}
+        {unit ? ` ${unit}` : ""}
       </span>
       {active ? (
         <button

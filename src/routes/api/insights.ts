@@ -173,8 +173,10 @@ export function computeInsights(
     in_progress: 0,
     done: 0,
     avg_open_hours: 0,
+    avg_resolve_hours: 0,
   }));
   const openHours = new Map<string, number[]>();
+  const resolveHours = new Map<string, number[]>(); // raised -> resolved, for the resolved ones
   for (const e of esc) {
     const t = escalationType(e["reason"]);
     const st = s(e["status"]).toUpperCase() || "OPEN";
@@ -182,6 +184,13 @@ export function computeInsights(
     if (st === "DONE") row.done++;
     else if (st === "IN_PROGRESS") row.in_progress++;
     else row.open++;
+    if (st === "DONE" && s(e["handled_at"])) {
+      const list = resolveHours.get(t) ?? [];
+      list.push(
+        escalationAgeHours(s(e["timestamp"]) || s(e["createdAt"]), st, s(e["handled_at"]), now),
+      );
+      resolveHours.set(t, list);
+    }
     if (st !== "DONE") {
       const list = openHours.get(t) ?? [];
       list.push(
@@ -190,12 +199,13 @@ export function computeInsights(
       openHours.set(t, list);
     }
   }
+  const avg = (list: number[]) =>
+    list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : 0;
   for (const row of byType) {
-    const list = openHours.get(row.type) ?? [];
-    row.avg_open_hours = list.length
-      ? Math.round(list.reduce((a, b) => a + b, 0) / list.length)
-      : 0;
+    row.avg_open_hours = avg(openHours.get(row.type) ?? []);
+    row.avg_resolve_hours = avg(resolveHours.get(row.type) ?? []);
   }
+  const avgResolveHours = avg([...resolveHours.values()].flat());
 
   // contact funnel this cycle
   const cs = cycleStart(new Date(now)).getTime();
@@ -320,6 +330,7 @@ export function computeInsights(
       next_week: { ...pipeline.next_week, amount: r2(pipeline.next_week.amount) },
     },
     escalations: byType,
+    avg_resolve_hours: avgResolveHours,
     funnel,
     top_overdue: top.sort((a, b) => b.overdue - a.overdue).slice(0, 10),
   };

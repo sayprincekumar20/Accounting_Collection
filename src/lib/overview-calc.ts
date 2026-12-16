@@ -96,7 +96,13 @@ const shortDay = (ymd: string) =>
 /** The Overview's "this week" figures (Monday to Sunday, Manila) with last week beside them, from the backend's
  *  weekly report: only invoices Accounting approved count. */
 export function weekFigures(
-  r: { week_start: string; week_end: string; summary: WeekSummary; previous?: WeekSummary } | null,
+  r: {
+    week_start: string;
+    week_end: string;
+    summary: WeekSummary;
+    previous?: WeekSummary;
+    clients?: { replies?: number; test_account?: boolean }[];
+  } | null,
 ) {
   if (!r) return null;
   const pair = (f: (x: WeekSummary) => number) => ({
@@ -113,6 +119,8 @@ export function weekFigures(
     callsAnswered: pair((x) => x.calls.picked_up),
     promises: pair((x) => x.promises),
     replies: pair((x) => x.replies.total),
+    /** How many clients wrote those messages (the test account left out). */
+    replyClients: (r.clients ?? []).filter((c) => !c.test_account && (c.replies ?? 0) > 0).length,
     manual: pair((x) => (x.manual?.texts ?? 0) + (x.manual?.calls ?? 0)),
   };
 }
