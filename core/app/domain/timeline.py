@@ -150,6 +150,8 @@ def _load(session: Session, keys: set[str] | None) -> dict[str, list[dict[str, A
             continue
         by[m.company_key].append(_message_event(m))
     for d in session.scalars(where(ReplyDraft)):
+        if d.status == "sent":  # the answer itself is already shown as the AI's message
+            continue
         by[d.company_key].append(
             _event(
                 d.created_at,
