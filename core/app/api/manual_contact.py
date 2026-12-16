@@ -88,6 +88,11 @@ def manual_send(
         )  # fmt: skip
     except svc.ManualRefused as exc:
         raise _refused(exc) from exc
+    except Exception as exc:  # anything else: AR sees the reason instead of a bare "500"
+        session.rollback()
+        raise HTTPException(
+            status_code=500, detail={"code": "ERROR", "message": f"Not sent: {exc}"[:300]}
+        ) from exc
 
 
 @router.post("/promises/{promise_id}/cancel")

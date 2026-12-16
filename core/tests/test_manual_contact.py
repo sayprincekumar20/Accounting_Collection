@@ -354,3 +354,33 @@ def test_a_missing_provider_setting_is_a_failed_send_not_a_crash(monkeypatch):
         and res.error_code == "NOT_CONFIGURED"
         and "TELERIVET" in (res.error_text or "")
     )
+
+
+def test_a_zoho_credit_limit_stored_as_a_decimal_does_not_break_the_send(world):
+    """16 Dec: every manual text answered 500 after PR #103: the client row's credit limit is a Decimal from the
+    database, which cannot be saved in the reminder's JSON snapshot."""
+    from decimal import Decimal
+
+    db, tables, store, settings = world
+    tables.tables["clients"][0]["credit_limit"] = Decimal("2000.00")
+    assert send(world, channel="sms")["result"] == "SENT"
+    assert manual_rows(db)[0].invoice_snapshot["credit_limit"] == 2000.0
+
+
+def test_any_other_error_reaches_ar_with_its_reason(world, client, monkeypatch):
+    from app.api import manual_contact as api
+    from app.config import get_settings
+
+    db, tables, store, settings = world
+    client.app.dependency_overrides[api.get_manual_tables] = lambda: tables
+    client.app.dependency_overrides[api.get_manual_store] = lambda: store
+    client.app.dependency_overrides[get_settings] = lambda: settings
+
+    def boom(*a, **k):
+        raise TypeError("Object of type Decimal is not JSON serializable")
+
+    monkeypatch.setattr(mc, "_snapshot", boom)
+    r = client.post(
+        f"/v1/clients/{CLIENT}/manual-contact", json={"channel": "sms"}, headers={"X-Acting-User": "Ana"}
+    )
+    assert r.status_code == 500 and "Decimal" in r.json()["detail"]["message"]
