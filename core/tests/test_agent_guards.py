@@ -57,6 +57,28 @@ def test_empty_reply_is_suppressed():
     )["suppressed"]
 
 
+def test_a_sentence_that_says_something_is_not_on_file_is_removed_but_the_rest_of_the_reply_stays():
+    out = sanitize_reply("The PO number is not on file. Our team will check and follow up.", "sms")
+    assert "not on file" not in out and "Our team will check and follow up." in out
+
+
+def test_a_reply_that_is_only_a_not_on_file_line_becomes_the_holding_reply_instead_of_silence():
+    r = finalize(
+        reply="The PO number is not on file for that invoice.", channel="sms", scope=SCOPE,
+        all_invoice_numbers=[], handoff=False, tool_calls=[],
+    )  # fmt: skip
+    assert r["reply_text"] == HOLDING and r["suppressed"] is False
+    assert any("holding reply" in n for n in r["guard_notes"])
+
+
+def test_a_holding_reply_is_still_held_back_while_ar_has_the_client():
+    r = finalize(
+        reply="The PO number is not on file.", channel="whatsapp", scope=SCOPE,
+        all_invoice_numbers=[], handoff=True, tool_calls=[],
+    )  # fmt: skip
+    assert r["suppressed"] is True
+
+
 def test_the_ai_reply_agent_answers_again_once_ar_resolves_the_case():
     now = datetime(2026, 12, 4, tzinfo=UTC)
     recent = now - timedelta(hours=2)

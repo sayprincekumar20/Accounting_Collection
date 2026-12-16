@@ -30,10 +30,19 @@ def sanitize_reply(text: str, channel: str) -> str:
     text = re.sub(r"\s*[—–]\s*", ", ", text or "")
     text = re.sub(r",\s*,", ",", text).strip()
     text = _URL.sub("", text).strip()
-    lines = text.split("\n")
-    kept = [ln for ln in lines if not (_MISSING.search(ln) and _ABOUT.search(ln))]
-    if len(kept) != len(lines):
-        text = "\n".join(kept).strip()
+    # Only the sentence that says a PO / DR / invoice is "not on file" is removed, never the rest of the reply.
+    removed = False
+    lines = []
+    for line in text.split("\n"):
+        kept = []
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            if _MISSING.search(sentence) and _ABOUT.search(sentence):
+                removed = True
+            else:
+                kept.append(sentence)
+        lines.append(" ".join(kept).strip())
+    if removed:
+        text = "\n".join(ln for ln in lines if ln).strip()
         if text and not re.match(r"^(hi|hello|thanks|thank you|good)", text, re.I):
             text = "Thanks for your message.\n\n" + text
     limit = CHANNEL_LIMITS.get(channel.lower())
@@ -75,6 +84,9 @@ def finalize(
         notes.append("reply mentioned an internal failure to the client; that sentence was removed")
         reply = " ".join(kept)
     text = sanitize_reply(reply, channel)
+    if (reply or "").strip() and not text.strip():
+        notes.append("nothing was left of the reply after clean-up; holding reply used")
+        text = HOLDING
     bad = out_of_scope_invoices(text, scope, all_invoice_numbers)
     if bad:
         notes.append(
