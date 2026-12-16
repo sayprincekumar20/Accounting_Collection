@@ -5,7 +5,7 @@ import re
 
 # rules-1.0 (2026-10-22): approved by the business = rules-draft-1 unchanged, plus the
 # "Corporation" value in Type of Business Organization.
-RULES_VERSION = "rules-1.7"
+RULES_VERSION = "rules-1.8"
 # rules-1.2 (2026-10-28): activation also needs Payment Terms = COD, an Accounting contact with
 # name, mobile and email, and TIN / Invoice Company Name / Billing Address matching the documents.
 # rules-1.1 (2026-10-22): no assumed expiry dates. A document without a printed expiry date is

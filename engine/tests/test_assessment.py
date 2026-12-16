@@ -246,12 +246,20 @@ def test_cod_spellings():
     assert not is_cod("Net 30") and not is_cod("CODE 7") and not is_cod(None)
 
 
-def test_accounting_contact_needs_a_name_and_a_mobile_or_an_email():
+def test_accounting_contact_needs_a_name_and_a_mobile_email_optional():
     bad = {**ACCOUNTING, "email": "maria at juanmeat", "mobile": None, "phone": None}
     a = assess({**SNAPSHOT, "_contacts": [bad]}, [bir(), dti(), permit()], TODAY)
     c = checks_of(a)["accounting_contact"]
-    assert c["status"] == "FAIL" and "or an email in a valid format" in c["detail"]
-    mobile_only = {**ACCOUNTING, "email": None}                  # rules-1.5: mobile is enough
+    assert c["status"] == "FAIL" and "Philippine format" in c["detail"]
+    email_only = {**ACCOUNTING, "email": "maria@juanmeat.ph", "mobile": None, "phone": None}
+    c = checks_of(assess({**SNAPSHOT, "_contacts": [email_only]}, [bir()], TODAY))
+    assert c["accounting_contact"]["status"] == "FAIL"           # rules-1.8: mobile required
+    assert "an email alone is not enough" in c["accounting_contact"]["detail"]
+    bad_email = {**ACCOUNTING, "email": "maria at juanmeat"}      # mobile ok, email optional
+    c = checks_of(assess({**SNAPSHOT, "_contacts": [bad_email]}, [bir()], TODAY))
+    assert c["accounting_contact"]["status"] == "PASS"
+    assert "not in a valid format (optional)" in c["accounting_contact"]["detail"]
+    mobile_only = {**ACCOUNTING, "email": None}                  # mobile is enough
     c = checks_of(assess({**SNAPSHOT, "_contacts": [mobile_only]}, [bir()], TODAY))
     assert c["accounting_contact"]["status"] == "PASS"
     entered = {**ACCOUNTING, "email": "fakeemail@gmail.com"}   # format ok: accepted as given
@@ -279,6 +287,9 @@ def test_mobile_must_be_a_philippine_mobile():
     assert c["accounting_contact"]["status"] == "FAIL"
     assert "Philippine format" in c["accounting_contact"]["detail"]
     assert "(has (02) 8123 4567)" in c["accounting_contact"]["detail"]
+    landline_and_cell = {**ACCOUNTING, "mobile": "(02) 8123 4567", "phone": "0917 765 4321"}
+    c = checks_of(assess({**SNAPSHOT, "_contacts": [landline_and_cell]}, [bir()], TODAY))
+    assert c["accounting_contact"]["status"] == "PASS"            # Phone used when Mobile isn't
     in_phone_field = {**ACCOUNTING, "mobile": None, "phone": "0917 765 4321"}
     c = checks_of(assess({**SNAPSHOT, "_contacts": [in_phone_field]}, [bir()], TODAY))
     assert c["accounting_contact"]["status"] == "PASS"

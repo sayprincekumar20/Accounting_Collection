@@ -168,3 +168,12 @@ decided by a reviewer.
   name on it matches the Account's Owner Name or its Accounting / primary contact.
 - Unchanged: COD and the contact (name + PH mobile or email) are still required; other channels
   do not count a Government ID.
+
+## rules-1.8 (2026-12-16): PH mobile number required for the contact
+
+- Activation check "Accounting or primary contact": the contact needs a **name** and a valid
+  **Philippine mobile number** (e.g. 0917 123 4567). An email is optional: shown when present,
+  noted when its format is wrong, never required. An email without a mobile no longer passes.
+- The number is taken from the Contact's Mobile field, or from Phone when Mobile is empty or not
+  a PH mobile (e.g. a landline in Mobile and the cell in Phone).
+- All channels, Wet Market included.
