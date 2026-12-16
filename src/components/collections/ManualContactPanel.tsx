@@ -115,9 +115,11 @@ export function ManualContactPanel({
     return (
       <div className="space-y-2 text-sm">
         <p className={result.ok ? "text-success" : "text-destructive"}>{result.text}</p>
-        <p className="text-xs text-muted-foreground">
-          It is in the client's timeline with your name, the invoices and the PDF.
-        </p>
+        {result.ok ? (
+          <p className="text-xs text-muted-foreground">
+            It is in the client's timeline with your name, the invoices and the PDF.
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={() => {
