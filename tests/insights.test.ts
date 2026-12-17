@@ -347,8 +347,8 @@ describe("contact funnel: weekly automation only, approved amounts (Prince, 16 D
   });
 });
 
-describe("the Overview leaves the test account out (Prince, 16 Dec)", () => {
-  it("no funnel step, aging amount or top-overdue row comes from the ZOHO FORM TEST ACCOUNT", async () => {
+describe("the test account counts like any other client (Prince, 17 Dec)", () => {
+  it("the ZOHO FORM TEST ACCOUNT shows in the funnel, the aging and the top overdue", async () => {
     const { computeInsights } = await import("../src/routes/api/insights");
     const now = new Date("2026-12-16T04:00:00Z").getTime();
     const t = "2026-12-15T02:00:00Z";
@@ -363,9 +363,10 @@ describe("the Overview leaves the test account out (Prince, 16 Dec)", () => {
       [{ client_id: id, channel: "SMS", direction: "INBOUND", message_text: "hi", timestamp: t }],
       now,
     ); // prettier-ignore
-    expect(r.funnel.every((f) => f.clients === 0)).toBe(true);
-    expect(r.aging.reduce((s, a) => s + a.amount, 0)).toBe(0);
-    expect(r.top_overdue).toEqual([]);
+    const by = Object.fromEntries(r.funnel.map((f) => [f.step, f.clients]));
+    expect(by).toMatchObject({ Approved: 1, Texted: 1, Replied: 1 });
+    expect(r.aging.reduce((s, a) => s + a.amount, 0)).toBeCloseTo(116.44);
+    expect(r.top_overdue.map((c) => c.client_name)).toEqual(["ZOHO FORM TEST ACCOUNT"]);
   });
 });
 

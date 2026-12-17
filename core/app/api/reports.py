@@ -18,15 +18,15 @@ router = APIRouter(prefix="/v1/reports", tags=["reports"], dependencies=[Depends
 
 @router.get("/daily")
 def daily(
-    day: date = Query(alias="date"), include_test: bool = False, session: Session = Depends(get_session)
+    day: date = Query(alias="date"), include_test: bool = True, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
-    """The test account is left out unless include_test=true (Prince, 16 Dec)."""
+    """include_test=false leaves the test account out; by default it counts like any client (Prince, 17 Dec)."""
     return {"date": day.isoformat(), **window_report(session, *day_window(day), include_test=include_test)}
 
 
 @router.get("/weekly")
 def weekly(
-    week: date = Query(), include_test: bool = False, session: Session = Depends(get_session)
+    week: date = Query(), include_test: bool = True, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
     """`week` may be any day of the week; the report covers its Monday 00:00 to Sunday 23:59 Manila."""
     monday = week - timedelta(days=week.weekday())

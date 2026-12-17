@@ -119,8 +119,8 @@ export function weekFigures(
     callsAnswered: pair((x) => x.calls.picked_up),
     promises: pair((x) => x.promises),
     replies: pair((x) => x.replies.total),
-    /** How many clients wrote those messages (the test account left out). */
-    replyClients: (r.clients ?? []).filter((c) => !c.test_account && (c.replies ?? 0) > 0).length,
+    /** How many clients wrote those messages. */
+    replyClients: (r.clients ?? []).filter((c) => (c.replies ?? 0) > 0).length,
     manual: pair((x) => (x.manual?.texts ?? 0) + (x.manual?.calls ?? 0)),
   };
 }

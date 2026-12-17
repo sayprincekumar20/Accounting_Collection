@@ -46,7 +46,7 @@ describe("Overview: call follow-ups", () => {
     );
     expect(screen.queryByText(/escalat/i)).toBeNull();
   });
-  it("shows only clients with an open call follow-up, never the test account, with when and how Grace tried", async () => {
+  it("shows only clients with an open call follow-up (the test account too), with when and how Grace tried", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -62,8 +62,8 @@ describe("Overview: call follow-ups", () => {
     show();
     await screen.findByText("Alpha Co");
     expect(screen.queryByText("Beta Co")).toBeNull();
-    expect(screen.queryByText(/test account/i)).toBeNull();
-    expect(screen.getByText(/1 customer to try by phone/)).toBeTruthy();
+    expect(screen.getByText("Zoho Form Test Account")).toBeTruthy();
+    expect(screen.getByText(/2 customers to try by phone/)).toBeTruthy();
     expect(screen.getByText(/2 calls · 639171234567/)).toBeTruthy();
   });
   it("says nothing when there is no one to follow up", async () => {

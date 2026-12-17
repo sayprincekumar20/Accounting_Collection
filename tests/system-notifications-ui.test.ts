@@ -118,10 +118,13 @@ describe("System notifications", () => {
     expect(await screen.findByText("Twilio balance is low")).toBeTruthy();
     expect(screen.getByText(/Resolved by Mae/)).toBeTruthy();
   });
-  it("the old n8n notices stay under History", async () => {
+  it("has only Open and Resolved: the old n8n History tab is gone (Prince, 17 Dec)", async () => {
     show();
     await screen.findByText("SMS phone looks offline");
-    fireEvent.click(screen.getByRole("tab", { name: /History/ }));
-    expect(await screen.findByText("Old n8n failure")).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/ \(\d+\)$/, ""))).toEqual([
+      "Open",
+      "Resolved",
+    ]);
+    expect(screen.queryByText("Old n8n failure")).toBeNull();
   });
 });

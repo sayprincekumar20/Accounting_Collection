@@ -89,8 +89,9 @@ export function PeriodReport({ kind }: { kind: Kind }) {
     refetchInterval: 300000,
   });
   const needle = find.trim().toLowerCase();
+  // The test account is listed like any client, marked "(test)" (Prince, 17 Dec).
   const clients = (q.data?.clients ?? []).filter(
-    (c) => !c.test_account && (!needle || c.client.toLowerCase().includes(needle)),
+    (c) => !needle || c.client.toLowerCase().includes(needle),
   );
   const weekly = kind === "weekly";
   return (
@@ -218,7 +219,9 @@ function ClientTable({ clients }: { clients: PeriodClient[] }) {
         <tbody className="divide-y divide-border">
           {clients.map((c) => (
             <tr key={c.client}>
-              <td className="px-3 py-2 font-semibold">{c.client}</td>
+              <td className="px-3 py-2 font-semibold">
+                {c.test_account ? `${c.client} (test)` : c.client}
+              </td>
               <td className="px-3 py-2">
                 {c.texts_sent} sent{c.texts_failed ? ` · ${c.texts_failed} failed` : ""}
                 {c.fallback ? " · fallback" : ""}
