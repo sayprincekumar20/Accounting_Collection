@@ -124,14 +124,13 @@ describe("Overview", () => {
     expect(box.textContent).toContain("5+ branches (PDF only)");
     expect(box.textContent).toContain("Other accounts");
   });
-  it("leaves the test account out of the totals and the lists (Prince, 16 Dec)", async () => {
+  it("counts the test account like any other client (Prince, 17 Dec)", async () => {
     withTest = true;
     mount();
     await screen.findByText("Approved this week");
-    expect(await screen.findByText("PHP 2,000.00")).toBeTruthy(); // total outstanding without the test account
-    expect(screen.getByText(/2 accounts with unpaid invoices/)).toBeTruthy();
-    expect(await screen.findByText("Real Promise Co")).toBeTruthy();
-    expect(screen.queryByText(/ZOHO FORM TEST ACCOUNT/i)).toBeNull();
+    expect(await screen.findByText("PHP 2,116.44")).toBeTruthy(); // total outstanding with the test account
+    expect(screen.getByText(/3 accounts with unpaid invoices/)).toBeTruthy();
+    expect((await screen.findAllByText(/ZOHO FORM TEST ACCOUNT/i)).length).toBeGreaterThan(0);
   });
   it("says which cards ignore the filters when a filter is on (Prince, 16 Dec)", async () => {
     sessionStorage.setItem(

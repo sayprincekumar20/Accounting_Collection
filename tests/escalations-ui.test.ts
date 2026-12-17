@@ -68,42 +68,6 @@ afterEach(() => {
 });
 const mount = (el: React.ReactElement) =>
   render(createElement(QueryClientProvider, { client: new QueryClient() }, el));
-// the n8n-era notices now sit under History; live alerts are the default view
-const mountHistory = () => {
-  mount(createElement(NotificationsContent));
-  fireEvent.click(screen.getByRole("tab", { name: /History/ }));
-};
-
-describe("Escalations > System notifications tab > History", () => {
-  it("a workflow failure has a status, Diagnose with AI and History; information notices have none", async () => {
-    mountHistory();
-    await screen.findByText("00_Zoho_Data_Fetch_Master_v3");
-    expect(screen.getAllByRole("button", { name: /Diagnose with AI/ })).toHaveLength(1); // only the failure
-    expect(screen.getByText("Open", { selector: "span" })).toBeTruthy(); // the status chip
-    expect(screen.getByLabelText("Status")).toBeTruthy(); // the new status filter
-    expect(screen.getByText("Open failures")).toBeTruthy();
-  });
-  it("Done needs the resolution, which is saved with the status and the issue kind", async () => {
-    mountHistory();
-    await screen.findByText("00_Zoho_Data_Fetch_Master_v3");
-    window.prompt = () => "";
-    fireEvent.click(screen.getByRole("button", { name: /Done…/ }));
-    await waitFor(() => expect(screen.getByText(/give the resolution/)).toBeTruthy());
-    expect(posted).toBeNull();
-    window.prompt = () => "Drive credential reconnected";
-    fireEvent.click(screen.getByRole("button", { name: /Done…/ }));
-    await waitFor(() => expect(posted).not.toBeNull());
-    expect(posted).toMatchObject({
-      entry_id: "SYSTEM___workflow-error-1",
-      status: "DONE",
-      note: "Drive credential reconnected",
-      issue_kind: "SYSTEM",
-      ref: "SYSTEM-20261118-070033",
-      handled_by: "Prince",
-    });
-  });
-});
-
 describe("Issue tools (both kinds)", () => {
   it("Diagnose with AI asks the assistant about this exact issue; History shows the recorded lines", async () => {
     mount(

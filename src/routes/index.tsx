@@ -9,7 +9,6 @@ import { LogFilterBar } from "@/components/collections/LogFilters";
 import { matchesLogFilters, useLogFilters } from "@/lib/log-filters";
 import { AppShell } from "@/components/AppShell";
 import { ArInsights } from "@/components/collections/ArInsights";
-import { withoutTestAccount } from "@/lib/test-account";
 import { recentPromises } from "@/lib/recent-promises";
 import { plural } from "@/lib/inbox-format";
 import { stripQuoted } from "@/lib/strip-quoted";
@@ -318,9 +317,8 @@ function Overview() {
   const week = weekFigures(data?.week ?? null);
   const locked = data?.status ? data.status.blocked === true : null;
   const today = manilaToday();
-  // The test account is used for live tests: the Overview leaves it out everywhere (Prince, 16 Dec).
   const dueToday = data?.plan
-    ? withoutTestAccount(data.plan.days?.find((d) => d.date === today)?.clients ?? [])
+    ? (data.plan.days?.find((d) => d.date === today)?.clients ?? [])
     : null;
   // Shared filters (search, channel, period) narrow every card and list on this page.
   const [filters, setFilters, clearFilters] = useLogFilters("overview");
@@ -344,7 +342,7 @@ function Overview() {
       ? filters.status.slice(3)
       : "";
   const base = { ...filters, status: "all", source: "all" as const };
-  const allRecent = withoutTestAccount(recentQ.data ?? []);
+  const allRecent = recentQ.data ?? [];
   const recentAll = allRecent.filter(
     (m) =>
       (!channelFilter || m.channel === channelFilter) &&
@@ -363,7 +361,7 @@ function Overview() {
     recorded_at?: string;
     status?: string;
   };
-  const promisesAll = withoutTestAccount((data?.promises ?? []) as PromiseLite[]).filter(
+  const promisesAll = ((data?.promises ?? []) as PromiseLite[]).filter(
     (p) =>
       p.status !== "cancelled" && // a cancelled promise (wrong or test) is no promise
       (!channelFilter || String(p.channel || "").toLowerCase() === channelFilter) &&
@@ -387,7 +385,7 @@ function Overview() {
     collection_amount: number;
     overdue_total?: number;
   };
-  const visibleClients = withoutTestAccount(clients as ClientLite[]).filter((c) =>
+  const visibleClients = (clients as ClientLite[]).filter((c) =>
     matchesLogFilters(
       {
         name: `${c.client_name} ${c.parent_name || ""}`,
@@ -405,16 +403,16 @@ function Overview() {
     created_date?: string;
     collection_amount: number;
   };
-  const visibleQueue = withoutTestAccount(queue as QueueLite[]).filter(
+  const visibleQueue = (queue as QueueLite[]).filter(
     (q) =>
       String(q.queue_status || "").toUpperCase() !== "STALE" &&
       (!channelFilter || String(q.preferred_channel || "").toLowerCase() === channelFilter) &&
       matchesLogFilters({ name: q.client_name, lastActivity: q.sent_date || q.created_date }, base),
   );
   const breakdown = outstandingBreakdown(
-    withoutTestAccount(
-      (approvalsQ.data ?? []) as (BreakdownClient & { client_name: string })[],
-    ).filter((c) => matchesLogFilters({ name: c.client_name }, { ...base, range: "all" })),
+    ((approvalsQ.data ?? []) as (BreakdownClient & { client_name: string })[]).filter((c) =>
+      matchesLogFilters({ name: c.client_name }, { ...base, range: "all" }),
+    ),
   );
   const outstanding = visibleClients.reduce((sum, c) => sum + Number(c.collection_amount), 0);
   const overdueSum = visibleClients.reduce((sum, c) => sum + Number(c.overdue_total || 0), 0);

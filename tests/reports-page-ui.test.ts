@@ -43,7 +43,7 @@ beforeEach(() => {
         JSON.stringify({
           date: "2026-12-11", week_start: "2026-12-07", week_end: "2026-12-13", start: "", end: "",
           summary: sum, previous: sum, actions: [], days: [],
-          clients: [client("Alpha", { promise_date: "2026-12-18" }), client("Beta", { picked_up: false, not_reached: true })],
+          clients: [client("Alpha", { promise_date: "2026-12-18" }), client("Beta", { picked_up: false, not_reached: true }), client("ZOHO FORM TEST ACCOUNT", { test_account: true })],
         }),
         { status: 200 },
       ); // prettier-ignore
@@ -87,5 +87,10 @@ describe("Reports page", () => {
     fireEvent.change(screen.getByPlaceholderText("Find a client…"), { target: { value: "bet" } });
     expect(screen.queryByText("Alpha")).toBeNull();
     expect(screen.getByText("Beta")).toBeTruthy();
+  });
+  it("lists the test account like any client, marked (test) (Prince, 17 Dec)", async () => {
+    mount();
+    fireEvent.click(screen.getByRole("tab", { name: "Daily report" }));
+    expect(await screen.findByText("ZOHO FORM TEST ACCOUNT (test)")).toBeTruthy();
   });
 });

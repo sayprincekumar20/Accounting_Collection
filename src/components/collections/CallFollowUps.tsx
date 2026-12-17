@@ -5,7 +5,6 @@ import { getHandlerName } from "@/lib/handler-name";
 import { PhoneCall } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
 import { displayName, plural, relativeWhen } from "@/lib/inbox-format";
-import { withoutTestAccount } from "@/lib/test-account";
 
 // Overview: clients Grace could not reach (the call and its retry unanswered). A friendly to-do for AR, never an
 // escalation; each opens the client, where AR can call by hand, ask Grace to call again, or see the call history.
@@ -57,8 +56,8 @@ export function CallFollowUps() {
       return (await r.json()) as { items: Row[] };
     },
   });
-  // Only clients with an open follow-up (Grace's two calls unanswered this week), never the test account.
-  const rows = withoutTestAccount(data?.items ?? []).filter((r) => r.call_followup);
+  // Only clients with an open follow-up (Grace's two calls unanswered this week).
+  const rows = (data?.items ?? []).filter((r) => r.call_followup);
   if (!rows.length) return null;
   return (
     <div className="mt-5">

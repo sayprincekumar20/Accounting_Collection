@@ -5,7 +5,6 @@ import { approvalCounts } from "@/lib/cycle";
 import { isNotReachedAlert } from "@/lib/authorship";
 import { ESCALATION_TYPES, escalationAgeHours, escalationType } from "@/lib/escalation-type";
 import { isSystemRow } from "@/lib/escalation-alerts";
-import { withoutTestAccount } from "@/lib/test-account";
 
 // AR management summary for the Overview page: aging with the promised part, promise pipeline,
 // escalations by type, this cycle's contact funnel and the top overdue clients.
@@ -39,21 +38,14 @@ export function bucketOf(
 }
 
 export function computeInsights(
-  allClients: Row[],
-  everyPromise: Row[],
-  allEscalations: Row[],
-  allApprovals: Row[],
-  allLogs: Row[],
-  allConvos: Row[],
+  clients: Row[],
+  allPromises: Row[],
+  escalations: Row[],
+  approvals: Row[],
+  logs: Row[],
+  convos: Row[],
   now = Date.now(),
 ) {
-  // The test account is used for live tests: it never counts here (Prince, 16 Dec).
-  const clients = withoutTestAccount(allClients);
-  const allPromises = withoutTestAccount(everyPromise);
-  const escalations = withoutTestAccount(allEscalations);
-  const approvals = withoutTestAccount(allApprovals);
-  const logs = withoutTestAccount(allLogs);
-  const convos = withoutTestAccount(allConvos);
   const today = manilaDay(now);
   // A cancelled promise (wrong or test, Cancel promise) is no promise at all (Prince, 15 Dec).
   const promises = allPromises.filter((p) => s(p["status"]).toLowerCase() !== "cancelled");

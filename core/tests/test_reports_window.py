@@ -271,8 +271,9 @@ def test_the_test_account_can_be_left_out_of_every_figure(db):
     assert all(not c["test_account"] for c in out["clients"])
 
 
-def test_the_report_endpoints_leave_the_test_account_out_unless_asked(db, client):
+def test_the_report_endpoints_count_the_test_account_like_any_client(db, client):
+    """Prince, 17 Dec: the test account counts as a normal client again; include_test=false still leaves it out."""
     seed(db)
     plain = client.get("/v1/reports/daily?date=2026-12-10").json()["summary"]
-    asked = client.get("/v1/reports/daily?date=2026-12-10&include_test=true").json()["summary"]
-    assert plain["approvals"]["clients"] == 1 and asked["approvals"]["clients"] == 2
+    without = client.get("/v1/reports/daily?date=2026-12-10&include_test=false").json()["summary"]
+    assert plain["approvals"]["clients"] == 2 and without["approvals"]["clients"] == 1
