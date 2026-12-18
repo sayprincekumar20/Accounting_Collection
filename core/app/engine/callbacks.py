@@ -1,4 +1,5 @@
-"""A customer calls back Grace's AR number (Vapi sends assistant-request here). The caller hears a short notice; an AR
+"""A customer calls back RGF Voice - PH, the number Grace calls from. The Sales callback router (n8n, owned by Sales)
+speaks the outgoing-only notice and hands callers who are not sales leads to /v1/webhooks/voice/ar-callback. An AR
 client gets ONE thank-you SMS per 6 hours; an unknown number gets no text. Every caller shows in To do -> Calls until AR
 marks it done, and a new call opens it again. Nobody is called back automatically. While outbound is locked the caller
 is still recorded and still shows in To do; only the SMS is held back. (Design approved by Prince, 18 Dec 2026.)"""

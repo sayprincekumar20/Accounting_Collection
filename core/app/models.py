@@ -656,7 +656,7 @@ class EmailBounce(Base):
 
 
 class CallbackLog(Base):
-    """Who called back Grace's AR number, how often, when they last got the thank-you SMS (one per 6 hours), and whether AR
+    """Who called back RGF Voice - PH (handed on by the Sales router), how often, when they last got the thank-you SMS (one per 6 hours), and whether AR
     has dealt with it (done_at; a new call opens it again)."""
 
     __tablename__ = "callback_log"

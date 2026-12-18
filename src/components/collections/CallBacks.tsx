@@ -6,7 +6,7 @@ import { Panel } from "@/components/collections/Bits";
 import { getHandlerName } from "@/lib/handler-name";
 import { displayName, plural, relativeWhen } from "@/lib/inbox-format";
 
-// To do -> Calls: people who called Grace's AR number back. They heard that the line is outgoing-only; AR clients got
+// To do -> Calls: people who called RGF Voice - PH (Grace's number) back and are not sales leads. They heard that the line is outgoing-only; AR clients got
 // one thank-you text. AR calls them back by hand and presses Done; a new call opens the item again (Prince, 18 Dec 2026).
 
 interface Row {

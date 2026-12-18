@@ -622,3 +622,38 @@ def test_a_voicemail_never_becomes_an_escalation(hooks, db):
     )
     assert r.json()["safety_escalation"] is False
     assert db.scalar(select(func.count()).select_from(Escalation)) == 0
+
+
+def test_ar_callback_from_the_sales_router_texts_the_ar_client_and_needs_its_secret(client, monkeypatch, db):
+    """The Sales callback router (n8n, not ours) hands AR callers on with {phone, callId, dryRun} and x-callback-secret."""
+    from sqlalchemy import select
+
+    from app.config import get_settings
+    from app.models import CallbackLog
+
+    monkeypatch.setenv("AR_CALLBACK_SECRET", "cb")
+    monkeypatch.setenv("OUTBOUND_ENABLED", "false")
+    get_settings.cache_clear()
+    body = {"phone": "+639189999999", "callId": "c9", "dryRun": False}
+    url = "/v1/webhooks/voice/ar-callback"
+    assert client.post(url, json=body).status_code == 403
+    assert client.post(url, json=body, headers={"x-callback-secret": "no"}).status_code == 403
+    r = client.post(url, json=body, headers={"x-callback-secret": "cb"})
+    assert r.status_code == 200 and r.json()["result"] == "unknown_caller"
+    row = db.scalar(select(CallbackLog))
+    assert (row.phone, row.last_call_id, row.done_at) == ("639189999999", "c9", None)
+    assert (
+        client.post(url, json={"callId": "x"}, headers={"x-callback-secret": "cb"}).json()["result"]
+        == "ignored"
+    )
+
+
+def test_ar_callback_is_refused_while_no_secret_is_set(client, monkeypatch, db):
+    from app.config import get_settings
+
+    monkeypatch.delenv("AR_CALLBACK_SECRET", raising=False)
+    get_settings.cache_clear()
+    r = client.post(
+        "/v1/webhooks/voice/ar-callback", json={"phone": "+639171234567"}, headers={"x-callback-secret": ""}
+    )
+    assert r.status_code == 403

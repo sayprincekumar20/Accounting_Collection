@@ -365,6 +365,36 @@ async def voice_callback(
     return notice_assistant(known=out["known"])
 
 
+@router.post("/voice/ar-callback")
+async def voice_ar_callback(
+    request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """RGF Voice - PH call-backs go to the Sales callback router (n8n, owned by Sales). It speaks the outgoing-only notice
+    and hands callers who are not sales leads here, as {phone, callId, dryRun}. An AR client gets the thank-you SMS (once
+    per 6 hours) and every caller shows in To do -> Calls (Prince, 18 Dec 2026)."""
+    if not settings.ar_callback_secret or not secret_ok(
+        request.headers.get("x-callback-secret"), settings.ar_callback_secret
+    ):
+        raise HTTPException(status_code=403, detail="Invalid secret")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON body expected") from None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON object expected")
+    from app.api.contacts import build_clients
+
+    clients = with_test_account(
+        build_clients(session, settings, manila_today()), settings.app_env, settings.test_account_phone
+    )
+    out = handle_callback(
+        session, settings, phone_raw=body.get("phone"), call_id=str(body.get("callId") or "")[:80], clients=clients,
+        now=datetime.now(UTC), dry_run=bool(body.get("dryRun")),
+        send=lambda ch, to, text: dispatch(ch, to, text, settings=settings),
+    )  # fmt: skip
+    return {"result": out["result"]}
+
+
 @router.get("/media/statement/{statement_id}")
 def statement_media(
     statement_id: int, exp: int, sig: str, session: Session = Depends(get_session),

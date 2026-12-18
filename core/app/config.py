@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     # Voice: the secret the voice provider sends with its webhooks.
     voice_webhook_secret: str = ""
+    # The Sales callback router (n8n, owned by Sales) hands AR callers to /v1/webhooks/voice/ar-callback with this
+    # value in x-callback-secret (the same value its "Hand Off To AR Callback Workflow" node sends). Empty = refused.
+    ar_callback_secret: str = ""
     # Voice calls (Vapi). All three must be set before a call can ever be placed; the outbound lock still applies.
     vapi_api_key: str = ""
     vapi_assistant_id: str = ""

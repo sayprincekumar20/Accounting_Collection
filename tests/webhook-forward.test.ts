@@ -53,6 +53,7 @@ describe("webhook paths", () => {
       "/v1/webhooks/whatsapp/status",
       "/v1/webhooks/voice/end-of-call",
       "/v1/webhooks/voice/callback",
+      "/v1/webhooks/voice/ar-callback",
       "/v1/webhooks/voice/tool/record-promise",
       "/v1/webhooks/voice/tool/notify-ar",
       "/v1/webhooks/voice/tool/flag-account",
@@ -208,5 +209,22 @@ describe("the login gate", () => {
     expect(blocked && blocked.status).toBe(303);
     const sneaky = await handleAuth(post("/v1/webhooks/sms/extra"));
     expect(sneaky && sneaky.status).toBe(303);
+  });
+});
+
+describe("the Sales router's AR hand-off", () => {
+  it("is forwarded with its x-callback-secret header", async () => {
+    const res = await forwardWebhook(
+      new Request("https://dash.example/v1/webhooks/voice/ar-callback", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-callback-secret": "cb", cookie: "s=1" },
+        body: JSON.stringify({ phone: "+639171234567", callId: "c1" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const sent = new Headers(calls[0]!.init.headers);
+    expect(calls[0]!.url).toBe(CORE + "/v1/webhooks/voice/ar-callback");
+    expect(sent.get("x-callback-secret")).toBe("cb");
+    expect(sent.get("cookie")).toBeNull();
   });
 });
