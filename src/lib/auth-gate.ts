@@ -7,12 +7,14 @@ import {
   authConfig,
   clearedSessionCookie,
   createSessionToken,
-  isValidSession,
+  matchLogin,
   readCookie,
-  safeEqual,
   safeNext,
   SESSION_COOKIE,
   sessionCookie,
+  sessionTeam,
+  teamAllows,
+  teamHome,
 } from "./auth";
 
 export const PUBLIC_PATHS = new Set([
@@ -46,6 +48,10 @@ export async function handleAuth(request: Request): Promise<Response | null> {
     DASHBOARD_USER: await getEnv("DASHBOARD_USER"),
     DASHBOARD_PASSWORD: await getEnv("DASHBOARD_PASSWORD"),
     DASHBOARD_SESSION_SECRET: await getEnv("DASHBOARD_SESSION_SECRET"),
+    DASHBOARD_AR_USER: await getEnv("DASHBOARD_AR_USER"),
+    DASHBOARD_AR_PASSWORD: await getEnv("DASHBOARD_AR_PASSWORD"),
+    DASHBOARD_SALES_USER: await getEnv("DASHBOARD_SALES_USER"),
+    DASHBOARD_SALES_PASSWORD: await getEnv("DASHBOARD_SALES_PASSWORD"),
   });
   const url = new URL(request.url);
   const path = url.pathname;
@@ -79,11 +85,13 @@ export async function handleAuth(request: Request): Promise<Response | null> {
         headers: { location: `/login?error=locked&next=${encodeURIComponent(next)}` },
       });
     }
-    if (safeEqual(user, cfg.user) && safeEqual(pass, cfg.password)) {
+    const team = matchLogin(cfg, user, pass);
+    if (team) {
       clearFailures(who);
+      const to = teamAllows(team, next) ? next : teamHome(team);
       return new Response(null, {
         status: 303,
-        headers: { location: next, "set-cookie": sessionCookie(await createSessionToken(cfg)) },
+        headers: { location: to, "set-cookie": sessionCookie(await createSessionToken(cfg, team)) },
       });
     }
     recordFailure(who);
@@ -103,7 +111,22 @@ export async function handleAuth(request: Request): Promise<Response | null> {
   // Provider webhooks (exact paths only): the backend checks each provider's own secret or signature.
   if (isForwardablePath(path) || isMediaPath(path)) return null;
 
-  if (await isValidSession(readCookie(request, SESSION_COOKIE), cfg)) return null;
+  const team = await sessionTeam(readCookie(request, SESSION_COOKIE), cfg);
+  if (team) {
+    if (path === "/api/auth/me")
+      return new Response(JSON.stringify({ team }), {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    if (teamAllows(team, path)) return null;
+    // Signed in, but not this team's page: pages go to the team's home, APIs answer 403.
+    return path.startsWith("/api/")
+      ? new Response(JSON.stringify({ error: "Not available for this login" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        })
+      : new Response(null, { status: 303, headers: { location: teamHome(team) } });
+  }
 
   if (path.startsWith("/api/")) {
     return new Response(JSON.stringify({ error: "Not signed in" }), {

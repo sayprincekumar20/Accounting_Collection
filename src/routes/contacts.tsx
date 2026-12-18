@@ -228,8 +228,8 @@ function ContactsPage() {
 
   return (
     <AppShell
-      title="Contacts to Fix"
-      subtitle="Clients whose contact details must be corrected in Zoho CRM before reminders can reach them"
+      title="Clients"
+      subtitle="Contacts to Fix: details to correct in Zoho CRM before reminders can reach these clients"
       actions={
         <RefreshButton
           isFetching={isFetching}
