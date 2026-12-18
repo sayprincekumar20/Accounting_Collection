@@ -1,4 +1,4 @@
-// The side menu: eight entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
+// The side menu: seven entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
 // tests/nav-groups.test.ts. Document Verification stays a separate entry and is not part of any group.
 
 export interface NavTab {
@@ -42,29 +42,33 @@ export const NAV_GROUPS: NavGroup[] = [
     has: exact("/approvals", "/queue", "/other-accounts", "/engine"),
   },
   {
-    id: "followups",
-    label: "Follow-ups",
-    to: "/escalations",
-    tabs: [
-      { label: "Escalations", to: "/escalations" },
-      { label: "Promises", to: "/promises" },
-    ],
-    // /worklist and /notifications are old addresses that open Escalations (and its System notifications tab)
-    has: exact("/escalations", "/promises", "/worklist", "/notifications"),
-  },
-  {
-    id: "messages",
-    label: "Messages",
+    // Messages and Follow-ups in one entry: everything that needs a person (Prince, 18 Dec).
+    id: "todo",
+    label: "To do",
     to: "/conversations",
     tabs: [
-      { label: "All clients", to: "/conversations" },
+      { label: "Inbox", to: "/conversations" },
       { label: "Email", to: "/email" },
       { label: "SMS", to: "/sms" },
       { label: "Viber", to: "/viber" },
       { label: "WhatsApp", to: "/whatsapp" },
       { label: "Calls", to: "/voice" },
+      { label: "Escalations", to: "/escalations" },
+      { label: "Promises", to: "/promises" },
     ],
-    has: exact("/conversations", "/email", "/sms", "/viber", "/whatsapp", "/voice"),
+    // /worklist and /notifications are old addresses that open Escalations (and its System notifications tab)
+    has: exact(
+      "/conversations",
+      "/email",
+      "/sms",
+      "/viber",
+      "/whatsapp",
+      "/voice",
+      "/escalations",
+      "/promises",
+      "/worklist",
+      "/notifications",
+    ),
   },
   { id: "contacts", label: "Contacts to Fix", to: "/contacts", tabs: [], has: exact("/contacts") },
   { id: "reports", label: "Reports", to: "/reports", tabs: [], has: exact("/reports") },

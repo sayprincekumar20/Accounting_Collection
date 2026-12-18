@@ -117,8 +117,8 @@ export function MessagesInbox({ initialChannel = "" }: { initialChannel?: string
   return (
     <AppShell
       fill
-      title="Messages"
-      subtitle="Every client's conversation, all channels in one place"
+      title="To do"
+      subtitle="Everything that needs a person: replies, escalations, missed calls and promises, all channels"
       actions={
         <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none] md:max-w-[60vw] md:flex-none">
           {data

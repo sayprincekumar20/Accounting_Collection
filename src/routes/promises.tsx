@@ -81,8 +81,8 @@ function PromisesPage() {
   const { paged, pager } = usePaged(visible);
   return (
     <AppShell
-      title="Payment Promises"
-      subtitle="Latest promise per client · broken = the date passed and the client still owes money"
+      title="To do"
+      subtitle="Payment promises: latest per client · broken = the date passed and the client still owes"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
