@@ -3,6 +3,7 @@ import { readOrThrow } from "@/lib/api-error";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { CallAgainButton } from "@/components/collections/CallAgainButton";
 import { createFileRoute } from "@tanstack/react-router";
+import { CallBacks } from "@/components/collections/CallBacks";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { PhoneIncoming, PhoneOutgoing, Globe, X } from "lucide-react";
@@ -406,6 +407,8 @@ function VoiceLogs() {
           active={filters.status === "promised"}
         />
       </div>
+
+      <CallBacks />
 
       <div className="mt-5">
         <LogFilterBar

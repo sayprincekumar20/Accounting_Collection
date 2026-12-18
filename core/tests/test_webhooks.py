@@ -524,7 +524,8 @@ def test_callback_endpoint_answers_the_notice_and_rejects_a_bad_secret(client, m
         == 403
     )
     r = client.post("/v1/webhooks/voice/callback", json=body, headers={"x-vapi-secret": "vs"})
-    assert r.status_code == 200 and "outgoing calls" in r.json()["assistant"]["firstMessage"]
+    assert r.status_code == 200 and "outgoing calls only" in r.json()["assistant"]["firstMessage"]
+    assert "text" not in r.json()["assistant"]["firstMessage"]  # an unknown caller is not promised a text
     other = client.post(
         "/v1/webhooks/voice/callback",
         json={"message": {"type": "status-update"}},

@@ -1,37 +1,38 @@
-"""A customer calls back the outbound-only number. The caller hears a short notice, gets ONE thank-you SMS per 6 hours,
-and the AR team sees a dashboard alert. Nobody is called back and no Cliq message is posted. While outbound is locked the
-caller is still recorded and AR still sees the alert; only the SMS is held back."""
+"""A customer calls back Grace's AR number (Vapi sends assistant-request here). The caller hears a short notice; an AR
+client gets ONE thank-you SMS per 6 hours; an unknown number gets no text. Every caller shows in To do -> Calls until AR
+marks it done, and a new call opens it again. Nobody is called back automatically. While outbound is locked the caller
+is still recorded and still shows in To do; only the SMS is held back. (Design approved by Prince, 18 Dec 2026.)"""
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.engine.alerts import raise_alert
 from app.intake.channels import client_by_phone, phone_key
 from app.models import CallbackLog
 from app.outbound import OutboundDisabled
 
 SMS_GAP = timedelta(hours=6)
 NOTICE = (
-    "Hello, and thank you for calling Rare Global Food Trading Corp. This number is only used for outgoing calls, "
-    "so we are unable to take your call here. We are sending you a text message right now, and a member of our "
-    "team will get back to you soon. Thank you, and have a good day!"
+    "Thank you for calling Rare Global Food. This line is for outgoing calls only. We'll send you a text, and our "
+    "Accounts Receivable team will call you back shortly. Have a good day!"
 )
-SMS_TEXT = (
-    "Thank you for contacting Rare Global Food Trading Corp. Our accounts team will contact you soon. "
-    "This line is outgoing-only; feel free to reply to this text. Have a good day!"
+NOTICE_UNKNOWN = (
+    "Thank you for calling Rare Global Food. This line is for outgoing calls only, so we are unable to take your call "
+    "here. Please contact your Rare Global Food representative. Have a good day!"
 )
+SMS_TEXT = "Thank you for calling Rare Global Food. Our Accounts Receivable team will call you back shortly about your account."
 
 
-def notice_assistant() -> dict[str, Any]:
-    """The answer to Vapi's assistant-request: speak the notice and hang up."""
+def notice_assistant(known: bool = True) -> dict[str, Any]:
+    """The answer to Vapi's assistant-request: speak the notice and hang up. Only an AR client is promised a text."""
     return {
         "assistant": {
             "name": "RGF Outbound Line Notice",
-            "firstMessage": NOTICE,
+            "firstMessage": NOTICE if known else NOTICE_UNKNOWN,
             "firstMessageMode": "assistant-speaks-first",
             "voice": {"provider": "vapi", "voiceId": "Clara"},
             "model": {
@@ -42,8 +43,8 @@ def notice_assistant() -> dict[str, Any]:
                     {
                         "role": "system",
                         "content": "You are an automated notice line. The notice has already been spoken. This line is "
-                        "outgoing-only and cannot take messages. If the caller says anything, say once: We are sending "
-                        "you a text message now. Thank you, and have a good day! Then end the call.",
+                        "outgoing-only and cannot take messages. If the caller says anything, say once: Thank you, and "
+                        "have a good day! Then end the call.",
                     }
                 ],
                 "tools": [{"type": "endCall"}],
@@ -64,7 +65,7 @@ def handle_callback(
     phone = phone_key(phone_raw)
     own = {phone_key(settings.sms_own_number)} - {""}
     if not phone or phone in own:
-        return {"result": "ignored"}
+        return {"result": "ignored", "known": False}
     client = client_by_phone(clients, phone)
     client_id, name = (client["client_id"], client["client_name"]) if client else ("", "")
     row = session.get(CallbackLog, phone) or CallbackLog(phone=phone, call_count=0, sms_count=0)
@@ -72,8 +73,11 @@ def handle_callback(
     due = row.last_sms_at is None or now - row.last_sms_at >= SMS_GAP
     row.client_id, row.client_name, row.last_call_at, row.last_call_id = client_id, name, now, call_id
     row.call_count = (row.call_count or 0) + 1
+    row.done_at, row.done_by = None, None  # a new call puts it back in To do
     if dry_run:
         result = "dry_run"
+    elif not client:
+        result = "unknown_caller"
     elif not due:
         result = "sms_suppressed"
     else:
@@ -82,27 +86,37 @@ def handle_callback(
             row.last_sms_at, row.sms_count, result = now, (row.sms_count or 0) + 1, "sms_sent"
         except OutboundDisabled:
             result = "sms_locked"
-        except Exception:  # a failed text must not lose the call record or the alert
+        except Exception:  # a failed text must not lose the call record
             result = "sms_failed"
     row.last_status = result.upper()
-    who = name or "an unknown number"
-    raise_alert(
-        session,
-        key=f"callback:{phone}",
-        severity="warning",
-        category="callback",
-        title=f"Callback to the outbound line from {who}",
-        detail=(
-            f"Caller +{phone}. "
-            + (
-                f"Matched client {name}. "
-                if client
-                else "Not found in AR clients (treated as AR by default). "
-            )
-            + f"Calls so far: {row.call_count}. Thank-you SMS: {result.replace('_', ' ')}."
-        ),
-        affected=f"+{phone}",
-        fix="Please follow up with this customer.",
-    )
     session.commit()
-    return {"result": result, "client_id": client_id}
+    return {"result": result, "client_id": client_id, "known": bool(client)}
+
+
+def open_callbacks(session: Session) -> list[dict[str, Any]]:
+    """Callers AR has not dealt with yet, newest call first."""
+    rows = session.scalars(
+        select(CallbackLog).where(CallbackLog.done_at.is_(None)).order_by(CallbackLog.last_call_at.desc())
+    )
+    return [
+        {
+            "phone": r.phone,
+            "client_id": r.client_id,
+            "client_name": r.client_name,
+            "calls": r.call_count,
+            "last_call_at": r.last_call_at.isoformat() if r.last_call_at else None,
+            "texted": bool(r.last_sms_at),
+            "status": r.last_status,
+        }  # fmt: skip
+        for r in rows
+    ]
+
+
+def mark_done(session: Session, phone: str, *, who: str) -> bool:
+    """AR has called the client back (or dealt with it another way). Sends nothing."""
+    row = session.get(CallbackLog, phone_key(phone))
+    if row is None:
+        return False
+    row.done_at, row.done_by = datetime.now(UTC), who
+    session.commit()
+    return True
