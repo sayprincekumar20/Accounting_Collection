@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
 
 describe("nav groups", () => {
-  it("has seven entries and puts every old page in one", () => {
-    expect(NAV_GROUPS).toHaveLength(7);
+  it("has six entries and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(6);
     const old = [
       "/",
       "/clients",
@@ -78,5 +78,19 @@ describe("no leftover tabs", () => {
     expect(groupFor("/conversations")!.tabs.some((x) => x.label === "Notifications")).toBe(false);
     expect(groupFor("/worklist")!.id).toBe("todo");
     expect(groupFor("/notifications")!.id).toBe("todo");
+  });
+});
+
+describe("Home (Overview and Reports in one entry, Prince 18 Dec)", () => {
+  it("opens on the Overview and has Reports as its second tab", () => {
+    const g = groupFor("/")!;
+    expect(g.id).toBe("home");
+    expect(g.label).toBe("Home");
+    expect(g.tabs.map((t) => [t.label, t.to])).toEqual([
+      ["Overview", "/"],
+      ["Reports", "/reports"],
+    ]);
+    expect(groupFor("/reports")!.id).toBe("home");
+    expect(NAV_GROUPS.map((x) => x.label)).not.toContain("Reports");
   });
 });

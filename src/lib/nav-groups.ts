@@ -1,4 +1,4 @@
-// The side menu: seven entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
+// The side menu: six entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
 // tests/nav-groups.test.ts. Document Verification stays a separate entry and is not part of any group.
 
 export interface NavTab {
@@ -22,7 +22,17 @@ const exact =
     paths.includes(p);
 
 export const NAV_GROUPS: NavGroup[] = [
-  { id: "overview", label: "Overview", to: "/", tabs: [], has: exact("/") },
+  {
+    // Overview and Reports in one entry: both answer "how are we doing?" (Prince, 18 Dec).
+    id: "home",
+    label: "Home",
+    to: "/",
+    tabs: [
+      { label: "Overview", to: "/" },
+      { label: "Reports", to: "/reports" },
+    ],
+    has: exact("/", "/reports"),
+  },
   {
     id: "clients",
     label: "Clients",
@@ -71,7 +81,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ),
   },
   { id: "contacts", label: "Contacts to Fix", to: "/contacts", tabs: [], has: exact("/contacts") },
-  { id: "reports", label: "Reports", to: "/reports", tabs: [], has: exact("/reports") },
   {
     id: "sales",
     label: "Sales Orders",
