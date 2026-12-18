@@ -1,6 +1,7 @@
 process.env.CORE_URL = "https://core.example";
 process.env.CORE_API_KEY = "core-key";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearResponseCache } from "../src/lib/response-cache";
 
 // Mocked data tables (by table id) and a mocked fetch for the backend. No real data, no network.
 const tables: Record<string, Record<string, unknown>[]> = {};
@@ -64,6 +65,7 @@ const client = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  clearResponseCache(); // each test feeds its own data to the same lists
   for (const k of Object.keys(tables)) delete tables[k];
   fetchMock = vi.fn(
     async () => new Response(JSON.stringify({ ok: true, saved: 1, updated: 1 }), { status: 200 }),
@@ -466,6 +468,7 @@ describe("GET /api/reminder-queue-list", () => {
     const r = await call("reminder-queue-list", "GET", "/api/reminder-queue-list");
     expect(await r.json()).toEqual({ queue: [{ client_name: "Live Co" }], truncated: false });
     expect(String(fetchMock.mock.calls[0]![0])).toBe("https://core.example/v1/compat/queue");
+    clearResponseCache(); // the second call would otherwise get the saved copy
     fetchMock.mockResolvedValueOnce(new Response("down", { status: 500 }));
     expect((await call("reminder-queue-list", "GET", "/api/reminder-queue-list")).status).toBe(502);
   });

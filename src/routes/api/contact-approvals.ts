@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import { clearDataTableCache } from "@/lib/tables";
 import { loadApprovalItems } from "@/lib/approvals-data";
 import { saveApprovals } from "@/lib/approvals-engine";
@@ -33,7 +34,7 @@ function cleanPlan(raw: unknown): Record<string, Record<string, boolean>> | null
 export const Route = createFileRoute("/api/contact-approvals")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: withResponseCache(async () => {
         try {
           const data = await loadApprovalItems();
           return json(data);
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/api/contact-approvals")({
           console.error("[contact-approvals] GET error:", err);
           return json({ error: "Failed to load", detail: String(err).slice(0, 300) }, 500);
         }
-      },
+      }),
       POST: async ({ request }) => {
         try {
           const b = (await request.json()) as {

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Vapi call payloads are untyped JSON (same as vapi-server.ts) */
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import {
   vapiFetch,
   extractClientId,
@@ -30,7 +31,7 @@ const SAFETY_MS = 60 * 60 * 1000; // stay 1 hour inside the window
 export const Route = createFileRoute("/api/vapi-calls-list")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: withResponseCache(async ({ request }) => {
         try {
           const url = new URL(request.url);
           const daysParam = Number(url.searchParams.get("days") || DEFAULT_DAYS);
@@ -163,7 +164,7 @@ export const Route = createFileRoute("/api/vapi-calls-list")({
             headers: { "Content-Type": "application/json" },
           });
         }
-      },
+      }),
     },
   },
 });

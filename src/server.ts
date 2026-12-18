@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleAuth } from "./lib/auth-gate";
+import { clearResponseCache } from "./lib/response-cache";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -62,6 +63,8 @@ export default {
       if (authResponse) return authResponse;
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
+      // A change (an approval, a send, an edit, an incoming webhook): the saved lists may be out of date now.
+      if (request.method !== "GET" && request.method !== "HEAD") clearResponseCache();
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
       console.error(error);

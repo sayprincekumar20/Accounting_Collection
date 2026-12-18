@@ -1,5 +1,6 @@
 import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import {
   getAccessToken,
   gmailFetch,
@@ -91,7 +92,7 @@ async function fetchThreadMetadata(
 export const Route = createFileRoute("/api/gmail-threads-list")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: withResponseCache(async ({ request }) => {
         try {
           const url = new URL(request.url);
           // Up to 100 threads per Gmail page and up to MAX_PAGES pages per email chunk (was a single
@@ -385,7 +386,7 @@ export const Route = createFileRoute("/api/gmail-threads-list")({
             },
           );
         }
-      },
+      }),
     },
   },
 });
