@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import { coreFetch } from "@/lib/core-client";
 
 // The reminder engine's queue for this cycle: { queue, truncated }, newest first.
@@ -11,7 +12,7 @@ const json = (body: unknown, status = 200) =>
 export const Route = createFileRoute("/api/reminder-queue-list")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: withResponseCache(async () => {
         try {
           const res = await coreFetch("/v1/compat/queue", {
             method: "GET",
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/api/reminder-queue-list")({
             502,
           );
         }
-      },
+      }),
     },
   },
 });

@@ -1,5 +1,6 @@
 import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import { isFailed } from "@/lib/delivery";
 import { fetchRecentMessages } from "@/lib/telerivet-server";
 import { fetchAllDataTableRows } from "@/lib/tables";
@@ -67,7 +68,7 @@ function digits(v: string | null | undefined) {
 export const Route = createFileRoute("/api/viber-conversations")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: withResponseCache(async () => {
         try {
           // Viber reminders go out through the Main Sales project's Viber route ("Rare Global Food",
           // Telesign). Only that route is read, so the sales team's SMS never appear here.
@@ -259,7 +260,7 @@ export const Route = createFileRoute("/api/viber-conversations")({
             },
           );
         }
-      },
+      }),
     },
   },
 });

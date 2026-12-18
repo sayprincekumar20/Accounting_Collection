@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import { fetchAllDataTableRows, fetchDataTable, truncationHeaders } from "@/lib/tables";
 import { bounceIssue, latestBounces } from "@/lib/contact-bounces";
 import { classifyContact } from "@/lib/contact-issues";
@@ -42,7 +43,7 @@ interface ClientTableRow {
 export const Route = createFileRoute("/api/clients-list")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: withResponseCache(async ({ request }) => {
         try {
           const fresh = new URL(request.url).searchParams.get("fresh") === "1";
           const result = await fetchDataTable<ClientTableRow>(CLIENTS_DATA_TABLE_ID, { fresh });
@@ -117,7 +118,7 @@ export const Route = createFileRoute("/api/clients-list")({
             headers: { "Content-Type": "application/json" },
           });
         }
-      },
+      }),
     },
   },
 });

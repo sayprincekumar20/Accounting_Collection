@@ -1,5 +1,6 @@
 import { isActiveEscalation, isOpenPromiseOrHold } from "@/lib/promise-state";
 import { createFileRoute } from "@tanstack/react-router";
+import { withResponseCache } from "@/lib/response-cache";
 import { isFailed } from "@/lib/delivery";
 import { fetchRecentMessages } from "@/lib/telerivet-server";
 import { fetchAllDataTableRows } from "@/lib/tables";
@@ -67,7 +68,7 @@ function digits(v: string | null | undefined) {
 export const Route = createFileRoute("/api/sms-conversations")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: withResponseCache(async () => {
         try {
           const phoneId = ((await getEnv("TELERIVET_SMS_PHONE_ID")) || "").trim(); // optional but recommended
 
@@ -238,7 +239,7 @@ export const Route = createFileRoute("/api/sms-conversations")({
             { status: 500, headers: { "Content-Type": "application/json" } },
           );
         }
-      },
+      }),
     },
   },
 });

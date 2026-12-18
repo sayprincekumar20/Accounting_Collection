@@ -1,3 +1,4 @@
+import { markRefresh } from "@/lib/fresh-fetch";
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { channelMeta, peso, timeAgo } from "@/lib/collections";
@@ -11,7 +12,10 @@ export function RefreshButton({
 }) {
   return (
     <button
-      onClick={onRefresh}
+      onClick={() => {
+        markRefresh(); // ask the server for new data, not its short-lived saved copy
+        onRefresh();
+      }}
       disabled={isFetching}
       className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent disabled:opacity-60"
       title="Data auto-refreshes every 4 hours. Click to refresh now."
