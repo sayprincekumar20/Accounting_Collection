@@ -32,7 +32,10 @@ type Section = (typeof SECTIONS)[number]["id"];
 function ReportsPage() {
   const [section, setSection] = useState<Section>("batches");
   return (
-    <AppShell title="Reports" subtitle="From the reminder engine · approved invoices only · live">
+    <AppShell
+      title="Home"
+      subtitle="Reports: daily and weekly figures from the reminder engine · live"
+    >
       <div role="tablist" aria-label="Reports" className="mb-5 flex flex-wrap gap-2">
         {SECTIONS.map((s) => (
           <button

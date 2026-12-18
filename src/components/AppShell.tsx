@@ -7,9 +7,7 @@ import type { ReactNode } from "react";
 import {
   LayoutDashboard,
   Users,
-  MessageSquare,
   ListChecks,
-  FileBarChart,
   Phone,
   Mail,
   MessageCircle,
@@ -23,13 +21,11 @@ import {
 } from "lucide-react";
 
 const GROUP_ICON: Record<string, ReactNode> = {
-  overview: <LayoutDashboard className="h-4 w-4" />,
+  home: <LayoutDashboard className="h-4 w-4" />,
   clients: <Users className="h-4 w-4" />,
   reminders: <ShieldCheck className="h-4 w-4" />,
-  followups: <ClipboardCheck className="h-4 w-4" />,
-  messages: <MessageSquare className="h-4 w-4" />,
+  todo: <ClipboardCheck className="h-4 w-4" />,
   contacts: <UserX className="h-4 w-4" />,
-  reports: <FileBarChart className="h-4 w-4" />,
   sales: <ShoppingCart className="h-4 w-4" />,
 };
 
@@ -86,7 +82,7 @@ export function AppShell({
             >
               {GROUP_ICON[g.id]}
               {g.label}
-              {g.id === "followups" ? <OpenEscalationsBadge /> : null}
+              {g.id === "todo" ? <OpenEscalationsBadge /> : null}
             </Link>
           ))}
           <Link
