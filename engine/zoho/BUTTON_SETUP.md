@@ -1,3 +1,19 @@
+## Pre-check before verification (Dec 2026)
+
+Update the standalone function `dv_verify_account` with `deluge_dv_verify_account.dg`. When Verify
+Account is clicked it now checks the Account first and shows all results in one pop-up; the engine
+is called only when everything is present:
+
+1. Payment Terms is Cash On Delivery
+2. Accounting or primary contact (Account Primary Contact, or Contact of = Accounting) with a
+   name and a Philippine mobile number (Mobile, or Phone) - email optional
+3. TIN (Tax_Identification_Number_TIN) is filled
+4. Invoice Company Name is filled
+5. Billing Address (Billing_Street) is filled
+
+Wet Market accounts (Channel contains "WET MARKET") are checked for Payment Terms only; the
+engine applies the Wet Market rules. Then, as before: no documents -> message, engine not called.
+
 ## Verify automatically when an account becomes Active (Nov 2026)
 
 1. Update the standalone function dv_verify_account with deluge_dv_verify_account.dg (one change:

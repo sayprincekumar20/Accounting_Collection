@@ -74,10 +74,120 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	{
 		cod = true;
 	}
-	if(cod == false)
+	// Pre-check (Dec 2026): before the engine is called, the Account must have the data an
+	// Active COD customer needs. All five are shown together in one pop-up. Wet Market accounts
+	// (Channel contains "WET MARKET") are checked for Payment Terms only; the engine applies
+	// the Wet Market rules itself.
+	channel = ifnull(rec.get("Channel"),"").toString().toUpperCase();
+	wet_market = channel.contains("WET MARKET");
+	contacts = zoho.crm.getRelatedRecords("Contacts","Accounts",acc_id);
+	if(contacts == null)
+	{
+		contacts = List();
+	}
+	todo = List();
+	done = List();
+	if(cod == true)
+	{
+		done.add("Payment Terms (COD)");
+	}
+	else
+	{
+		todo.add("✗ Payment Terms must be Cash On Delivery");
+	}
+	if(wet_market == false)
+	{
+		// Accounting or primary contact with a name and a Philippine mobile number
+		contact_ok = false;
+		contact_note = "mark a Contact as Account Primary Contact or set Contact of = Accounting";
+		for each  c in contacts
+		{
+			roles = (ifnull(c.get("Contact_of"),"").toString() + " " + ifnull(c.get("Contact_Type"),"").toString() + " " + ifnull(c.get("Department"),"").toString() + " " + ifnull(c.get("Position_Role"),"").toString() + " " + ifnull(c.get("Contact_Category"),"").toString()).toUpperCase();
+			primary = ifnull(c.get("Account_Primary_Contact"),"").toString().toLowerCase() == "true" || ifnull(c.get("Primary_Contact"),"").toString().toLowerCase() == "true";
+			if(primary || roles.contains("ACCOUNTING") || roles.contains("ACCOUTING"))
+			{
+				name = ifnull(c.get("Full_Name"),"").toString().trim();
+				if(name == "")
+				{
+					name = (ifnull(c.get("First_Name"),"").toString() + " " + ifnull(c.get("Last_Name"),"").toString()).trim();
+				}
+				mobile_ok = false;
+				for each  raw in {ifnull(c.get("Mobile"),"").toString().trim(),ifnull(c.get("Phone"),"").toString().trim()}
+				{
+					if(raw != "" && raw.replaceAll("[0-9 ()+.\\-]","").length() == 0)
+					{
+						digits = raw.replaceAll("[^0-9]","");
+						if(digits.length() == 12 && digits.startsWith("63"))
+						{
+							digits = digits.subString(2);
+						}
+						else if(digits.length() == 11 && digits.startsWith("0"))
+						{
+							digits = digits.subString(1);
+						}
+						if(digits.length() == 10 && digits.startsWith("9"))
+						{
+							mobile_ok = true;
+						}
+					}
+				}
+				if(name != "" && mobile_ok)
+				{
+					contact_ok = true;
+					contact_note = name;
+					break;
+				}
+				if(name == "")
+				{
+					contact_note = "add the contact's name";
+				}
+				else
+				{
+					contact_note = "add a PH mobile (e.g. 0917 123 4567) to " + name;
+				}
+			}
+		}
+		if(contact_ok)
+		{
+			done.add("Contact (" + contact_note + ")");
+		}
+		else
+		{
+			todo.add("✗ Contact: " + contact_note);
+		}
+		checks = Map();
+		checks.put("Tax_Identification_Number_TIN","TIN|fill in the TIN");
+		checks.put("Invoice_Company_Name","Invoice Company Name|fill it in");
+		checks.put("Billing_Street","Billing Address|fill in Billing Street");
+		for each  fld in checks.keys()
+		{
+			parts = checks.get(fld).toList("|");
+			val = ifnull(rec.get(fld),"").toString().trim();
+			if(val == "" || val == "-None-")
+			{
+				todo.add("✗ " + parts.get(0) + ": " + parts.get(1));
+			}
+			else
+			{
+				done.add(parts.get(0));
+			}
+		}
+	}
+	if(todo.size() > 0)
 	{
 		result.put("ok",false);
-		result.put("message","Verification is only for COD (Cash on Delivery) accounts. This Account has Payment Terms: " + ifnull(rec.get("Credit_Terms"),"empty") + ".");
+		head = "Verification not started: " + todo.size() + " item(s) to fix";
+		if(wet_market)
+		{
+			head = head + " (Wet Market)";
+		}
+		text = head + "\n\n" + todo.toString("\n");
+		if(done.size() > 0)
+		{
+			text = text + "\n\n✓ Already OK: " + done.toString(", ");
+		}
+		text = text + "\n\nFix these, then click Verify Account again.";
+		result.put("message",text);
 		return result.toString();
 	}
 	attachments = zoho.crm.getRelatedRecords("Attachments","Accounts",acc_id);
@@ -139,11 +249,6 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	payload.put("account",rec);
 	payload.put("attachments",attachments);
 	payload.put("notes",notes);
-	contacts = zoho.crm.getRelatedRecords("Contacts","Accounts",acc_id);
-	if(contacts == null)
-	{
-		contacts = List();
-	}
 	payload.put("contacts",contacts);
 	engine_url = zoho.crm.getOrgVariable("dv_engine_url") + "/v1/jobs";
 	request_headers = Map();
