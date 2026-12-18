@@ -37,8 +37,11 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "clients",
     label: "Clients",
     to: "/clients",
-    tabs: [{ label: "Clients", to: "/clients" }],
-    has: (p) => p === "/clients" || p.startsWith("/clients/"),
+    tabs: [
+      { label: "Clients", to: "/clients" },
+      { label: "Contacts to Fix", to: "/contacts" },
+    ],
+    has: (p) => p === "/clients" || p.startsWith("/clients/") || p === "/contacts",
   },
   {
     id: "reminders",
@@ -80,7 +83,6 @@ export const NAV_GROUPS: NavGroup[] = [
       "/notifications",
     ),
   },
-  { id: "contacts", label: "Contacts to Fix", to: "/contacts", tabs: [], has: exact("/contacts") },
   {
     id: "sales",
     label: "Sales Orders",
@@ -105,4 +107,15 @@ export function activeTab(
     (t) => t.search && Object.entries(t.search).every(([k, v]) => search[k] === v),
   );
   return withSearch ?? here.find((t) => !t.search);
+}
+
+/** Which menu entries a login sees (Prince, 18 Dec): Sales only Document Verification; AR everything but it; the
+ * admin login, or a team not known yet, everything. The server enforces the same rules (auth.ts teamAllows). */
+export function menuFor(team: "admin" | "ar" | "sales" | undefined): {
+  groups: NavGroup[];
+  verification: boolean;
+} {
+  if (team === "sales") return { groups: [], verification: true };
+  if (team === "ar") return { groups: NAV_GROUPS, verification: false };
+  return { groups: NAV_GROUPS, verification: true };
 }

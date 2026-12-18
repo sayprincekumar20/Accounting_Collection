@@ -15,7 +15,16 @@ describe("authConfig", () => {
   it("reads user, password and secret", () => {
     expect(
       authConfig({ DASHBOARD_USER: "u", DASHBOARD_PASSWORD: "p", DASHBOARD_SESSION_SECRET: "s" }),
-    ).toEqual({ user: "u", password: "p", secret: "s" });
+    ).toEqual({ user: "u", password: "p", secret: "s", teams: [] });
+  });
+  it("reads the optional team logins, ignoring half-set ones and one named like the admin", () => {
+    const cfg = authConfig({
+      DASHBOARD_USER: "u", DASHBOARD_PASSWORD: "p",
+      DASHBOARD_AR_USER: "ar", DASHBOARD_AR_PASSWORD: "x",
+      DASHBOARD_SALES_USER: "sales", // no password: no Sales login
+    }); // prettier-ignore
+    expect(cfg?.teams).toEqual([{ team: "ar", user: "ar", password: "x" }]);
+    expect(authConfig({ DASHBOARD_USER: "u", DASHBOARD_PASSWORD: "p", DASHBOARD_AR_USER: "u", DASHBOARD_AR_PASSWORD: "y" })?.teams).toEqual([]); // prettier-ignore
   });
 });
 

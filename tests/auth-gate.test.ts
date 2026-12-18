@@ -127,3 +127,65 @@ describe("document request upload page (no login)", () => {
     expect(isUploadPath(`/upload/${code}/../../verification`)).toBe(false);
   });
 });
+
+describe("team logins (Prince, 18 Dec): AR sees all but Document Verification, Sales only Document Verification", () => {
+  const TEAMS = {
+    ...CFG,
+    DASHBOARD_AR_USER: "ar",
+    DASHBOARD_AR_PASSWORD: "ar-pw-456",
+    DASHBOARD_SALES_USER: "sales",
+    DASHBOARD_SALES_PASSWORD: "sales-pw-789",
+  };
+  beforeEach(() => (env = { ...TEAMS }));
+  const login = async (username: string, password: string) => {
+    const body = new FormData();
+    body.set("username", username);
+    body.set("password", password);
+    body.set("next", "/");
+    const r = await handleAuth(req("/api/auth/login", { method: "POST", body }));
+    return r!;
+  };
+  const cookieOf = (r: Response) => (r.headers.get("set-cookie") ?? "").split(";")[0]!;
+  const asCookie = (cookie: string, path: string) => handleAuth(req(path, { headers: { cookie } }));
+
+  it("each team signs in with its own name and password; the Sales login lands on Document Verification", async () => {
+    const ar = await login("ar", "ar-pw-456");
+    expect(ar.headers.get("location")).toBe("/");
+    expect(cookieOf(ar)).toContain(SESSION_COOKIE);
+    const sales = await login("sales", "sales-pw-789");
+    expect(sales.headers.get("location")).toBe("/verification");
+    expect((await login("ar", "sales-pw-789")).headers.get("location")).toContain("error=1");
+  });
+  it("the AR login opens AR pages and Sales Orders, never Document Verification", async () => {
+    const c = cookieOf(await login("ar", "ar-pw-456"));
+    expect(await asCookie(c, "/approvals")).toBeNull();
+    expect(await asCookie(c, "/sales-orders")).toBeNull();
+    expect(await asCookie(c, "/api/clients-list")).toBeNull();
+    expect((await asCookie(c, "/verification"))?.status).toBe(303);
+    expect((await asCookie(c, "/verification/requests"))?.headers.get("location")).toBe("/");
+    expect((await asCookie(c, "/api/dv-reviews"))?.status).toBe(403);
+  });
+  it("the Sales login opens Document Verification only", async () => {
+    const c = cookieOf(await login("sales", "sales-pw-789"));
+    expect(await asCookie(c, "/verification")).toBeNull();
+    expect(await asCookie(c, "/verification/batches")).toBeNull();
+    expect(await asCookie(c, "/api/dv-reviews")).toBeNull();
+    expect((await asCookie(c, "/"))?.headers.get("location")).toBe("/verification");
+    expect((await asCookie(c, "/sales-orders"))?.status).toBe(303);
+    expect((await asCookie(c, "/api/clients-list"))?.status).toBe(403);
+  });
+  it("the admin login still opens everything", async () => {
+    const c = cookieOf(await login("team", "pw-123"));
+    for (const p of ["/", "/verification", "/api/dv-reviews", "/sales-orders", "/api/clients-list"])
+      expect(await asCookie(c, p), p).toBeNull();
+  });
+  it("without team logins set, only the admin login exists", async () => {
+    env = { ...CFG };
+    expect((await login("ar", "ar-pw-456")).headers.get("location")).toContain("error=1");
+  });
+  it("tells the page which team is signed in", async () => {
+    const c = cookieOf(await login("sales", "sales-pw-789"));
+    const r = await asCookie(c, "/api/auth/me");
+    expect(await r!.json()).toEqual({ team: "sales" });
+  });
+});

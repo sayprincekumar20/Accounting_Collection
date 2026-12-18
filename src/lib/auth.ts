@@ -5,10 +5,14 @@
 export const SESSION_COOKIE = "rgf_session";
 export const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days, in seconds
 
+export type Team = "admin" | "ar" | "sales";
+
 export interface AuthConfig {
   user: string;
   password: string;
   secret: string;
+  /** Optional team logins (Prince, 18 Dec): DASHBOARD_AR_USER / _PASSWORD and DASHBOARD_SALES_USER / _PASSWORD. */
+  teams?: { team: Exclude<Team, "admin">; user: string; password: string }[];
 }
 
 /** Reads the login settings from the Worker env. Returns null when no password is set (login off). */
@@ -19,7 +23,16 @@ export function authConfig(env: unknown): AuthConfig | null {
   const user = String(e["DASHBOARD_USER"] || "admin");
   const secret =
     String(e["DASHBOARD_SESSION_SECRET"] || "") || `rgf-dashboard::${user}::${password}`;
-  return { user, password, secret };
+  const teams: NonNullable<AuthConfig["teams"]> = [];
+  for (const [team, key] of [
+    ["ar", "AR"],
+    ["sales", "SALES"],
+  ] as const) {
+    const u = String(e[`DASHBOARD_${key}_USER`] || "").trim();
+    const p = String(e[`DASHBOARD_${key}_PASSWORD`] || "");
+    if (u && p && u !== user) teams.push({ team, user: u, password: p });
+  }
+  return { user, password, secret, teams };
 }
 
 const enc = new TextEncoder();
@@ -52,27 +65,61 @@ export function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function createSessionToken(cfg: AuthConfig): Promise<string> {
+/** The team whose name and password these are, or null. */
+export function matchLogin(cfg: AuthConfig, user: string, pass: string): Team | null {
+  if (safeEqual(user, cfg.user) && safeEqual(pass, cfg.password)) return "admin";
+  for (const t of cfg.teams ?? [])
+    if (safeEqual(user, t.user) && safeEqual(pass, t.password)) return t.team;
+  return null;
+}
+
+/** What each team may open. The admin login opens everything. Pure. */
+export function teamAllows(team: Team, path: string): boolean {
+  if (team === "admin") return true;
+  const dv =
+    path === "/verification" || path.startsWith("/verification/") || path.startsWith("/api/dv-");
+  if (team === "sales") return dv || path === "/api/auth/me";
+  return !dv; // ar
+}
+
+/** Where a team lands: the first page it may open. */
+export const teamHome = (team: Team) => (team === "sales" ? "/verification" : "/");
+
+export async function createSessionToken(cfg: AuthConfig, team: Team = "admin"): Promise<string> {
+  const user = team === "admin" ? cfg.user : (cfg.teams ?? []).find((t) => t.team === team)!.user;
   const payload = b64url(
-    enc.encode(JSON.stringify({ u: cfg.user, exp: Date.now() + SESSION_MAX_AGE * 1000 })),
+    enc.encode(JSON.stringify({ u: user, t: team, exp: Date.now() + SESSION_MAX_AGE * 1000 })),
   );
   return `${payload}.${await sign(cfg.secret, payload)}`;
 }
 
-export async function isValidSession(token: string | undefined, cfg: AuthConfig): Promise<boolean> {
-  if (!token || !token.includes(".")) return false;
+/** The signed-in team, or null for no valid session. A team login removed from the settings ends its sessions. */
+export async function sessionTeam(
+  token: string | undefined,
+  cfg: AuthConfig,
+): Promise<Team | null> {
+  if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
-  if (!payload || !sig) return false;
-  if (!safeEqual(sig, await sign(cfg.secret, payload))) return false;
+  if (!payload || !sig) return null;
+  if (!safeEqual(sig, await sign(cfg.secret, payload))) return null;
   try {
     const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as {
       u?: string;
+      t?: string;
       exp?: number;
     };
-    return json.u === cfg.user && typeof json.exp === "number" && json.exp > Date.now();
+    if (typeof json.exp !== "number" || json.exp <= Date.now()) return null;
+    const team = (json.t ?? "admin") as Team;
+    if (team === "admin") return json.u === cfg.user ? "admin" : null;
+    const login = (cfg.teams ?? []).find((t) => t.team === team);
+    return login && json.u === login.user ? team : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function isValidSession(token: string | undefined, cfg: AuthConfig): Promise<boolean> {
+  return (await sessionTeam(token, cfg)) !== null;
 }
 
 export function readCookie(request: Request, name: string): string | undefined {

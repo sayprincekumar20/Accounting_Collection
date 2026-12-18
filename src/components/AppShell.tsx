@@ -1,7 +1,7 @@
 import { Assistant } from "@/components/assistant/Assistant";
 import { AssistantBoundary } from "@/components/assistant/AssistantBoundary";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { NAV_GROUPS, activeTab, groupFor } from "@/lib/nav-groups";
+import { activeTab, groupFor, menuFor } from "@/lib/nav-groups";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
@@ -14,7 +14,6 @@ import {
   Smartphone,
   ClipboardCheck,
   CalendarClock,
-  UserX,
   FileCheck2,
   ShieldCheck,
   ShoppingCart,
@@ -25,7 +24,6 @@ const GROUP_ICON: Record<string, ReactNode> = {
   clients: <Users className="h-4 w-4" />,
   reminders: <ShieldCheck className="h-4 w-4" />,
   todo: <ClipboardCheck className="h-4 w-4" />,
-  contacts: <UserX className="h-4 w-4" />,
   sales: <ShoppingCart className="h-4 w-4" />,
 };
 
@@ -51,6 +49,16 @@ export function AppShell({
   assistantInHeader?: boolean;
 }) {
   const headerAssistant = fill || assistantInHeader;
+  // Which team is signed in decides the menu (the server enforces the same rules).
+  const me = useQuery({
+    queryKey: ["auth-me"],
+    queryFn: async () => {
+      const r = await fetch("/api/auth/me");
+      return r.ok ? ((await r.json()) as { team?: "admin" | "ar" | "sales" }) : {};
+    },
+    staleTime: 300000,
+  });
+  const menu = menuFor(me.data?.team);
   const loc = useRouterState({ select: (st) => st.location });
   const group = groupFor(loc.pathname);
   const tab = group
@@ -74,7 +82,7 @@ export function AppShell({
         </Link>
 
         <nav className="space-y-1">
-          {NAV_GROUPS.map((g) => (
+          {menu.groups.map((g) => (
             <Link
               key={g.id}
               to={g.to as "/"}
@@ -85,14 +93,16 @@ export function AppShell({
               {g.id === "todo" ? <OpenEscalationsBadge /> : null}
             </Link>
           ))}
-          <Link
-            to="/verification"
-            className={linkBase}
-            activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
-          >
-            <FileCheck2 className="h-4 w-4" />
-            Document Verification
-          </Link>
+          {menu.verification ? (
+            <Link
+              to="/verification"
+              className={linkBase}
+              activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
+            >
+              <FileCheck2 className="h-4 w-4" />
+              Document Verification
+            </Link>
+          ) : null}
         </nav>
 
         <div className="mt-auto rounded-lg bg-ink-hover p-3">
@@ -155,7 +165,7 @@ export function AppShell({
           <nav
             className={`flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
           >
-            {NAV_GROUPS.map((g) => (
+            {menu.groups.map((g) => (
               <Link
                 key={g.id}
                 to={g.to as "/"}
@@ -164,13 +174,15 @@ export function AppShell({
                 {g.label}
               </Link>
             ))}
-            <Link
-              to="/verification"
-              className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
-              activeProps={{ className: "bg-secondary text-secondary-foreground" }}
-            >
-              Document Verification
-            </Link>
+            {menu.verification ? (
+              <Link
+                to="/verification"
+                className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+              >
+                Document Verification
+              </Link>
+            ) : null}
           </nav>
           {group && group.tabs.length > 1 ? (
             <nav

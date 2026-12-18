@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
 
 describe("nav groups", () => {
-  it("has six entries and puts every old page in one", () => {
-    expect(NAV_GROUPS).toHaveLength(6);
+  it("has five entries and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(5);
     const old = [
       "/",
       "/clients",
@@ -43,8 +43,13 @@ describe("nav groups", () => {
     );
     expect(activeTab(g, "/queue", {})?.label).toBe("Queue");
   });
-  it("moved the two other-account lists out of Clients", () => {
-    expect(groupFor("/clients")!.tabs.map((x) => x.label)).toEqual(["Clients"]);
+  it("Clients holds Contacts to Fix as its second tab; it is no longer its own entry (Prince, 18 Dec)", () => {
+    expect(groupFor("/clients")!.tabs.map((x) => [x.label, x.to])).toEqual([
+      ["Clients", "/clients"],
+      ["Contacts to Fix", "/contacts"],
+    ]);
+    expect(groupFor("/contacts")!.id).toBe("clients");
+    expect(NAV_GROUPS.map((g) => g.label)).not.toContain("Contacts to Fix");
   });
 });
 
@@ -92,5 +97,24 @@ describe("Home (Overview and Reports in one entry, Prince 18 Dec)", () => {
     ]);
     expect(groupFor("/reports")!.id).toBe("home");
     expect(NAV_GROUPS.map((x) => x.label)).not.toContain("Reports");
+  });
+});
+
+describe("menu by team (Prince, 18 Dec)", () => {
+  it("the Sales login sees Document Verification only", async () => {
+    const { menuFor } = await import("../src/lib/nav-groups");
+    expect(menuFor("sales")).toEqual({ groups: [], verification: true });
+  });
+  it("the AR login sees every AR entry and Sales Orders, but not Document Verification", async () => {
+    const { menuFor } = await import("../src/lib/nav-groups");
+    const m = menuFor("ar");
+    expect(m.verification).toBe(false);
+    expect(m.groups.map((g) => g.id)).toEqual(NAV_GROUPS.map((g) => g.id));
+    expect(m.groups.some((g) => g.id === "sales")).toBe(true);
+  });
+  it("the admin login, or an unknown team while it loads, sees everything", async () => {
+    const { menuFor } = await import("../src/lib/nav-groups");
+    for (const team of ["admin", undefined] as const)
+      expect(menuFor(team)).toEqual({ groups: NAV_GROUPS, verification: true });
   });
 });
