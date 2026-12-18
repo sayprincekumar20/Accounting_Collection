@@ -85,22 +85,21 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	{
 		contacts = List();
 	}
-	lines = List();
-	missing = 0;
+	todo = List();
+	done = List();
 	if(cod == true)
 	{
-		lines.add("✓ Payment Terms is Cash On Delivery");
+		done.add("Payment Terms (COD)");
 	}
 	else
 	{
-		lines.add("✗ Payment Terms must be Cash On Delivery (now: " + ifnull(rec.get("Credit_Terms"),"empty") + ")");
-		missing = missing + 1;
+		todo.add("✗ Payment Terms: set to Cash On Delivery (now " + ifnull(rec.get("Credit_Terms"),"empty") + ")");
 	}
 	if(wet_market == false)
 	{
 		// Accounting or primary contact with a name and a Philippine mobile number
 		contact_ok = false;
-		contact_note = "no Contact marked Account Primary Contact or with Contact of = Accounting";
+		contact_note = "mark a Contact as Account Primary Contact or set Contact of = Accounting";
 		for each  c in contacts
 		{
 			roles = (ifnull(c.get("Contact_of"),"").toString() + " " + ifnull(c.get("Contact_Type"),"").toString() + " " + ifnull(c.get("Department"),"").toString() + " " + ifnull(c.get("Position_Role"),"").toString() + " " + ifnull(c.get("Contact_Category"),"").toString()).toUpperCase();
@@ -140,50 +139,55 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 				}
 				if(name == "")
 				{
-					contact_note = "the contact has no name";
+					contact_note = "add the contact's name";
 				}
 				else
 				{
-					contact_note = name + " has no Philippine mobile number (e.g. 0917 123 4567) in Mobile or Phone";
+					contact_note = "add a PH mobile (e.g. 0917 123 4567) to " + name;
 				}
 			}
 		}
 		if(contact_ok)
 		{
-			lines.add("✓ Accounting or primary contact: " + contact_note);
+			done.add("Contact (" + contact_note + ")");
 		}
 		else
 		{
-			lines.add("✗ Accounting or primary contact with a name and PH mobile (" + contact_note + ")");
-			missing = missing + 1;
+			todo.add("✗ Contact: " + contact_note);
 		}
 		checks = Map();
-		checks.put("Tax_Identification_Number_TIN","TIN number");
-		checks.put("Invoice_Company_Name","Invoice Company Name");
-		checks.put("Billing_Street","Billing Address (Billing Street)");
+		checks.put("Tax_Identification_Number_TIN","TIN|fill in the TIN");
+		checks.put("Invoice_Company_Name","Invoice Company Name|fill it in");
+		checks.put("Billing_Street","Billing Address|fill in Billing Street");
 		for each  fld in checks.keys()
 		{
+			parts = checks.get(fld).toList("|");
 			val = ifnull(rec.get(fld),"").toString().trim();
 			if(val == "" || val == "-None-")
 			{
-				lines.add("✗ " + checks.get(fld) + " is empty");
-				missing = missing + 1;
+				todo.add("✗ " + parts.get(0) + ": " + parts.get(1));
 			}
 			else
 			{
-				lines.add("✓ " + checks.get(fld));
+				done.add(parts.get(0));
 			}
 		}
 	}
-	if(missing > 0)
+	if(todo.size() > 0)
 	{
 		result.put("ok",false);
-		intro = "Please complete " + missing + " item(s) on this Account, then click Verify Account again:";
+		head = "Verification not started: " + todo.size() + " item(s) to fix";
 		if(wet_market)
 		{
-			intro = "Wet Market account: " + intro;
+			head = head + " (Wet Market)";
 		}
-		result.put("message",intro + "\n\n" + lines.toString("\n"));
+		text = head + "\n\n" + todo.toString("\n");
+		if(done.size() > 0)
+		{
+			text = text + "\n\n✓ Already OK: " + done.toString(", ");
+		}
+		text = text + "\n\nFix these, then click Verify Account again.";
+		result.put("message",text);
 		return result.toString();
 	}
 	attachments = zoho.crm.getRelatedRecords("Attachments","Accounts",acc_id);
