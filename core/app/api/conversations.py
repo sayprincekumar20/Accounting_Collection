@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.context import actor_name
 from app.db import get_session
 from app.domain.timeline import build_timeline, conversations
+from app.engine.callbacks import mark_done, open_callbacks
 from app.models import ReminderEvent, ReminderQueue, ReplyDraft
 from app.security import require_service
 from app.services import context as svc
@@ -57,6 +58,22 @@ def followup_done(
     )
     session.commit()
     return {"queue_id": q.id, "done_by": who}
+
+
+@router.get("/callbacks")
+def callback_list(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Clients who called Grace's AR number back and are waiting for AR to call them (To do -> Calls)."""
+    return {"items": open_callbacks(session)}
+
+
+@router.post("/callbacks/{phone}/done")
+def callback_done(
+    phone: str, session: Session = Depends(get_session), who: str = Depends(actor_name)
+) -> dict[str, Any]:
+    """AR called the client back or dealt with it another way. Sends nothing; a new call opens it again."""
+    if not mark_done(session, phone, who=who):
+        raise HTTPException(status_code=404, detail="callback not found")
+    return {"phone": phone, "done_by": who}
 
 
 class DraftReview(BaseModel):

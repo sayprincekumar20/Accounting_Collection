@@ -656,7 +656,8 @@ class EmailBounce(Base):
 
 
 class CallbackLog(Base):
-    """Who called back the outbound-only number, how often, and when they last got the thank-you SMS (one per 6 hours)."""
+    """Who called back Grace's AR number, how often, when they last got the thank-you SMS (one per 6 hours), and whether AR
+    has dealt with it (done_at; a new call opens it again)."""
 
     __tablename__ = "callback_log"
 
@@ -669,3 +670,5 @@ class CallbackLog(Base):
     last_sms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_call_id: Mapped[str] = mapped_column(String(80), default="")
     last_status: Mapped[str] = mapped_column(String(30), default="")
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # AR closed the To do item
+    done_by: Mapped[str | None] = mapped_column(String(80))

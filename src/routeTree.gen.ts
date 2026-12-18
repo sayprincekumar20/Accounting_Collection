@@ -33,6 +33,7 @@ import { Route as ApiApprovalBatchReportRouteImport } from './routes/api/approva
 import { Route as ApiApprovalBatchesRouteImport } from './routes/api/approval-batches'
 import { Route as ApiCallNowRouteImport } from './routes/api/call-now'
 import { Route as ApiCallReportsRouteImport } from './routes/api/call-reports'
+import { Route as ApiCallbacksRouteImport } from './routes/api/callbacks'
 import { Route as ApiChannelCountersRouteImport } from './routes/api/channel-counters'
 import { Route as ApiClientConversationRouteImport } from './routes/api/client-conversation'
 import { Route as ApiClientSnapshotRouteImport } from './routes/api/client-snapshot'
@@ -232,6 +233,11 @@ const ApiCallNowRoute = ApiCallNowRouteImport.update({
 const ApiCallReportsRoute = ApiCallReportsRouteImport.update({
   id: '/api/call-reports',
   path: '/api/call-reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCallbacksRoute = ApiCallbacksRouteImport.update({
+  id: '/api/callbacks',
+  path: '/api/callbacks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChannelCountersRoute = ApiChannelCountersRouteImport.update({
@@ -666,6 +672,7 @@ export interface FileRoutesByFullPath {
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
+  '/api/callbacks': typeof ApiCallbacksRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
   '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
@@ -772,6 +779,7 @@ export interface FileRoutesByTo {
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
+  '/api/callbacks': typeof ApiCallbacksRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
   '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
@@ -879,6 +887,7 @@ export interface FileRoutesById {
   '/api/approval-batches': typeof ApiApprovalBatchesRoute
   '/api/call-now': typeof ApiCallNowRoute
   '/api/call-reports': typeof ApiCallReportsRoute
+  '/api/callbacks': typeof ApiCallbacksRoute
   '/api/channel-counters': typeof ApiChannelCountersRoute
   '/api/client-conversation': typeof ApiClientConversationRoute
   '/api/client-snapshot': typeof ApiClientSnapshotRoute
@@ -987,6 +996,7 @@ export interface FileRouteTypes {
     | '/api/approval-batches'
     | '/api/call-now'
     | '/api/call-reports'
+    | '/api/callbacks'
     | '/api/channel-counters'
     | '/api/client-conversation'
     | '/api/client-snapshot'
@@ -1093,6 +1103,7 @@ export interface FileRouteTypes {
     | '/api/approval-batches'
     | '/api/call-now'
     | '/api/call-reports'
+    | '/api/callbacks'
     | '/api/channel-counters'
     | '/api/client-conversation'
     | '/api/client-snapshot'
@@ -1199,6 +1210,7 @@ export interface FileRouteTypes {
     | '/api/approval-batches'
     | '/api/call-now'
     | '/api/call-reports'
+    | '/api/callbacks'
     | '/api/channel-counters'
     | '/api/client-conversation'
     | '/api/client-snapshot'
@@ -1306,6 +1318,7 @@ export interface RootRouteChildren {
   ApiApprovalBatchesRoute: typeof ApiApprovalBatchesRoute
   ApiCallNowRoute: typeof ApiCallNowRoute
   ApiCallReportsRoute: typeof ApiCallReportsRoute
+  ApiCallbacksRoute: typeof ApiCallbacksRoute
   ApiChannelCountersRoute: typeof ApiChannelCountersRoute
   ApiClientConversationRoute: typeof ApiClientConversationRoute
   ApiClientSnapshotRoute: typeof ApiClientSnapshotRoute
@@ -1548,6 +1561,13 @@ declare module '@tanstack/react-router' {
       path: '/api/call-reports'
       fullPath: '/api/call-reports'
       preLoaderRoute: typeof ApiCallReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/callbacks': {
+      id: '/api/callbacks'
+      path: '/api/callbacks'
+      fullPath: '/api/callbacks'
+      preLoaderRoute: typeof ApiCallbacksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/channel-counters': {
@@ -2193,6 +2213,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiApprovalBatchesRoute: ApiApprovalBatchesRoute,
   ApiCallNowRoute: ApiCallNowRoute,
   ApiCallReportsRoute: ApiCallReportsRoute,
+  ApiCallbacksRoute: ApiCallbacksRoute,
   ApiChannelCountersRoute: ApiChannelCountersRoute,
   ApiClientConversationRoute: ApiClientConversationRoute,
   ApiClientSnapshotRoute: ApiClientSnapshotRoute,

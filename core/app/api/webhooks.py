@@ -341,8 +341,8 @@ def _run_tool(
 async def voice_callback(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
 ) -> dict[str, Any]:
-    """Vapi's server URL for the outbound number, when it is pointed here at cutover: a caller who rings the outgoing-only
-    number hears the notice (assistant-request); that call is recorded and AR sees a dashboard alert."""
+    """Vapi's server URL for Grace's AR number: a caller hears the outgoing-only notice (assistant-request), an AR client
+    gets the thank-you SMS, and the call shows in To do -> Calls."""
     _voice_secret(request, settings)
     try:
         body = await request.json()
@@ -357,12 +357,12 @@ async def voice_callback(
     clients = with_test_account(
         build_clients(session, settings, manila_today()), settings.app_env, settings.test_account_phone
     )
-    handle_callback(
+    out = handle_callback(
         session, settings, phone_raw=(call.get("customer") or {}).get("number"), call_id=str(call.get("id") or ""),
         clients=clients, now=datetime.now(UTC), dry_run=bool(body.get("dryRun")),
         send=lambda ch, to, text: dispatch(ch, to, text, settings=settings),
     )  # fmt: skip
-    return notice_assistant()
+    return notice_assistant(known=out["known"])
 
 
 @router.get("/media/statement/{statement_id}")
