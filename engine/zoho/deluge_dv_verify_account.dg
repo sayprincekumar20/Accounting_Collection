@@ -93,7 +93,7 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	}
 	else
 	{
-		todo.add("✗ Payment Terms: set to Cash On Delivery (now " + ifnull(rec.get("Credit_Terms"),"empty") + ")");
+		todo.add("✗ Payment Terms must be Cash On Delivery");
 	}
 	if(wet_market == false)
 	{
