@@ -93,7 +93,7 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	}
 	else
 	{
-		todo.add("✗ Payment Terms must be Cash On Delivery");
+		todo.add("Payment Terms must be Cash On Delivery");
 	}
 	if(wet_market == false)
 	{
@@ -153,7 +153,7 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 		}
 		else
 		{
-			todo.add("✗ Contact: " + contact_note);
+			todo.add("Contact: " + contact_note);
 		}
 		checks = Map();
 		checks.put("Tax_Identification_Number_TIN","TIN|fill in the TIN");
@@ -165,7 +165,7 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 			val = ifnull(rec.get(fld),"").toString().trim();
 			if(val == "" || val == "-None-")
 			{
-				todo.add("✗ " + parts.get(0) + ": " + parts.get(1));
+				todo.add(parts.get(0) + ": " + parts.get(1));
 			}
 			else
 			{
@@ -176,17 +176,24 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	if(todo.size() > 0)
 	{
 		result.put("ok",false);
+		// One paragraph: Zoho's pop-up shows no line breaks (it prints "\n" as text)
 		head = "Verification not started: " + todo.size() + " item(s) to fix";
 		if(wet_market)
 		{
 			head = head + " (Wet Market)";
 		}
-		text = head + "\n\n" + todo.toString("\n");
+		text = head + ".";
+		n = 0;
+		for each  item in todo
+		{
+			n = n + 1;
+			text = text + "  ✗ " + n + ") " + item + ".";
+		}
 		if(done.size() > 0)
 		{
-			text = text + "\n\n✓ Already OK: " + done.toString(", ");
+			text = text + "  ✓ Already OK: " + done.toString(", ") + ".";
 		}
-		text = text + "\n\nFix these, then click Verify Account again.";
+		text = text + "  Fix these, then click Verify Account again.";
 		result.put("message",text);
 		return result.toString();
 	}
