@@ -39,8 +39,8 @@ function EscalationsPage() {
   const { tab = "customer" } = Route.useSearch();
   return (
     <AppShell
-      title="Escalations"
-      subtitle="Customer escalations and system notifications, kept apart · the AI assistant can diagnose both"
+      title="To do"
+      subtitle="Escalations: customer cases and system notifications, kept apart"
     >
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Escalation type">
         {TABS.map((t) => (

@@ -86,9 +86,9 @@ def _ai_failed(
     raise_alert(
         session, key=f"ai_failed:{message_id}", severity="urgent", category="ai",
         title=f"{name}: the AI could not read a {channel} reply",
-        detail=f'The client wrote: "{message[:300]}". It is saved in Messages; nothing was answered. '
+        detail=f'The client wrote: "{message[:300]}". It is saved in To do; nothing was answered. '
         f"Reason: {type(exc).__name__}: {str(exc)[:200]}",
-        affected=name, fix="Open the client in Messages and answer yourself; check the OpenAI key and credit.",
+        affected=name, fix="Open the client in To do and answer yourself; check the OpenAI key and credit.",
     )  # fmt: skip
     session.commit()
 

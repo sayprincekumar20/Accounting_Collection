@@ -405,7 +405,7 @@ function EmailInbox() {
 
   return (
     <AppShell
-      title="Messages"
+      title="To do"
       subtitle="Email threads · Gmail · live"
       actions={
         <RefreshButton

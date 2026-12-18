@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
 
 describe("nav groups", () => {
-  it("has eight entries and puts every old page in one", () => {
-    expect(NAV_GROUPS).toHaveLength(8);
+  it("has seven entries and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(7);
     const old = [
       "/",
       "/clients",
@@ -48,22 +48,35 @@ describe("nav groups", () => {
   });
 });
 
-describe("Messages", () => {
-  it("opens on All clients, one inbox with a row per client", () => {
+describe("To do (Messages and Follow-ups in one entry, Prince 18 Dec)", () => {
+  it("opens on the inbox and holds every channel, Escalations and Promises", () => {
     const g = groupFor("/conversations")!;
-    expect(g.id).toBe("messages");
+    expect(g.id).toBe("todo");
+    expect(g.label).toBe("To do");
     expect(g.to).toBe("/conversations");
-    expect(g.tabs[0]).toEqual({ label: "All clients", to: "/conversations" });
-    expect(groupFor("/email")!.id).toBe("messages");
+    expect(g.tabs.map((t) => t.label)).toEqual([
+      "Inbox", "Email", "SMS", "Viber", "WhatsApp", "Calls", "Escalations", "Promises",
+    ]); // prettier-ignore
+    for (const p of [
+      "/email",
+      "/voice",
+      "/escalations",
+      "/promises",
+      "/worklist",
+      "/notifications",
+    ])
+      expect(groupFor(p)!.id, p).toBe("todo");
+  });
+  it("has no separate Messages or Follow-ups entry any more", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).not.toContain("Messages");
+    expect(NAV_GROUPS.map((g) => g.label)).not.toContain("Follow-ups");
   });
 });
 
 describe("no leftover tabs", () => {
-  it("Follow-ups has Escalations and Promises only; Messages has no Notifications tab", () => {
-    expect(groupFor("/escalations")!.tabs.map((x) => x.label)).toEqual(["Escalations", "Promises"]);
+  it("To do has no Notifications tab; the old addresses still belong to it (they redirect)", () => {
     expect(groupFor("/conversations")!.tabs.some((x) => x.label === "Notifications")).toBe(false);
-    // the old addresses still belong somewhere (they redirect)
-    expect(groupFor("/worklist")!.id).toBe("followups");
-    expect(groupFor("/notifications")!.id).toBe("followups");
+    expect(groupFor("/worklist")!.id).toBe("todo");
+    expect(groupFor("/notifications")!.id).toBe("todo");
   });
 });

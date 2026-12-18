@@ -117,7 +117,7 @@ export function CallFollowUps() {
         </ul>
         {rows.length > 8 ? (
           <a href="/conversations" className="block px-4 py-2.5 text-xs font-semibold text-primary">
-            See all {rows.length} in Messages
+            See all {rows.length} in To do
           </a>
         ) : null}
       </Panel>

@@ -26,7 +26,7 @@ def process_inbound(
         try:
             note = read_media(parsed["attachment_url"])
         except Exception:  # never lose the message because its attachment could not be read
-            note = "[The attachment could not be read automatically: open it in Messages]"
+            note = "[The attachment could not be read automatically: open it in To do]"
         text = note if text.startswith("[The client sent an attachment]") else f"{text}\n{note}"
     draft, duplicate = handle_inbound(
         session, model=model, zoho=zoho, client=client, channel=parsed["channel"], message=text,
