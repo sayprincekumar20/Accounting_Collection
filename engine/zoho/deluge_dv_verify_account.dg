@@ -93,13 +93,13 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 	}
 	else
 	{
-		todo.add("Payment Terms must be Cash On Delivery");
+		todo.add("Payment Terms = Cash On Delivery");
 	}
 	if(wet_market == false)
 	{
 		// Accounting or primary contact with a name and a Philippine mobile number
 		contact_ok = false;
-		contact_note = "mark a Contact as Account Primary Contact or set Contact of = Accounting";
+		contact_note = "Accounting / Primary Contact";
 		for each  c in contacts
 		{
 			roles = (ifnull(c.get("Contact_of"),"").toString() + " " + ifnull(c.get("Contact_Type"),"").toString() + " " + ifnull(c.get("Department"),"").toString() + " " + ifnull(c.get("Position_Role"),"").toString() + " " + ifnull(c.get("Contact_Category"),"").toString()).toUpperCase();
@@ -139,11 +139,11 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 				}
 				if(name == "")
 				{
-					contact_note = "add the contact's name";
+					contact_note = "Contact name";
 				}
 				else
 				{
-					contact_note = "add a PH mobile (e.g. 0917 123 4567) to " + name;
+					contact_note = "Mobile no. of " + name;
 				}
 			}
 		}
@@ -153,47 +153,41 @@ string standalone.dv_verify_account(String account_id, String reason, String use
 		}
 		else
 		{
-			todo.add("Contact: " + contact_note);
+			todo.add(contact_note);
 		}
 		checks = Map();
-		checks.put("Tax_Identification_Number_TIN","TIN|fill in the TIN");
-		checks.put("Invoice_Company_Name","Invoice Company Name|fill it in");
-		checks.put("Billing_Street","Billing Address|fill in Billing Street");
+		checks.put("Tax_Identification_Number_TIN","TIN");
+		checks.put("Invoice_Company_Name","Invoice Company Name");
+		checks.put("Billing_Street","Billing Address");
 		for each  fld in checks.keys()
 		{
-			parts = checks.get(fld).toList("|");
 			val = ifnull(rec.get(fld),"").toString().trim();
 			if(val == "" || val == "-None-")
 			{
-				todo.add(parts.get(0) + ": " + parts.get(1));
+				todo.add(checks.get(fld));
 			}
 			else
 			{
-				done.add(parts.get(0));
+				done.add(checks.get(fld));
 			}
 		}
 	}
 	if(todo.size() > 0)
 	{
 		result.put("ok",false);
-		// One paragraph: Zoho's pop-up shows no line breaks (it prints "\n" as text)
-		head = "Verification not started: " + todo.size() + " item(s) to fix";
-		if(wet_market)
-		{
-			head = head + " (Wet Market)";
-		}
-		text = head + ".";
+		// One line: Zoho's pop-up shows no line breaks
+		text = "Cannot verify yet. Missing: ";
 		n = 0;
 		for each  item in todo
 		{
 			n = n + 1;
-			text = text + "  ✗ " + n + ") " + item + ".";
+			if(n > 1)
+			{
+				text = text + ", ";
+			}
+			text = text + n + ") " + item;
 		}
-		if(done.size() > 0)
-		{
-			text = text + "  ✓ Already OK: " + done.toString(", ") + ".";
-		}
-		text = text + "  Fix these, then click Verify Account again.";
+		text = text + ". Please update and click Verify Account again.";
 		result.put("message",text);
 		return result.toString();
 	}
