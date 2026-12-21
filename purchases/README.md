@@ -14,7 +14,9 @@ project doc `claude/purchases-module-design.md` (v4). Tables: `core/docs/DATABAS
 | Health, sync status | `/health/live`, `/health/ready`, `GET /v1/purchases/sync/status` | built |
 | Import of reference data and vendors (resumable, idempotent, newer-wins, bank numbers masked) | `app/sync/`, `app/tools/sync.py` | built |
 | Import of the document modules: purchase orders, bills, payments made, vendor credits, expenses, recurring expenses and bills (lines, bill to PO links, payment and credit allocations) | `app/sync/documents.py` | built |
-| Webhooks, nightly / weekly runs, pages | | next steps |
+| Read API for the pages | `app/api/records.py` | built |
+| Zoho Workflow Rule webhooks: receiver, queue, worker (one read per record, payments/credits refresh their bills, back-off) | `app/api/webhooks.py`, `app/sync/events.py`, `app/sync/worker.py` | built |
+| Nightly / weekly runs, pages | | next steps |
 
 ## Settings (Dokploy > Environment)
 
@@ -47,6 +49,20 @@ Vendors and every document cost one extra Zoho call each (contacts, lines and al
 A re-run skips the detail call for anything already stored at the same version. Import order: purchase orders,
 bills, then payments made and vendor credits (they point to bills); `remap` fixes links if the order was different.
 `GET /v1/purchases/sync/status` shows the same per module.
+
+## Webhooks from Zoho Books (Workflow Rules)
+
+Zoho calls `https://accounting.rareglobalfood.com/v1/webhooks/zoho-books?module=<module>`; the Finance Hub passes it
+to this service (`PURCHASES_URL` on the dashboard). The webhook is only a signal: it is queued and answered at once,
+and the worker reads the record fresh from Zoho (essential budget) about a minute later.
+
+Settings here: `ZOHO_WEBHOOK_SECRETS` (one or two comma-separated secrets, letters and digits, 12-50 characters) and
+`EVENTS_WORKER_ENABLED=true`. On the dashboard: `PURCHASES_URL=http://rgf-purchases-prod-api:8000`.
+
+`module` values: vendors, items, purchase_orders, bills, vendor_payments, vendor_credits, expenses,
+recurring_expenses, recurring_bills. The body may be Zoho's Default Payload or `id` + `modified` parameters.
+Each webhook carries the header `x-purchases-webhook-token: <secret>` (or Zoho's own signature with the same secret).
+`python -m app.tools.sync events` processes the queue once by hand; `GET /v1/purchases/sync/status` shows it.
 
 ## Checks
 
