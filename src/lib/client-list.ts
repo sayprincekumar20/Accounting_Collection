@@ -12,6 +12,10 @@ export interface ListClient {
   phone: string;
   collection_amount: number;
   overdue_total?: number;
+  current_total?: number;
+  credit_terms?: string;
+  credit_limit?: number | null;
+  ar_owner?: string;
   due_date: string;
   invoice_numbers: string;
   sales_person?: string;
@@ -22,6 +26,23 @@ export interface ListClient {
 }
 export interface QueueLite {
   queue_status: string;
+  reason?: string;
+}
+
+/**
+ * Queue rows by client. The queue groups by payer + mobile number, the Clients list by parent + email, so a queue
+ * row is filed under both ids (the backend sends the Clients-list id as old_client_id).
+ */
+export function queueIndex<T extends { client_id: string; old_client_id?: string }>(
+  rows: T[],
+): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  const add = (id: string, r: T) => out.set(id, [...(out.get(id) ?? []), r]);
+  for (const r of rows) {
+    add(r.client_id, r);
+    if (r.old_client_id && r.old_client_id !== r.client_id) add(r.old_client_id, r);
+  }
+  return out;
 }
 
 /** Today in Manila as YYYY-MM-DD. */
@@ -83,16 +104,29 @@ export type StatusKey =
   | "skipped"
   | "none";
 export const STATUS_LABEL: Record<StatusKey, string> = {
-  escalated: "Escalated",
-  promise: "Paused · promise",
-  failed: "Send failed",
+  escalated: "Escalated to AR",
+  promise: "On hold: promised to pay",
+  failed: "Failed to send",
   awaiting: "Pending approval",
-  scheduled: "Scheduled",
-  not_reached: "Couldn't reach by phone",
-  reminded: "Reminded",
-  paused: "Paused",
-  skipped: "Skipped",
-  none: "Not queued",
+  scheduled: "Scheduled to send",
+  not_reached: "Call not reached",
+  reminded: "Reminder sent",
+  paused: "On hold",
+  skipped: "Not contacted (by rule)",
+  none: "Not in this week's queue",
+};
+/** One plain sentence per status, shown when hovering the status. */
+const STATUS_HINT: Record<StatusKey, string> = {
+  escalated: "The client raised an issue and AR is handling it. No reminders are sent meanwhile.",
+  promise: "The client promised to pay. Reminders are on hold until that date.",
+  failed: "A message or call could not be sent. Open the client to try again.",
+  awaiting: "Not approved yet for this week. Nothing is sent until Accounting approves.",
+  scheduled: "Approved. The reminder goes out on its planned day.",
+  not_reached: "The call was not answered or did not connect.",
+  reminded: "A reminder was sent this week.",
+  paused: "On hold because of a payment promise or an escalation.",
+  skipped: "This client is never contacted by the reminder rules (for example internal accounts).",
+  none: "No reminder is planned for this client this week. If the client is in Contacts to fix, add a contact there.",
 };
 export const STATUS_TONE: Record<StatusKey, string> = {
   escalated: "bg-danger-soft text-danger-strong",
@@ -141,17 +175,46 @@ export function reminderStatus(
   c: ListClient,
   rows: QueueLite[],
   today = manilaToday(),
-): { key: StatusKey; label: string; tone: string } {
-  const out = (key: StatusKey) => ({ key, label: STATUS_LABEL[key], tone: STATUS_TONE[key] });
+): { key: StatusKey; label: string; tone: string; hint: string } {
+  const out = (key: StatusKey, hint = STATUS_HINT[key]) => ({
+    key,
+    label: STATUS_LABEL[key],
+    tone: STATUS_TONE[key],
+    hint,
+  });
   if (activeUntil(c.ar_handoff_until, today)) return out("escalated");
   if (activeUntil(c.promise_suppressed_until, today)) return out("promise");
   const keys = new Set(
     rows.map((r) => QUEUE_KEY[String(r.queue_status).toUpperCase()]).filter(Boolean),
   );
-  return out(PRIORITY.find((k) => keys.has(k)) ?? "none");
+  const key = PRIORITY.find((k) => keys.has(k)) ?? "none";
+  // A client that is never contacted: say why, in the engine's own words.
+  const why =
+    key === "skipped"
+      ? rows.find((r) => String(r.queue_status).toUpperCase() === "SKIPPED")?.reason
+      : "";
+  return out(key, why || STATUS_HINT[key]);
 }
 
-export type SortKey = "aging" | "amount" | "client" | "last";
+/** The reminder-status dropdown: only the statuses some client has, with how many (the picked one always stays). */
+export function statusOptions(
+  list: ListClient[],
+  queue: Map<string, QueueLite[]>,
+  today: string,
+  selected: string,
+): [StatusKey, string, number][] {
+  const count = new Map<StatusKey, number>();
+  for (const c of list) {
+    const k = reminderStatus(c, queue.get(c.client_id) ?? [], today).key;
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const order: StatusKey[] = ["escalated", "promise", ...PRIORITY, "none"];
+  return order
+    .filter((k) => count.has(k) || k === selected)
+    .map((k) => [k, STATUS_LABEL[k], count.get(k) ?? 0]);
+}
+
+export type SortKey = "aging" | "amount" | "overdue" | "client" | "last";
 const lastContact = (c: ListClient) =>
   Math.max(Date.parse(c.last_text_at || "") || 0, Date.parse(c.last_call_at || "") || 0);
 const owed = (c: ListClient) => Number(c.collection_amount || 0);
@@ -167,11 +230,38 @@ export function sortClients<T extends ListClient>(
     // most days overdue = earliest due date; ties by amount, biggest first
     aging: (a, b) => sign * (due(b) - due(a)) || owed(b) - owed(a),
     amount: (a, b) => sign * (owed(a) - owed(b)),
+    overdue: (a, b) => sign * (Number(a.overdue_total || 0) - Number(b.overdue_total || 0)),
     client: (a, b) =>
       sign * a.client_name.localeCompare(b.client_name, "en", { sensitivity: "base" }),
     last: (a, b) => sign * (lastContact(a) - lastContact(b)),
   };
   return [...list].sort(cmp[key]);
+}
+
+/** How many invoices are open. */
+export const invoiceCount = (c: Pick<ListClient, "invoice_numbers">): number =>
+  c.invoice_numbers.split(/[,\s]+/).filter(Boolean).length;
+
+/** The credit limit and how much of it the balance uses (null when the client has no limit). */
+export function creditUsed(
+  c: Pick<ListClient, "collection_amount" | "credit_limit">,
+): { limit: number; pct: number } | null {
+  const limit = Number(c.credit_limit || 0);
+  if (!(limit > 0)) return null;
+  return { limit, pct: Math.round((Number(c.collection_amount || 0) / limit) * 100) };
+}
+
+/** "Terms: Net 30 · Sales: Maria · AR: Ana", leaving out what is empty. */
+export function detailLine(
+  c: Pick<ListClient, "credit_terms" | "sales_person" | "ar_owner">,
+): string {
+  return [
+    c.credit_terms?.trim() && `Terms: ${c.credit_terms.trim()}`,
+    c.sales_person?.trim() && `Sales: ${c.sales_person.trim()}`,
+    c.ar_owner?.trim() && `AR: ${c.ar_owner.trim()}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const reachable = (c: ListClient) => channelOptions(c).some((o) => o.available);
@@ -186,14 +276,17 @@ export function clientSummary(
   over90: { amount: number; count: number };
   noContact: number;
   awaiting: number;
+  overdueClients: number;
 } {
   let overdue = 0;
+  let overdueClients = 0;
   const over90 = { amount: 0, count: 0 };
   let noContact = 0;
   let awaiting = 0;
   for (const c of list) {
     const o = Number(c.overdue_total || 0);
     overdue += o;
+    if (o > 0) overdueClients += 1;
     if (aging(c.due_date, today).bucket === "90+") {
       over90.amount += o;
       over90.count += 1;
@@ -201,7 +294,7 @@ export function clientSummary(
     if (!reachable(c)) noContact += 1;
     if (reminderStatus(c, queue.get(c.client_id) ?? [], today).key === "awaiting") awaiting += 1;
   }
-  return { overdue, over90, noContact, awaiting };
+  return { overdue, over90, noContact, awaiting, overdueClients };
 }
 
 const CHIP: Record<string, string> = {

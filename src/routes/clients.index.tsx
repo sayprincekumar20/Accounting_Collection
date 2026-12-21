@@ -18,7 +18,12 @@ import {
   manilaToday,
   matchReason,
   money,
+  creditUsed,
+  detailLine,
+  invoiceCount,
+  queueIndex,
   reminderStatus,
+  statusOptions,
   sortClients,
   STATUS_LABEL,
   type ListClient,
@@ -54,6 +59,8 @@ interface ClientRow extends ListClient {
 }
 interface QueueRow {
   client_id: string;
+  old_client_id?: string;
+  reason?: string;
   queue_status: string;
   trigger_source?: string;
 }
@@ -102,7 +109,7 @@ function readView(): View {
     age: (["overdue", "1-30", "31-90", "90+", "current"].includes(g("age")) ? g("age") : "") as Age,
     reach: (["email", "phone", "none"].includes(g("reach")) ? g("reach") : "") as Reach,
     src: g("src"),
-    sort: ["aging", "amount", "client", "last"].includes(sort) ? sort : "aging",
+    sort: ["aging", "amount", "overdue", "client", "last"].includes(sort) ? sort : "aging",
     dir: g("dir") === "asc" ? "asc" : "desc",
     page: Math.max(0, Number(g("page")) - 1 || 0),
     size: [25, 50, 100].includes(Number(g("size"))) ? Number(g("size")) : 50,
@@ -194,15 +201,7 @@ function ClientsPage() {
   });
 
   const today = manilaToday();
-  const queueBy = useMemo(() => {
-    const m = new Map<string, QueueRow[]>();
-    for (const q of queue ?? []) m.set(q.client_id, [...(m.get(q.client_id) ?? []), q]);
-    return m;
-  }, [queue]);
-  const sources = useMemo(
-    () => [...new Set((queue ?? []).map((q) => q.trigger_source || "").filter(Boolean))].sort(),
-    [queue],
-  );
+  const queueBy = useMemo(() => queueIndex(queue ?? []), [queue]);
 
   const allow = account.allow;
   const inScope = useMemo(() => (data ?? []).filter((c) => allow(c.client_id)), [data, allow]);
@@ -294,7 +293,7 @@ function ClientsPage() {
           <Total
             label="Total overdue"
             value={isLoading ? "…" : money(summary.overdue)}
-            hint={isLoading ? "" : plural(filtered.length, "client")}
+            hint={isLoading ? "" : plural(summary.overdueClients, "client")}
             active={view.age === "overdue"}
             onClick={() => update({ age: view.age === "overdue" ? "" : "overdue" })}
           />
@@ -341,7 +340,12 @@ function ClientsPage() {
               label="Reminder status"
               value={view.status}
               onChange={(v) => update({ status: v as View["status"] })}
-              options={[["", "Any reminder status"], ...Object.entries(STATUS_LABEL)]}
+              options={[
+                ["", "Any reminder status"],
+                ...statusOptions(inScope, queueBy, today, view.status).map(
+                  ([k, label, n]) => [k, `${label} (${n})`] as [string, string],
+                ),
+              ]}
             />
             <Select
               label="Aging"
@@ -364,30 +368,18 @@ function ClientsPage() {
           </div>
           {moreOpen ? (
             <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
-              <Select
-                label="Reach"
-                value={view.reach}
-                onChange={(v) => update({ reach: v as Reach })}
-                options={[["", "Any channel"], ...Object.entries(REACH_LABEL)]}
-                visibleLabel
-              />
-              <Select
-                label="Source"
-                value={view.src}
-                onChange={(v) => update({ src: v })}
-                options={[["", "Any source"], ...sources.map((s) => [s, s] as [string, string])]}
-                visibleLabel
-              />
-              {account.fields.map((f) => (
-                <Select
-                  key={f.key}
-                  label={f.label}
-                  value={view.acct[f.key]}
-                  onChange={(v) => update({ acct: { ...view.acct, [f.key]: v } })}
-                  options={[["", "All"], ...f.options.map((o) => [o, o] as [string, string])]}
-                  visibleLabel
-                />
-              ))}
+              {account.fields
+                .filter((f) => f.key !== "level")
+                .map((f) => (
+                  <Select
+                    key={f.key}
+                    label={f.label}
+                    value={view.acct[f.key]}
+                    onChange={(v) => update({ acct: { ...view.acct, [f.key]: v } })}
+                    options={[["", "All"], ...f.options.map((o) => [o, o] as [string, string])]}
+                    visibleLabel
+                  />
+                ))}
               {account.unmatched ? (
                 <p className="w-full text-xs text-muted-foreground">
                   {plural(account.unmatched, "client")} have no linked CRM account and only show
@@ -443,7 +435,9 @@ function ClientsPage() {
               <thead className="sticky top-0 z-[1] bg-card">
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                   <SortHead label="Client" k="client" view={view} onSort={setSort} />
-                  <SortHead label="Amount due" k="amount" view={view} onSort={setSort} right />
+                  <SortHead label="Overdue" k="overdue" view={view} onSort={setSort} right />
+                  <th className="px-4 py-2.5 text-right font-semibold">Not yet due</th>
+                  <SortHead label="Total owed" k="amount" view={view} onSort={setSort} right />
                   <SortHead label="Aging" k="aging" view={view} onSort={setSort} />
                   <th className="px-4 py-2.5 font-semibold">Reminder status</th>
                   <SortHead label="Last contact" k="last" view={view} onSort={setSort} />
@@ -474,10 +468,20 @@ function ClientsPage() {
                           <span data-testid="row-name">{displayName(c.client_name)}</span>
                         </Link>
                         <SubLine c={c} />
+                        <DetailLine c={c} />
                         {why ? <p className="text-xs italic text-muted-foreground">{why}</p> : null}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
-                        {money(c.collection_amount)}
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-danger-strong">
+                        {money(Number(c.overdue_total || 0))}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
+                        {money(Number(c.current_total || 0))}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                        <span className="font-semibold">{money(c.collection_amount)}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {plural(invoiceCount(c), "invoice")}
+                        </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span className="block text-[13px]">{dayDate(c.due_date)}</span>
@@ -489,6 +493,7 @@ function ClientsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span
+                          title={st.hint}
                           className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${st.tone}`}
                         >
                           {st.label}
@@ -505,7 +510,7 @@ function ClientsPage() {
                 })}
                 {!isLoading && filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={8}>
                       <Empty view={view} update={update} />
                     </td>
                   </tr>
@@ -542,11 +547,19 @@ function ClientsPage() {
                     {money(c.collection_amount)}
                   </span>
                 </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {money(Number(c.overdue_total || 0))} overdue ·{" "}
+                  {money(Number(c.current_total || 0))} not yet due ·{" "}
+                  {plural(invoiceCount(c), "invoice")}
+                </p>
+                <DetailLine c={c} />
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
                   <span className={`rounded-full px-2 py-0.5 ${BUCKET_TONE[a.bucket]}`}>
                     {a.text}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 ${st.tone}`}>{st.label}</span>
+                  <span title={st.hint} className={`rounded-full px-2 py-0.5 ${st.tone}`}>
+                    {st.label}
+                  </span>
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
                   <LastContact c={c} compact />
@@ -709,6 +722,23 @@ function SubLine({ c }: { c: ClientRow }) {
   return parts.length ? <p className="text-xs text-muted-foreground">{parts.join(" · ")}</p> : null;
 }
 
+/** Terms, salesperson, AR owner and how much of the credit limit is used. */
+function DetailLine({ c }: { c: ClientRow }) {
+  const line = detailLine(c);
+  const credit = creditUsed(c);
+  if (!line && !credit) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      {line}
+      {credit ? (
+        <span className={credit.pct > 100 ? "font-semibold text-danger-strong" : ""}>
+          {line ? " · " : ""}Credit limit {money(credit.limit)} ({credit.pct}% used)
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
 function Reach({ c }: { c: ClientRow }) {
   const ch = channelChips(c);
   return (
@@ -811,8 +841,12 @@ function exportCsv(list: ClientRow[]) {
       "Contact",
       "Email",
       "Phone",
-      "Amount due",
+      "Total owed",
       "Overdue",
+      "Not yet due",
+      "Credit terms",
+      "Credit limit",
+      "AR owner",
       "Due date",
       "Sales person",
       "Promise until",
@@ -832,6 +866,10 @@ function exportCsv(list: ClientRow[]) {
       c.phone,
       c.collection_amount,
       c.overdue_total ?? "",
+      c.current_total ?? "",
+      c.credit_terms ?? "",
+      c.credit_limit ?? "",
+      c.ar_owner ?? "",
       c.due_date,
       c.sales_person ?? "",
       c.promise_suppressed_until ?? "",

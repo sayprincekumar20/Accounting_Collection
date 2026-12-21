@@ -342,3 +342,24 @@ def test_email_bounces_come_from_the_backend_with_the_client_they_belong_to(db, 
         {"client_id": "ACME___ap@acme.ph", "address": "ap@acme.ph", "reason": "No such mailbox",
          "bounced_at": "2026-12-10T01:00:00+00:00"},
     ]  # fmt: skip
+
+
+def test_a_queue_row_carries_the_client_id_the_clients_list_uses(db, client):
+    """The queue groups by payer + mobile, the Clients list by parent + email: the row must carry both ids."""
+    from datetime import timedelta
+
+    from app.models import EngineCycle, ReminderQueue
+
+    start = WHEN.replace(hour=0)
+    cur = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open")
+    db.add(cur)
+    db.flush()
+    db.add(
+        ReminderQueue(
+            cycle_id=cur.id, group_key="ACME___639171234567", old_client_id="ACME___a@b.co", kind="TEXT",
+            channel="sms", status="SENT", priority=1, shadow=False,
+        )
+    )  # fmt: skip
+    db.commit()
+    row = client.get("/v1/compat/queue", headers={"X-API-Key": "test-key"}).json()["queue"][0]
+    assert row["client_id"] == "ACME___639171234567" and row["old_client_id"] == "ACME___a@b.co"
