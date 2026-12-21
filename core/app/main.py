@@ -88,6 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(contacts.router)
     app.include_router(sales_team.router)
     app.include_router(sales_orders.router)
+    app.include_router(sales_orders.webhook_router)
     app.include_router(compat.router)
     app.include_router(engine.router)
     app.include_router(reports.router)

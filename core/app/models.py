@@ -672,3 +672,59 @@ class CallbackLog(Base):
     last_status: Mapped[str] = mapped_column(String(30), default="")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # AR closed the To do item
     done_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class SalesOrder(Base):
+    """A Sales Platform order, as its last webhook described it (order.held, order.updated, order.status_changed,
+    order.decision_applied). `order` keeps the whole order the Sales Platform sent; the other columns are for lists."""
+
+    __tablename__ = "sales_orders"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # the Sales Platform's internal order id
+    so_ref: Mapped[str] = mapped_column(String(40), default="")
+    status: Mapped[str] = mapped_column(String(30), default="")
+    customer_id: Mapped[str] = mapped_column(String(40), default="")
+    customer_name: Mapped[str] = mapped_column(Text, default="")
+    total: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    order: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    last_event: Mapped[str] = mapped_column(String(40), default="")
+    last_event_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )  # occurred_at of that event
+    not_in_snapshot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_sales_orders_status", "status"),)
+
+
+class SalesDecision(Base):
+    """One AR decision on a held order (release, keep on hold, re-check balance) and its way to the Sales Platform:
+    sending (retried) -> sent -> applied | rejected, or failed (refused, or not delivered within 24 hours)."""
+
+    __tablename__ = "sales_decisions"
+
+    decision_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    order_id: Mapped[str] = mapped_column(String(64), index=True)
+    so_ref: Mapped[str] = mapped_column(String(40), default="")
+    action: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    decided_by: Mapped[str] = mapped_column(String(80))
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(12), default="sending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    result_message: Mapped[str] = mapped_column(Text, default="")
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SalesWebhookDelivery(Base):
+    """Every Sales Platform delivery id we accepted, so a repeated delivery changes nothing."""
+
+    __tablename__ = "sales_webhook_deliveries"
+
+    delivery_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    event: Mapped[str] = mapped_column(String(40), default="")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

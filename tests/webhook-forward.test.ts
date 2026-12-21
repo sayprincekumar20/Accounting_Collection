@@ -73,6 +73,31 @@ describe("webhook paths", () => {
 });
 
 describe("forwarding to the private backend", () => {
+  it("passes the Sales Platform's signed event through byte for byte with its signature headers", async () => {
+    const body = '{"event":"order.held","order":{"id":"1"}}';
+    const res = await forwardWebhook(
+      post("/v1/webhooks/sales", body, {
+        "content-type": "application/json",
+        "x-sales-event": "order.held",
+        "x-sales-delivery": "dlv-1",
+        "x-sales-timestamp": "1766300000",
+        "x-sales-signature": "sha256=abc",
+        cookie: "session=secret",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const { url, init } = calls[0]!;
+    expect(url).toBe(`${CORE}/v1/webhooks/sales`);
+    const h = new Headers(init.headers);
+    expect(h.get("x-sales-signature")).toBe("sha256=abc");
+    expect(h.get("x-sales-timestamp")).toBe("1766300000");
+    expect(h.get("x-sales-delivery")).toBe("dlv-1");
+    expect(h.get("x-sales-event")).toBe("order.held");
+    expect(h.get("x-api-key")).toBeNull();
+    expect(h.get("cookie")).toBeNull();
+    expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(body);
+  });
+
   it("passes path, query, body and the provider's own headers through, and nothing else", async () => {
     const req = post("/v1/webhooks/whatsapp?x=1", "From=a&Body=b", {
       "content-type": "application/x-www-form-urlencoded",

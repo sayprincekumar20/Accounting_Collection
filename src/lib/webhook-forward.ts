@@ -1,4 +1,4 @@
-// SERVER-ONLY. Provider webhooks (Telerivet SMS and Viber, Twilio WhatsApp, Vapi voice) arrive on the public dashboard
+// SERVER-ONLY. Provider webhooks (Telerivet SMS and Viber, Twilio WhatsApp, Vapi voice, the RGF Sales Platform) arrive on the public dashboard
 // address and are passed, untouched, to the private backend, which checks each provider's own secret or signature.
 // Only the exact webhook paths are forwarded, only POST, and only the headers the providers use: the dashboard's
 // cookies, login and the backend's API key never travel with them. Nothing here sends a message.
@@ -14,8 +14,18 @@ const PATHS = new Set([
   "/v1/webhooks/voice/tool/notify-ar",
   "/v1/webhooks/voice/tool/flag-account",
   "/v1/webhooks/voice/tool/send-statement-email",
+  "/v1/webhooks/sales",
 ]);
-const FORWARDED_HEADERS = ["content-type", "x-twilio-signature", "x-vapi-secret"];
+const FORWARDED_HEADERS = [
+  "content-type",
+  "x-twilio-signature",
+  "x-vapi-secret",
+  // the Sales Platform's signed events (the backend checks the signature over the untouched body)
+  "x-sales-event",
+  "x-sales-delivery",
+  "x-sales-timestamp",
+  "x-sales-signature",
+];
 const MAX_BYTES = 2_000_000;
 
 // The statement PDF links WhatsApp's provider downloads (GET, no body): the backend checks each link's signature.

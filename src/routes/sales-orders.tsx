@@ -11,48 +11,72 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getHandlerName, storedHandlerName } from "@/lib/handler-name";
-import { canDo, pesos, salesDate, STATUS_LABEL } from "@/lib/sales-format";
+import { getHandlerName } from "@/lib/handler-name";
+import {
+  ACTION_LABEL,
+  canDecide,
+  decisionWords,
+  pesos,
+  salesDate,
+  STATUS_LABEL,
+} from "@/lib/sales-format";
 
-// Sales orders on AR hold, from the RGF Sales Platform (salesplatform.rareglobalfood.com), laid out like its own
-// Sales orders page: the list on the left (On hold (AR) by default), the order on the right. The AR team can do two
-// things here: Release a held order (with a reason) or Re-check its balance; both are written back to the Sales
-// Platform under the person's name. Edit, confirm and void stay in the Sales Platform.
+// Sales orders on AR hold. The RGF Sales Platform sends each held order here by webhook; the AR team opens it, laid
+// out like the Sales Platform's own order page, and decides: Release (with a reason), Keep on hold (with a note) or
+// Re-check balance. The decision goes back to the Sales Platform, which applies it and confirms. Edit, confirm and
+// void stay in the Sales Platform.
 export const Route = createFileRoute("/sales-orders")({
   head: () => ({ meta: [{ title: "Sales orders | Rare Global Food Finance Hub" }] }),
   component: SalesOrdersPage,
 });
 
 interface Line {
+  line_id: string;
   item_name: string;
   sku: string;
+  category: string;
   uom: string;
   quantity: number;
+  order_in_box: boolean;
+  boxes: number | null;
+  kg_per_box: number | null;
   rate: number;
   line_total: number;
   tax_name: string;
+  tax_percentage: number | null;
+  tax_amount: number;
   est_cost: number;
   margin_pct: number;
+  qty_packed: number;
+  qty_shipped: number;
+  qty_invoiced: number;
+}
+interface Decision {
+  decision_id: string;
+  action: string;
+  reason: string;
+  decided_by: string;
+  decided_at: string;
+  state: string;
+  attempts: number;
+  last_error: string;
+  result_message: string;
 }
 interface SalesOrder {
   id: string;
   so_number: string;
+  zoho_so_number: string;
   status: string;
+  held: boolean;
   customer_name: string;
   salesperson: string;
   channel: string;
   branch: string;
   warehouse: string;
+  created_by: string;
+  created_at: string;
   order_date: string;
   delivery_date: string;
-  sub_total: number;
-  tax_total: number;
-  shipping: number;
-  total: number;
-  payment_terms: string;
-  zoho_invoice_status: string;
-  created_at: string;
-  created_by: string;
   customer_po: string;
   fulfillment_type: string;
   payment_requirements: string;
@@ -60,76 +84,96 @@ interface SalesOrder {
   notes: string;
   shipping_address: string;
   billing_address: string;
+  sub_total: number;
+  tax_total: number;
+  shipping: number;
+  total: number;
+  payment_terms: string;
+  zoho_invoice_status: string;
   hold: {
     reason: string;
     held_at: string;
     held_by: string;
+    trigger: string;
     threshold: number | null;
+    overdue_at_hold: number | null;
   };
   customer_ar: { overdue_balance: number | null; total_receivable: number | null; as_of: string };
-  allowed_actions: string[] | null;
+  release: { reason: string; released_by: string; released_at: string; source: string };
+  recheck: { status: string; checked_at: string };
+  received_at: string;
+  not_in_snapshot_at: string;
+  pending_decision: Decision | null;
+  decisions: Decision[];
   lines?: Line[];
 }
-interface Answer {
+interface Status {
+  configured?: boolean;
+  decisions_ready?: boolean;
+  last_webhook_at?: string;
+}
+interface ListAnswer {
   configured?: boolean;
   items?: SalesOrder[];
-  total?: number | null;
-  order?: SalesOrder;
-  error?: string;
-}
-interface Attachment {
-  name?: string;
-  file_name?: string;
-  fileName?: string;
+  total?: number;
 }
 
-async function load<T = Answer>(params: Record<string, string>): Promise<T> {
-  const qs = new URLSearchParams(params);
-  const who = storedHandlerName();
-  if (who) qs.set("who", who);
-  const r = await fetch(`/api/sales?${qs}`);
+async function load<T>(params: Record<string, string>): Promise<T> {
+  const r = await fetch(`/api/sales?${new URLSearchParams(params)}`);
   const body = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(body.error || "The Sales Platform could not be read");
+  if (!r.ok) throw new Error(body.error || "Sales orders could not be read");
   return body;
 }
 
 const FILTERS = [
   ["held", "On hold (AR)"],
   ["", "All"],
-  ["for_approval", "For approval"],
   ["confirmed", "Confirmed"],
-  ["delivered", "Delivered"],
-  ["draft", "Draft"],
+  ["for_approval", "For approval"],
+  ["not_on_hold", "No longer on hold"],
   ["void", "Void"],
 ] as const;
 
 const statusWord = (s: string) => (STATUS_LABEL[s] ?? s.replace(/_/g, " ")).toUpperCase();
-const zohoWord = (s: string) => (s ? s.replace(/_/g, " ") : "— Not sent to Zoho");
+const plain = (s: string) => (s ? s.replace(/_/g, " ") : "");
+const toneClass = {
+  wait: "bg-warning/15 text-foreground",
+  ok: "bg-success/10 text-success",
+  bad: "bg-destructive/10 text-destructive",
+} as const;
 
 function SalesOrdersPage() {
   const [status, setStatus] = useState("held");
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const setup = useQuery({
+    queryKey: ["sales", "status"],
+    queryFn: () => load<Status>({ view: "status" }),
+  });
   const params: Record<string, string> = { view: "orders" };
   if (status) params["status"] = status;
   if (search) params["q"] = search;
-  const list = useQuery({ queryKey: ["sales", "orders", params], queryFn: () => load(params) });
+  const list = useQuery({
+    queryKey: ["sales", "orders", params],
+    queryFn: () => load<ListAnswer>(params),
+    refetchInterval: 60_000,
+  });
   const items = list.data?.items ?? [];
   const first = items[0]?.id ?? null;
   useEffect(() => {
     if (!openId && first) setOpenId(first);
   }, [first, openId]);
 
-  if (list.data?.configured === false)
+  if (setup.data?.configured === false || list.data?.configured === false)
     return (
-      <AppShell title="Sales orders" subtitle="From the RGF Sales Platform">
+      <AppShell title="Sales orders" subtitle="Sales orders: from the RGF Sales Platform">
         <section className="surface-card p-6">
           <h2 className="text-base font-bold">The Sales Platform is not connected yet</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            This page shows the Sales Platform&apos;s orders on AR hold. It starts working once the
-            Sales team provides the integration key and the backend has SALES_API_URL and
-            SALES_API_KEY set. Nothing else in the Finance Hub depends on it.
+            Held orders appear here once the Sales Platform sends them. The backend needs
+            SALES_WEBHOOK_SECRET set, and the Sales Platform needs the same secret. Nothing else in
+            the Finance Hub depends on it.
           </p>
         </section>
       </AppShell>
@@ -138,9 +182,15 @@ function SalesOrdersPage() {
   return (
     <AppShell
       title="Sales orders"
-      subtitle="From the RGF Sales Platform · AR releases held orders or re-checks the balance"
+      subtitle="Sales orders: AR decides on orders the Sales Platform put on hold"
       actions={<RefreshButton isFetching={list.isFetching} onRefresh={() => list.refetch()} />}
     >
+      {setup.data && !setup.data.decisions_ready ? (
+        <p className="surface-card mb-4 px-4 py-3 text-sm text-muted-foreground">
+          Decisions cannot be sent yet: the Sales Platform&apos;s address (SALES_DECISION_URL) is
+          not set. Held orders can still be reviewed.
+        </p>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="surface-card self-start overflow-hidden">
           <form
@@ -179,14 +229,12 @@ function SalesOrdersPage() {
             />
           </form>
           <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-            {list.isLoading
-              ? "Loading…"
-              : `${items.length ? `1–${items.length}` : "0"} of ${list.data?.total ?? items.length} orders`}
+            {list.isLoading ? "Loading…" : `${list.data?.total ?? items.length} orders`}
           </p>
           {list.isLoading ? <SkeletonRows rows={4} /> : null}
           {list.error ? (
             <p role="alert" className="p-3 text-sm text-destructive">
-              Sales Platform unavailable: {list.error.message}
+              {list.error.message}
             </p>
           ) : null}
           <ul className="max-h-[70vh] divide-y divide-border overflow-y-auto">
@@ -199,14 +247,14 @@ function SalesOrdersPage() {
                   className={`block w-full px-3 py-3 text-left text-xs hover:bg-muted/50 ${openId === o.id ? "border-l-2 border-primary bg-primary/5" : ""}`}
                 >
                   <span className="flex justify-between gap-2 font-bold">
-                    <span>{o.so_number}</span>
+                    <span>{o.so_number || o.id}</span>
                     <span className={o.status === "void" ? "line-through" : ""}>
                       {pesos(o.total)}
                     </span>
                   </span>
                   <span className="mt-0.5 flex justify-between gap-2">
                     <span
-                      className={`text-[10px] font-bold tracking-wider ${o.status === "held" ? "text-primary" : "text-muted-foreground"}`}
+                      className={`text-[10px] font-bold tracking-wider ${o.held ? "text-primary" : "text-muted-foreground"}`}
                     >
                       {statusWord(o.status)}
                     </span>
@@ -215,21 +263,28 @@ function SalesOrdersPage() {
                     </span>
                   </span>
                   <span className="mt-1 block">{o.customer_name}</span>
-                  <span className="mt-2 block text-right text-[10px] capitalize text-muted-foreground">
-                    {zohoWord(o.zoho_invoice_status)}
-                  </span>
+                  {o.pending_decision ? (
+                    <span className="mt-2 inline-block rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold">
+                      {ACTION_LABEL[o.pending_decision.action]} sent · waiting
+                    </span>
+                  ) : null}
                 </button>
               </li>
             ))}
             {!list.isLoading && !list.error && items.length === 0 ? (
               <li className="p-4 text-center text-sm text-muted-foreground">
                 {status === "held" ? "No orders are on AR hold." : "No orders match."}
+                {setup.data && !setup.data.last_webhook_at ? (
+                  <span className="mt-1 block text-xs">
+                    Nothing has been received from the Sales Platform yet.
+                  </span>
+                ) : null}
               </li>
             ) : null}
           </ul>
         </aside>
         {openId ? (
-          <OrderPane key={openId} id={openId} />
+          <OrderPane key={openId} id={openId} canSend={Boolean(setup.data?.decisions_ready)} />
         ) : (
           <section className="surface-card p-8 text-center text-sm text-muted-foreground">
             Pick an order on the left.
@@ -271,76 +326,60 @@ function Row({ name, value }: { name: string; value: ReactNode }) {
   );
 }
 
-type Pending = "release" | "recheck-balance" | null;
-const statusName = (s: string | undefined) => (s ? (STATUS_LABEL[s] ?? s) : "updated");
+type Action = "release" | "keep_on_hold" | "recheck_balance";
 
-function OrderPane({ id }: { id: string }) {
+function OrderPane({ id, canSend }: { id: string; canSend: boolean }) {
   const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ["sales", "order", id],
-    queryFn: () => load({ view: "order", id }),
+    queryFn: () => load<{ order?: SalesOrder }>({ view: "order", id }),
+    // while a decision is on its way, look again every 15 seconds for the Sales Platform's answer
+    refetchInterval: (query) => (query.state.data?.order?.pending_decision ? 15_000 : false),
   });
-  const files = useQuery({
-    queryKey: ["sales", "attachments", id],
-    queryFn: () => load<{ items?: Attachment[] }>({ view: "attachments", id }),
-  });
-  const [pending, setPending] = useState<Pending>(null);
+  const [pending, setPending] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState("");
 
   const o = detail.data?.order;
   if (detail.isLoading) return <SkeletonRows rows={6} />;
   if (detail.error || !o)
     return (
       <p role="alert" className="surface-card p-4 text-sm text-destructive">
-        Sales Platform unavailable: {detail.error?.message ?? "order not found"}
+        {detail.error?.message ?? "Order not found"}
       </p>
     );
 
+  const needsReason = pending === "release" || pending === "keep_on_hold";
   const run = async () => {
     if (!pending) return;
     const who = getHandlerName();
     if (!who) return;
     setBusy(true);
+    setError("");
     try {
       const r = await fetch("/api/sales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: pending,
-          id: o.id,
-          who,
-          key: crypto.randomUUID(),
-          ...(pending === "release" ? { reason: reason.trim() } : {}),
-        }),
+        body: JSON.stringify({ id: o.id, action: pending, reason: reason.trim(), who }),
       });
-      const body = (await r.json().catch(() => ({}))) as Answer;
-      if (!r.ok) throw new Error(body.error || "The Sales Platform did not accept it");
-      const now = body.order?.status;
-      setNote({
-        ok: true,
-        text:
-          pending === "release"
-            ? `Released by ${who}. The order is now ${statusName(now)} in the Sales Platform.`
-            : now === "held"
-              ? "Balance re-checked. The order stays on hold."
-              : `Balance re-checked. The order is now ${statusName(now)}.`,
-      });
+      const body = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) throw new Error(body.error || "The decision could not be sent");
       setPending(null);
       setReason("");
       await qc.invalidateQueries({ queryKey: ["sales"] });
     } catch (err) {
-      setNote({ ok: false, text: (err as Error).message });
-      setPending(null);
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const held = o.status === "held";
   const lines = o.lines ?? [];
-  const attachments = files.data?.items ?? [];
+  const waiting = o.pending_decision;
+  const latest = o.decisions[0];
+  const shown = waiting ?? latest;
+  const words = shown ? decisionWords(shown) : null;
   return (
     <div className="min-w-0 space-y-4">
       <section className="surface-card p-4">
@@ -352,56 +391,73 @@ function OrderPane({ id }: { id: string }) {
             </span>
           </h2>
           <span
-            className={`text-[10px] font-bold tracking-wider ${held ? "text-primary" : "text-muted-foreground"}`}
+            className={`text-[10px] font-bold tracking-wider ${o.held ? "text-primary" : "text-muted-foreground"}`}
           >
             {statusWord(o.status)}
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {canDo(o, "release") ? (
-            <button
-              type="button"
-              onClick={() => setPending("release")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
-            >
-              ✓ Release
-            </button>
-          ) : null}
-          {canDo(o, "recheck-balance") ? (
-            <button
-              type="button"
-              onClick={() => setPending("recheck-balance")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
-            >
-              ⟳ Re-check balance
-            </button>
-          ) : null}
-        </div>
+        {canDecide(o) ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(["release", "keep_on_hold", "recheck_balance"] as const).map((a) => (
+              <button
+                key={a}
+                type="button"
+                disabled={!canSend}
+                title={canSend ? undefined : "The Sales Platform's address is not set yet"}
+                onClick={() => {
+                  setError("");
+                  setPending(a);
+                }}
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+              >
+                {a === "release" ? "✓ " : a === "recheck_balance" ? "⟳ " : ""}
+                {ACTION_LABEL[a]}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-8">
           <Pair name="Created" value={salesDate(o.created_at || o.order_date, true)} />
           {o.hold.held_at ? <Pair name="Held" value={salesDate(o.hold.held_at, true)} /> : null}
+          {o.received_at ? (
+            <Pair name="Last update received" value={salesDate(o.received_at, true)} />
+          ) : null}
         </div>
-        {note ? (
-          <p
-            role="status"
-            className={`mt-3 rounded-md px-3 py-2 text-sm ${note.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}
-          >
-            {note.text}
+        {shown && words && (waiting || latest?.state !== "applied" || !o.held) ? (
+          <p role="status" className={`mt-3 rounded-md px-3 py-2 text-sm ${toneClass[words.tone]}`}>
+            <span className="font-semibold">
+              {ACTION_LABEL[shown.action]} by {shown.decided_by}
+            </span>
+            {shown.reason ? ` (“${shown.reason}”)` : ""}: {words.text}
+          </p>
+        ) : null}
+        {o.not_in_snapshot_at ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Not in the Sales Platform&apos;s nightly list of held orders (
+            {salesDate(o.not_in_snapshot_at, true)}): it was released or changed there.
           </p>
         ) : null}
       </section>
 
-      {held || o.hold.reason ? (
+      {o.held || o.hold.reason ? (
         <Card title="Why it is on hold">
           <div className="rounded-md border-l-4 border-primary bg-warning/15 p-3 text-xs">
             <p className="font-bold uppercase text-primary">
               {o.hold.reason ||
-                `Held automatically — overdue balance of ${pesos(o.customer_ar.overdue_balance)}`}
+                `Held automatically — overdue balance of ${pesos(o.hold.overdue_at_hold ?? o.customer_ar.overdue_balance)}`}
             </p>
             {o.hold.held_by || o.hold.held_at ? (
               <p className="mt-1 text-primary">
-                Triggered{o.hold.held_by ? ` when ${o.hold.held_by} pressed Confirm` : ""}
+                Triggered
+                {o.hold.held_by
+                  ? ` when ${o.hold.held_by} ${o.hold.trigger === "manual" ? "held it" : "pressed Confirm"}`
+                  : ""}
                 {o.hold.held_at ? ` · ${salesDate(o.hold.held_at, true)}` : ""}
+              </p>
+            ) : null}
+            {o.hold.overdue_at_hold !== null ? (
+              <p className="text-primary">
+                Overdue balance at the time: {pesos(o.hold.overdue_at_hold)}
               </p>
             ) : null}
             {o.hold.threshold !== null ? (
@@ -424,26 +480,45 @@ function OrderPane({ id }: { id: string }) {
             </p>
             {lines.map((l, i) => (
               <div
-                key={`${l.sku}-${i}`}
+                key={`${l.line_id || l.sku}-${i}`}
                 className="flex justify-between gap-4 border-t border-border py-2 text-xs"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="font-bold uppercase">{l.item_name}</p>
-                  {l.sku ? (
-                    <span className="mt-1 inline-block rounded-full bg-muted px-2 text-[10px]">
-                      SKU {l.sku}
-                    </span>
-                  ) : null}
-                  <p className="mt-1 text-muted-foreground">
-                    {l.tax_name || "No tax"} · Est. cost {l.est_cost ? pesos(l.est_cost) : "—"} ·
-                    Margin {l.margin_pct ? `${l.margin_pct}%` : "—"}
+                  <p className="mt-1 flex flex-wrap gap-1">
+                    {l.sku ? (
+                      <span className="rounded-full bg-muted px-2 text-[10px]">SKU {l.sku}</span>
+                    ) : null}
+                    {l.category ? (
+                      <span className="rounded-full bg-muted px-2 text-[10px]">{l.category}</span>
+                    ) : null}
                   </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {l.tax_name
+                      ? `${l.tax_name}${l.tax_percentage !== null ? ` ${l.tax_percentage}%` : ""}`
+                      : "No tax"}
+                    {l.tax_amount ? ` (${pesos(l.tax_amount)})` : ""} · Est. cost{" "}
+                    {l.est_cost ? pesos(l.est_cost) : "—"} · Margin{" "}
+                    {l.margin_pct ? `${l.margin_pct}%` : "—"}
+                  </p>
+                  {l.qty_packed || l.qty_shipped || l.qty_invoiced ? (
+                    <p className="mt-0.5 text-muted-foreground">
+                      Zoho: packed {l.qty_packed} · shipped {l.qty_shipped} · invoiced{" "}
+                      {l.qty_invoiced} {l.uom}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="whitespace-nowrap text-right">
                   <p className="font-bold">{pesos(l.line_total)}</p>
                   <p>
                     {l.quantity} {l.uom} × {pesos(l.rate)}
                   </p>
+                  {l.order_in_box && l.boxes !== null ? (
+                    <p className="text-muted-foreground">
+                      {l.boxes} box{l.boxes === 1 ? "" : "es"}
+                      {l.kg_per_box !== null ? ` × ${l.kg_per_box} kg` : ""}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -476,7 +551,7 @@ function OrderPane({ id }: { id: string }) {
           </Card>
           <Card title="Dates & fulfilment">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Pair name="Order date" value={salesDate(o.order_date)} />
+              <Pair name="Order date" value={o.order_date ? salesDate(o.order_date) : ""} />
               <Pair
                 name="Delivery date"
                 value={o.delivery_date ? salesDate(o.delivery_date) : ""}
@@ -488,17 +563,29 @@ function OrderPane({ id }: { id: string }) {
               <Pair name="Notes" value={o.notes} />
             </div>
           </Card>
-          <Card title="Attachments">
-            {attachments.length ? (
-              <ul className="text-xs">
-                {attachments.map((f, i) => (
-                  <li key={i}>{f.name || f.file_name || f.fileName}</li>
-                ))}
+          <Card title="AR decisions">
+            {o.decisions.length ? (
+              <ul className="space-y-2 text-xs">
+                {o.decisions.map((d) => {
+                  const w = decisionWords(d);
+                  return (
+                    <li key={d.decision_id} className="border-b border-border pb-2 last:border-0">
+                      <p>
+                        <span className="font-semibold">{ACTION_LABEL[d.action]}</span> by{" "}
+                        {d.decided_by} · {salesDate(d.decided_at, true)}
+                      </p>
+                      {d.reason ? <p className="text-muted-foreground">“{d.reason}”</p> : null}
+                      <p
+                        className={w.tone === "bad" ? "text-destructive" : "text-muted-foreground"}
+                      >
+                        {w.text}
+                      </p>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                Attachments can be added once this order is confirmed and sent to Zoho.
-              </p>
+              <p className="text-xs text-muted-foreground">No AR decision on this order yet.</p>
             )}
           </Card>
         </div>
@@ -509,18 +596,36 @@ function OrderPane({ id }: { id: string }) {
             <Row name="Warehouse" value={o.warehouse} />
             <Row name="Salesperson" value={o.salesperson} />
             <Row name="Created by" value={o.created_by} />
+            {o.zoho_so_number ? <Row name="Zoho SO" value={o.zoho_so_number} /> : null}
           </Card>
           <Card title="Customer">
             <Row name="Customer" value={o.customer_name} />
             <Row name="Overdue balance" value={pesos(o.customer_ar.overdue_balance)} />
             <Row name="Total receivable" value={pesos(o.customer_ar.total_receivable)} />
             <Row name="Payment terms" value={o.payment_terms} />
+            {o.recheck.status ? (
+              <Row
+                name="Last re-check"
+                value={`${plain(o.recheck.status)}${o.recheck.checked_at ? ` · ${salesDate(o.recheck.checked_at, true)}` : ""}`}
+              />
+            ) : null}
             <p className="mt-2 text-[10px] text-primary">
               {o.customer_ar.as_of
-                ? `Overdue balance as of ${salesDate(o.customer_ar.as_of, true)} (last order check).`
-                : "AR figures were not recorded for this order."}
+                ? `Overdue balance as of ${salesDate(o.customer_ar.as_of, true)} (from the Sales Platform).`
+                : "AR figures were not sent for this order."}
             </p>
           </Card>
+          {o.release.released_at ? (
+            <Card title="Released">
+              <Row name="By" value={o.release.released_by} />
+              <Row name="When" value={salesDate(o.release.released_at, true)} />
+              <Row name="Reason" value={o.release.reason} />
+              <Row
+                name="From"
+                value={o.release.source === "finance_hub" ? "Finance Hub" : plain(o.release.source)}
+              />
+            </Card>
+          ) : null}
         </div>
       </div>
 
@@ -531,22 +636,31 @@ function OrderPane({ id }: { id: string }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {pending === "release" ? "Release this order?" : "Re-check the balance?"}
+              {pending === "release"
+                ? "Release this order?"
+                : pending === "keep_on_hold"
+                  ? "Keep this order on hold?"
+                  : "Re-check the balance?"}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm">
             {o.so_number} · {o.customer_name} · {pesos(o.total)}
           </p>
-          {pending === "release" ? (
+          {needsReason ? (
             <label className="mt-2 block text-sm font-semibold">
-              Reason (recorded in the Sales Platform)
+              {pending === "release" ? "Reason" : "Note"} (sent to the Sales Platform and kept in
+              the order&apos;s history)
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={300}
                 rows={3}
                 className="mt-1 w-full rounded-md border border-border bg-background p-2 text-sm font-normal"
-                placeholder="e.g. Customer paid the overdue invoices on Dec 14"
+                placeholder={
+                  pending === "release"
+                    ? "e.g. Customer paid the overdue invoices on Dec 14"
+                    : "e.g. Waiting for the payment promised on Dec 20"
+                }
               />
             </label>
           ) : (
@@ -555,6 +669,11 @@ function OrderPane({ id }: { id: string }) {
               itself if it is settled.
             </p>
           )}
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <button
               type="button"
@@ -566,11 +685,11 @@ function OrderPane({ id }: { id: string }) {
             </button>
             <button
               type="button"
-              disabled={busy || (pending === "release" && reason.trim().length < 3)}
+              disabled={busy || (needsReason && reason.trim().length < 3)}
               onClick={run}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
-              {busy ? "Sending…" : pending === "release" ? "Release" : "Re-check balance"}
+              {busy ? "Sending…" : pending ? ACTION_LABEL[pending] : ""}
             </button>
           </DialogFooter>
         </DialogContent>

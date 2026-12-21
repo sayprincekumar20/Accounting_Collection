@@ -332,7 +332,8 @@ def test_the_text_jobs_are_registered_but_do_nothing_while_the_engine_is_on_n8n(
     from app.models import EngineSchedule
 
     r = row(db, status="PENDING", shadow=True)
-    assert tick(db, datetime(2026, 12, 9, 2, 0, tzinfo=UTC)) == ["heartbeat"]  # seeded disabled: not run
+    ran = tick(db, datetime(2026, 12, 9, 2, 0, tzinfo=UTC))
+    assert ran == ["heartbeat", "sales_decisions"]  # the text jobs are seeded disabled: not run
     assert db.get(EngineSchedule, "text_release").enabled is False
     assert JOBS["text_release"](db) == {"skipped": "mode n8n"} and JOBS["quota_release"](db) == {
         "skipped": "mode n8n"

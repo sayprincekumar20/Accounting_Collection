@@ -34,6 +34,8 @@ DEFAULT_WINDOWS: tuple[Window, ...] = (
     Window(
         "weekly_fix_csv", (1,), "16:00", "16:10", 600, enabled=False
     ),  # Tuesday: AR fixes Zoho before Wednesday approvals
+    # Retries AR decisions the Sales Platform did not receive. Talks only to the Sales Platform, never to a client.
+    Window("sales_decisions", (0, 1, 2, 3, 4, 5, 6), "00:00", "23:59", 5),
 )
 
 
