@@ -19,8 +19,6 @@ import {
   manilaToday,
   matchReason,
   money,
-  creditUsed,
-  detailLine,
   invoiceCount,
   queueIndex,
   reminderStatus,
@@ -493,8 +491,7 @@ function ClientsPage() {
                         >
                           <span data-testid="row-name">{displayName(c.client_name)}</span>
                         </Link>
-                        <SubLine c={c} />
-                        <DetailLine c={c} />
+                        <SalesLine c={c} />
                         {why ? <p className="text-xs italic text-muted-foreground">{why}</p> : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-danger-strong">
@@ -578,7 +575,7 @@ function ClientsPage() {
                   {money(Number(c.current_total || 0))} not yet due ·{" "}
                   {plural(invoiceCount(c), "invoice")}
                 </p>
-                <DetailLine c={c} />
+                <SalesLine c={c} />
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
                   <span className={`rounded-full px-2 py-0.5 ${BUCKET_TONE[a.bucket]}`}>
                     {a.text}
@@ -757,30 +754,10 @@ function SortHead({
   );
 }
 
-/** Contact person and parent, without repeating the client's own name. */
-function SubLine({ c }: { c: ClientRow }) {
-  const name = c.client_name.trim().toLowerCase();
-  const parts = [c.contact_person, c.parent_name]
-    .map((x) => (x || "").trim())
-    .filter((x, i, all) => x && x.toLowerCase() !== name && all.indexOf(x) === i);
-  return parts.length ? <p className="text-xs text-muted-foreground">{parts.join(" · ")}</p> : null;
-}
-
-/** Terms, salesperson, AR owner and how much of the credit limit is used. */
-function DetailLine({ c }: { c: ClientRow }) {
-  const line = detailLine(c);
-  const credit = creditUsed(c);
-  if (!line && !credit) return null;
-  return (
-    <p className="text-xs text-muted-foreground">
-      {line}
-      {credit ? (
-        <span className={credit.pct > 100 ? "font-semibold text-danger-strong" : ""}>
-          {line ? " · " : ""}Credit limit {money(credit.limit)} ({credit.pct}% used)
-        </span>
-      ) : null}
-    </p>
-  );
+/** Under the client's name: only the salesperson (the rest is on the client's page). */
+function SalesLine({ c }: { c: ClientRow }) {
+  const sales = (c.sales_person || "").trim();
+  return sales ? <p className="text-xs text-muted-foreground">Sales: {sales}</p> : null;
 }
 
 function Reach({ c }: { c: ClientRow }) {

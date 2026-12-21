@@ -43,7 +43,15 @@ const client = (id: string, over: Record<string, unknown>) => ({
   ...over,
 });
 const clients = [
-  client("Small Late", { collection_amount: 500, overdue_total: 500, due_date: daysAgo(400) }),
+  client("Small Late", {
+    collection_amount: 500,
+    overdue_total: 500,
+    due_date: daysAgo(400),
+    contact_person: "Rosa Cruz",
+    sales_person: "DAN WILSON",
+    credit_terms: "Net 30",
+    ar_owner: "ARCHIE CRUZ",
+  }),
   client("BIG RECENT", {
     collection_amount: 2144317.76,
     overdue_total: 2144317.76,
@@ -158,6 +166,14 @@ describe("Clients list", () => {
       to: "/clients/$clientId",
       params: { clientId: "Small Late___1" },
     });
+  });
+  it("shows only the salesperson under the client name", async () => {
+    show();
+    await screen.findAllByText("Small Late");
+    const row = screen.getAllByTestId("client-row")[0]!;
+    expect(within(row).getByText("Sales: DAN WILSON")).toBeTruthy();
+    for (const gone of ["Rosa Cruz", "Net 30", "ARCHIE CRUZ"])
+      expect(row.textContent).not.toContain(gone);
   });
   it("has a card for each client for phones", async () => {
     show();

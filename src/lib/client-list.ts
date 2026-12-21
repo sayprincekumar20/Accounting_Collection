@@ -242,28 +242,6 @@ export function sortClients<T extends ListClient>(
 export const invoiceCount = (c: Pick<ListClient, "invoice_numbers">): number =>
   c.invoice_numbers.split(/[,\s]+/).filter(Boolean).length;
 
-/** The credit limit and how much of it the balance uses (null when the client has no limit). */
-export function creditUsed(
-  c: Pick<ListClient, "collection_amount" | "credit_limit">,
-): { limit: number; pct: number } | null {
-  const limit = Number(c.credit_limit || 0);
-  if (!(limit > 0)) return null;
-  return { limit, pct: Math.round((Number(c.collection_amount || 0) / limit) * 100) };
-}
-
-/** "Terms: Net 30 · Sales: Maria · AR: Ana", leaving out what is empty. */
-export function detailLine(
-  c: Pick<ListClient, "credit_terms" | "sales_person" | "ar_owner">,
-): string {
-  return [
-    c.credit_terms?.trim() && `Terms: ${c.credit_terms.trim()}`,
-    c.sales_person?.trim() && `Sales: ${c.sales_person.trim()}`,
-    c.ar_owner?.trim() && `AR: ${c.ar_owner.trim()}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 const reachable = (c: ListClient) => channelOptions(c).some((o) => o.available);
 
 /** Totals for the clients shown. */
