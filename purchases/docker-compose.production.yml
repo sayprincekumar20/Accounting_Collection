@@ -1,0 +1,43 @@
+# RGF Purchases PRODUCTION (private, no public address).
+# Dokploy > Prince Project > production > Create Service > Compose: repository Accounting_Collection, branch main,
+# Compose Path ./purchases/docker-compose.production.yml. The database is the separate Dokploy Postgres service
+# rgf-purchases-db (purchases_db + zoho_gate), reached by its internal host on dokploy-network.
+# Zoho Books is READ ONLY for this service. It refuses to start without SERVICE_API_KEY and ZOHO_GATE_URL.
+
+x-purchases: &purchases
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    APP_ENV: production
+    DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (purchases_db)}
+    ZOHO_GATE_URL: ${ZOHO_GATE_URL:?set ZOHO_GATE_URL (zoho_gate)}
+    SERVICE_API_KEY: ${SERVICE_API_KEY:?set SERVICE_API_KEY}
+  restart: unless-stopped
+  networks: [dokploy-network]
+
+services:
+  migrate:
+    <<: *purchases
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *purchases
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks:
+      dokploy-network:
+        aliases: [rgf-purchases-prod-api]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  dokploy-network:
+    external: true

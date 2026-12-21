@@ -1,0 +1,34 @@
+# RGF Purchases
+
+Private service behind the Finance Hub (accounting.rareglobalfood.com) for the **Purchases** menu. Design:
+project doc `claude/purchases-module-design.md` (v4). Tables: `core/docs/DATABASE.md` (approved in PR #146).
+
+**Phase 1: a read-only copy of Zoho Books Purchases.** Zoho Books is never changed by this service: the Zoho client
+(`app/zoho_books.py`) only reads an allowed list of Purchases paths, and tests fail if any other request appears.
+
+| Part | Where | Status |
+| --- | --- | --- |
+| Tables (25) and migration | `app/models.py`, `migrations/versions/0001_*` | built |
+| Read-only Zoho Books client, through the shared Zoho gate | `app/zoho_books.py`, `app/gate.py` | built |
+| Shared gate (copy of `core/app/zoho_gate.py`, kept identical by a test) | `app/zoho_gate.py` | built |
+| Health, sync status | `/health/live`, `/health/ready`, `GET /v1/purchases/sync/status` | built |
+| Import, webhooks, nightly / weekly runs, pages | | next steps |
+
+## Settings (Dokploy > Environment)
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | `postgresql+psycopg://purchases:<password>@project-rgfpurchasesdb-vncedm:5432/purchases_db` |
+| `ZOHO_GATE_URL` | `postgresql+psycopg://zoho_gate:<password>@project-rgfpurchasesdb-vncedm:5432/zoho_gate` |
+| `SERVICE_API_KEY` | a new long random key (the Finance Hub server will send it) |
+| `ZOHO_GATE_SERVICE` / `ZOHO_GATE_MINUTE_LIMIT` / `ZOHO_GATE_DAY_LIMIT` | `purchases` / `30` / `800` (defaults) |
+| `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` | a NEW Zoho Self Client made only for Purchases, READ scopes only (below) |
+| `ZOHO_ORG_ID` | `826683343` (default) |
+
+Zoho scopes (read only): `ZohoBooks.contacts.READ,ZohoBooks.settings.READ,ZohoBooks.accountants.READ,ZohoBooks.purchaseorders.READ,ZohoBooks.bills.READ,ZohoBooks.expenses.READ,ZohoBooks.vendorpayments.READ,ZohoBooks.debitnotes.READ`
+(check the exact names in the Zoho API console when generating the code).
+
+## Checks
+
+`cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs PostgreSQL with a
+`purchases_test` and a `zoho_gate_test` database, as in `core/README.md`).
