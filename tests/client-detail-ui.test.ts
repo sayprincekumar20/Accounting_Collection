@@ -118,12 +118,12 @@ describe("Client page", () => {
     );
     expect(screen.getByText("activity tabs=kind")).toBeTruthy();
     const side = screen.getByRole("complementary", { name: "Account" });
-    expect(within(side).getAllByText("₱192,580.90").length).toBeGreaterThan(0);
+    expect(within(side).getAllByText("PHP 192,580.90").length).toBeGreaterThan(0);
     expect(within(side).getByText("Net 15")).toBeTruthy();
     expect(within(side).getByText("Not on file")).toBeTruthy();
     expect(within(side).getByRole("link", { name: "Add email" })).toBeTruthy();
     expect(within(side).getByText("Pending approval")).toBeTruthy();
-    expect(within(side).queryByText(/₱0\.00/)).toBeNull();
+    expect(within(side).queryByText(/PHP 0\.00/)).toBeNull();
     expect(screen.getByText("Not approved this week")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Contact" })).toBeTruthy();
   });

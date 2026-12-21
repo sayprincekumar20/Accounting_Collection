@@ -37,7 +37,7 @@ describe("Contact dialog", () => {
     fireEvent.click(opener);
     const dialog = screen.getByRole("dialog", { name: "Contact Alpha Co" });
     expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(screen.getByText(/₱192,580.90/)).toBeTruthy();
+    expect(screen.getByText(/PHP 192,580.90/)).toBeTruthy();
     expect(screen.getByText(/due 25 Dec 2026/)).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -77,7 +77,7 @@ export const BUCKET_TONE: Record<Bucket, string> = {
 };
 
 export const money = (v: number | null | undefined) =>
-  `₱${Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `PHP ${Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** "25 Dec 2026". */
 export function dayDate(v: string | null | undefined): string {
@@ -277,8 +277,10 @@ export function clientSummary(
   noContact: number;
   awaiting: number;
   overdueClients: number;
+  outstanding: number;
 } {
   let overdue = 0;
+  let outstanding = 0;
   let overdueClients = 0;
   const over90 = { amount: 0, count: 0 };
   let noContact = 0;
@@ -286,6 +288,7 @@ export function clientSummary(
   for (const c of list) {
     const o = Number(c.overdue_total || 0);
     overdue += o;
+    outstanding += Number(c.collection_amount || 0);
     if (o > 0) overdueClients += 1;
     if (aging(c.due_date, today).bucket === "90+") {
       over90.amount += o;
@@ -294,7 +297,14 @@ export function clientSummary(
     if (!reachable(c)) noContact += 1;
     if (reminderStatus(c, queue.get(c.client_id) ?? [], today).key === "awaiting") awaiting += 1;
   }
-  return { overdue, over90, noContact, awaiting, overdueClients };
+  return {
+    overdue,
+    over90,
+    noContact,
+    awaiting,
+    overdueClients,
+    outstanding: Math.round(outstanding * 100) / 100,
+  };
 }
 
 const CHIP: Record<string, string> = {

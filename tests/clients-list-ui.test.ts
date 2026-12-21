@@ -94,8 +94,8 @@ describe("Clients list", () => {
     await screen.findAllByText("Small Late");
     expect(names()).toEqual(["Small Late", "No Phone", "Big Recent", "Not Yet Due"]);
     const strip = screen.getByRole("region", { name: "Totals" });
-    expect(within(strip).getByText("₱2,145,817.76")).toBeTruthy();
-    expect(within(strip).getByRole("button", { name: /90\+ days/ }).textContent).toContain(
+    expect(within(strip).getByText("PHP 2,145,817.76")).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: /^90\+ days/ }).textContent).toContain(
       "1 client",
     );
     expect(within(strip).getByRole("button", { name: /Pending approval/ }).textContent).toContain(
@@ -108,12 +108,12 @@ describe("Clients list", () => {
   it("sorts by a column and keeps the choice in the address", async () => {
     show();
     await screen.findAllByText("Small Late");
-    fireEvent.click(screen.getByRole("button", { name: /Total owed/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Total outstanding/ }));
     expect(names()[0]).toBe("Big Recent");
     expect(window.location.search).toContain("sort=amount");
-    expect(screen.getByRole("columnheader", { name: /Total owed/ }).getAttribute("aria-sort")).toBe(
-      "descending",
-    );
+    expect(
+      screen.getByRole("columnheader", { name: /^Total outstanding/ }).getAttribute("aria-sort"),
+    ).toBe("descending");
   });
   it("a total filters the list, shows as a removable chip, and Clear all resets", async () => {
     show();
@@ -144,8 +144,8 @@ describe("Clients list", () => {
     const big = screen.getAllByTestId("client-row")[2]!;
     expect(within(big).getByText("Pending approval")).toBeTruthy();
     expect(within(big).getByText("5 days overdue")).toBeTruthy();
-    // all of this client's balance is overdue: the amount shows under Overdue and under Total owed
-    expect(within(big).getAllByText("₱2,144,317.76")).toHaveLength(2);
+    // all of this client's balance is overdue: the amount shows under Overdue and under Total outstanding
+    expect(within(big).getAllByText("PHP 2,144,317.76")).toHaveLength(2);
     expect(within(big).getByText("SMS")).toBeTruthy();
     const none = screen.getAllByTestId("client-row")[1]!;
     expect(within(none).getByText("No contact channel")).toBeTruthy();

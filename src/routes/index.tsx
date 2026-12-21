@@ -484,7 +484,28 @@ function Overview() {
             className={`absolute left-0 top-full z-30 mt-2 w-80 rounded-xl border border-border bg-card p-3 text-sm text-foreground shadow-lg group-hover:block ${breakdownOpen ? "block" : "hidden"}`}
           >
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Where the total comes from
+              How the total is calculated
+            </p>
+            <div className="mb-2 rounded-lg bg-muted/60 p-2 text-xs tabular-nums">
+              <div className="flex justify-between gap-3">
+                <span>Overdue (past due date)</span>
+                <span>{peso(overdueSum)}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span>+ Not yet due</span>
+                <span>{peso(outstanding - overdueSum)}</span>
+              </div>
+              <div className="mt-1 flex justify-between gap-3 border-t border-border pt-1 font-semibold">
+                <span>= Total outstanding</span>
+                <span>{peso(outstanding)}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Unpaid balance of every open invoice in Zoho Books. The Clients page shows the same
+                figures per client.
+              </p>
+            </div>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Split by reminder group
             </p>
             {breakdown.map((b) => (
               <div key={b.key} className="flex items-baseline justify-between gap-3 py-1">
@@ -502,20 +523,23 @@ function Overview() {
         </div>
         <StatCard
           label="Overdue"
+          info="overdue"
           value={peso(overdueSum)}
           hint={`${overduePct}% of outstanding · ${overdueAccounts} accounts`}
         />
         <StatCard
           label="Approved this week"
+          info="approved"
           value={week ? String(week.approved.now) : "—"}
           hint={
             week
-              ? `clients · ${pesoShort(week.approvedAmount)} approved${vsLastWeek(week.approved.before)}${allNote}`
+              ? `clients · ${pesoShort(week.approvedAmount)} approved amount${vsLastWeek(week.approved.before)}${allNote}`
               : "not available"
           }
         />
         <StatCard
           label="Collected this week"
+          info="collected"
           value={week ? peso(week.collected.now) : "—"}
           hint={
             week
@@ -530,8 +554,9 @@ function Overview() {
         />
         <StatCard
           label="Waiting to be contacted"
+          info="waiting"
           value={String(wq.waiting)}
-          hint={`${pesoShort(wq.waitingAmount)} · ${wq.paused} paused (promise / escalation) · ${wq.needsAttention} failed or not reached`}
+          hint={`${pesoShort(wq.waitingAmount)} approved · ${wq.paused} paused (promise / escalation) · ${wq.needsAttention} failed or not reached`}
         />
         <StatCard
           label="Promises this week"

@@ -52,8 +52,8 @@ describe("aging", () => {
 
 describe("formatting", () => {
   it("money in pesos with the sign, dates on one line", () => {
-    expect(money(2144317.76)).toBe("₱2,144,317.76");
-    expect(money(0)).toBe("₱0.00");
+    expect(money(2144317.76)).toBe("PHP 2,144,317.76");
+    expect(money(0)).toBe("PHP 0.00");
     expect(dayDate("2026-12-25")).toBe("25 Dec 2026");
     expect(dayDate("")).toBe("—");
   });
@@ -154,7 +154,13 @@ describe("clientSummary", () => {
   it("totals for what is shown", () => {
     const s = clientSummary(
       [
-        c({ client_id: "a", overdue_total: 100, due_date: "2026-01-01", phone: "09171234567" }),
+        c({
+          client_id: "a",
+          overdue_total: 100,
+          collection_amount: 130,
+          due_date: "2026-01-01",
+          phone: "09171234567",
+        }),
         c({ client_id: "b", overdue_total: 50, due_date: "2026-12-01", email: "x@y.co" }),
         c({ client_id: "d", overdue_total: 0, due_date: "2026-12-30" }),
       ],
@@ -167,6 +173,7 @@ describe("clientSummary", () => {
       noContact: 1,
       awaiting: 1,
       overdueClients: 2,
+      outstanding: 130,
     });
   });
 });

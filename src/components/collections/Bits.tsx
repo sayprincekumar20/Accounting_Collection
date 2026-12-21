@@ -1,6 +1,7 @@
 import { markRefresh } from "@/lib/fresh-fetch";
 import { useEffect, useState, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
+import { AMOUNTS, type AmountKey } from "@/lib/amount-definitions";
 import { channelMeta, peso, timeAgo } from "@/lib/collections";
 
 export function RefreshButton({
@@ -26,6 +27,63 @@ export function RefreshButton({
   );
 }
 
+/**
+ * A small (i) button that explains an amount: what it is, how it is worked out, where it comes from.
+ * Opens on hover, on keyboard focus and on tap (phones have no hover).
+ */
+export function AmountInfo({
+  kind,
+  light = false,
+  align = "left",
+}: {
+  kind: AmountKey;
+  light?: boolean;
+  /** Which edge the explanation lines up with: "right" near the right side of the screen. */
+  align?: "left" | "right";
+}) {
+  const [open, setOpen] = useState(false);
+  const a = AMOUNTS[kind];
+  return (
+    <span
+      className="relative inline-flex align-middle"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-label={`How is ${a.name} calculated?`}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className={`rounded-full p-0.5 ${light ? "opacity-80 hover:opacity-100" : "text-muted-foreground hover:text-foreground"}`}
+      >
+        <Info className="h-3.5 w-3.5" />
+      </button>
+      {open ? (
+        <span
+          role="tooltip"
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full z-40 mt-1.5 block w-72 rounded-xl border border-border bg-card p-3 text-left text-xs normal-case tracking-normal text-foreground shadow-lg`}
+        >
+          <span className="block font-semibold">{a.name}</span>
+          <span className="mt-1 block">{a.meaning}</span>
+          <span className="mt-2 block">
+            <span className="font-semibold">How: </span>
+            {a.how}
+          </span>
+          <span className="mt-1 block text-muted-foreground">
+            <span className="font-semibold">From: </span>
+            {a.source}
+          </span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function StatCard({
   label,
   value,
@@ -33,7 +91,10 @@ export function StatCard({
   tone = "default",
   onClick,
   active = false,
+  info,
 }: {
+  /** Adds an (i) button that explains how the amount is calculated. */
+  info?: AmountKey | undefined;
   label: string;
   value: string;
   hint?: string | undefined;
@@ -80,17 +141,29 @@ export function StatCard({
       ) : null}
     </>
   );
-  return onClick ? (
+  const card = onClick ? (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={base + interactive + activeRing}
+      className={base + interactive + activeRing + (info ? " h-full pr-9" : "")}
     >
       {body}
     </button>
   ) : (
-    <div className={base}>{body}</div>
+    <div className={base + (info ? " h-full pr-9" : "")}>{body}</div>
+  );
+  if (!info) return card;
+  // Beside the card, not inside it: a card that filters is a button, and a button cannot hold another one.
+  return (
+    <div className="relative h-full">
+      {card}
+      <span
+        className={`absolute right-3 top-3 ${tone === "primary" ? "text-primary-foreground" : ""}`}
+      >
+        <AmountInfo kind={info} light={tone === "primary"} align="right" />
+      </span>
+    </div>
   );
 }
 
