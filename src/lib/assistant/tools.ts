@@ -1,6 +1,7 @@
 // AI assistant: the registered actions (Phase 1: read-only data tools + dashboard navigation).
 // Every tool reads the same n8n data tables as the dashboard pages and returns compact results.
 import { approvalCounts } from "@/lib/cycle";
+import { branchCounts, MIN_BRANCHES } from "@/lib/branch-count";
 import { z } from "zod";
 import { fetchAllDataTableRows } from "@/lib/tables";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
@@ -92,22 +93,11 @@ export async function loadCore() {
       approvalCounts(new Date(s(a["approved_at"])).getTime() || 0, cycle)
     )
       approved.set(s(a["company_key"]).toLowerCase(), a);
-  const pk = (c: Row) =>
-    s(c["parent_name"] || c["client_name"])
-      .trim()
-      .toLowerCase();
-  const branches = new Map<string, Set<string>>();
-  for (const c of active) {
-    const set = branches.get(pk(c)) ?? new Set<string>();
-    s(c["branch_customer_ids"])
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean)
-      .forEach((x) => set.add(x));
-    branches.set(pk(c), set);
-  }
+  // 5+ branches: by parent when "Bill to parent" is ticked, else per contact (same as the Approve page).
+  const counts = branchCounts(active);
+  const branchCount = (c: Row) => counts.get(s(c["client_id"])) ?? 0;
   const qBy = new Map(queue.map((q) => [s(q["client_id"]), q]));
-  return { active, approved, branches, pk, qBy, queue, cycle };
+  return { active, approved, branchCount, qBy, queue, cycle };
 }
 
 /** Find one client by id or (part of) name among active clients. */
@@ -203,7 +193,7 @@ registerAction({
     limit: z.number().int().min(1).max(200).optional(),
   }),
   execute: async (a, ctx) => {
-    const { active, approved, branches, pk } = await loadCore();
+    const { active, approved, branchCount } = await loadCore();
     let list = active.filter((c) => n(c["collection_amount"]) > 0);
     if (a.use_working_set && ctx.workingSet.length)
       list = list.filter((c) => ctx.workingSet.includes(s(c["client_id"])));
@@ -229,7 +219,7 @@ registerAction({
           a.sales_team,
       );
     if (a.multibranch != null)
-      list = list.filter((c) => (branches.get(pk(c))?.size ?? 0) >= 5 === a.multibranch);
+      list = list.filter((c) => branchCount(c) >= MIN_BRANCHES === a.multibranch);
     if (a.no_contact != null)
       list = list.filter((c) => (!s(c["phone"]) && !s(c["email"])) === a.no_contact);
     if (a.has_active_promise != null) {
@@ -272,7 +262,7 @@ registerAction({
       overdue: n(c["overdue_total"]),
       current: n(c["current_total"]),
       total: n(c["collection_amount"]),
-      branches: branches.get(pk(c))?.size ?? 0,
+      branches: branchCount(c),
       approved_this_cycle: approved.has(companyKey(c["client_id"])),
       sales_team:
         c["sales_team"] === false || s(c["sales_team"]) === "false"
@@ -317,7 +307,7 @@ registerAction({
     client: z.string().min(2).max(200).describe("client id or (part of) the client / branch name"),
   }),
   execute: async (a) => {
-    const { active, approved, branches, pk, qBy } = await loadCore();
+    const { active, approved, branchCount, qBy } = await loadCore();
     const c = findClient(active, a.client);
     if (!c)
       return {
@@ -338,7 +328,7 @@ registerAction({
       sales_person: s(c["sales_person"]),
       account_owner: s(c["ar_owner"]),
       sales_team: c["sales_team"],
-      branches: branches.get(pk(c))?.size ?? 0,
+      branches: branchCount(c),
       overdue: n(c["overdue_total"]),
       current: n(c["current_total"]),
       total: n(c["collection_amount"]),

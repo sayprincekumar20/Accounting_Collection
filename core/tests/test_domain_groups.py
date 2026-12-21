@@ -22,7 +22,10 @@ def test_the_four_groups():
         client("B", current=50),
         client("C", overdue=70, sales_team=False),
         client("D", overdue=70, internal_account=True, sales_team=False),
-        *[client(f"HQ{i}", overdue=10, parent="BIG GROUP", branches=f"b{i}") for i in range(5)],
+        *[
+            client(f"HQ{i}", overdue=10, parent="BIG GROUP", branches=f"b{i}", bill_to_parent_ids=f"b{i}")
+            for i in range(5)
+        ],
     ]
     g = groups(rows)
     assert g["A"] == "OVERDUE" and g["B"] == "CURRENT" and g["C"] == "OTHER" and g["D"] == "OTHER"
@@ -36,13 +39,23 @@ def test_the_four_groups():
 
 
 def test_four_branches_is_not_multibranch_five_is():
-    four = [client(f"B{i}", overdue=1, parent="P4", branches=f"x{i}") for i in range(4)]
+    four = [
+        client(f"B{i}", overdue=1, parent="P4", branches=f"x{i}", bill_to_parent_ids=f"x{i}")
+        for i in range(4)
+    ]
     assert set(groups(four).values()) == {"OVERDUE"}
 
 
 def test_not_in_sales_team_wins_over_multibranch():
     rows = [
-        client(f"B{i}", overdue=1, parent="P", branches=f"x{i}", sales_team=False if i == 0 else True)
+        client(
+            f"B{i}",
+            overdue=1,
+            parent="P",
+            branches=f"x{i}",
+            bill_to_parent_ids=f"x{i}",
+            sales_team=False if i == 0 else True,
+        )
         for i in range(5)
     ]
     g = groups(rows)

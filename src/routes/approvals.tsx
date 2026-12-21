@@ -342,7 +342,7 @@ function ApprovalsPage() {
     <div className="mt-5">
       <Panel
         title={`5+ branches: PDF statement only (${multibranch.length})`}
-        description="PDF statement only by default. Text and call are locked: Accounting can unlock one client at a time as a special case (valid for this cycle only)."
+        description="Branches are counted by parent when Bill to parent is ticked in Zoho, otherwise per contact. PDF statement only by default. Text and call are locked: Accounting can unlock one client at a time as a special case (valid for this cycle only)."
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px] text-sm">

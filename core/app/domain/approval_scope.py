@@ -11,20 +11,16 @@ from typing import Any
 
 from app.domain.common import num, s
 from app.domain.cycle import approval_counts
-from app.domain.groups import MIN_BRANCHES, company_key, parent_key
+from app.domain.groups import MIN_BRANCHES, branch_counts, company_key
 
 ALL = {"pdf": True, "text": True, "call": True}
 NONE = {"pdf": False, "text": False, "call": False}
 
 
 def multibranch_client_ids(clients: list[dict[str, Any]]) -> set[str]:
-    """Clients whose parent company has 5 or more distinct branches (same count as the Approve page)."""
-    by_parent: dict[str, set[str]] = {}
-    for c in clients:
-        ids = c.get("branch_customer_ids") or []
-        ids = ids.split(",") if isinstance(ids, str) else ids
-        by_parent.setdefault(parent_key(c), set()).update(s(i).strip() for i in ids if s(i).strip())
-    return {s(c["client_id"]) for c in clients if len(by_parent.get(parent_key(c), ())) >= MIN_BRANCHES}
+    """Clients with 5 or more branches, counted as on the Approve page (groups.branch_counts: by parent when "Bill to
+    parent" is ticked, else per contact)."""
+    return {cid for cid, n in branch_counts(clients).items() if n >= MIN_BRANCHES}
 
 
 def _blocked(client: dict[str, Any]) -> str:

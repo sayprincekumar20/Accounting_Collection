@@ -79,8 +79,11 @@ def test_internal_accounts_owners_outside_the_team_and_no_contact_are_never_in_s
         assert s["approved"] is False and s["invoices"] == [] and word in s["reason"]
 
 
-def test_multibranch_ids_count_distinct_branches_of_the_parent():
-    many = [client(f"P___c{i}@x.ph", parent_name="P", branch_customer_ids=[f"b{i}"]) for i in range(5)]
+def test_multibranch_ids_count_distinct_branches_billed_to_the_parent():
+    many = [
+        client(f"P___c{i}@x.ph", parent_name="P", branch_customer_ids=[f"b{i}"], bill_to_parent_ids=[f"b{i}"])
+        for i in range(5)
+    ]
     few = [client("Q___a@x.ph", parent_name="Q", branch_customer_ids=["b1", "b2"])]
     assert multibranch_client_ids(many + few) == {c["client_id"] for c in many}
 

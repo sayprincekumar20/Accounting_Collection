@@ -74,7 +74,7 @@ beforeEach(() => {
         { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-12-05", status: "open", recorded_at: new Date(Date.now() - 12 * 864e5).toISOString() },
         { client_name: "Old Promise Co", channel: "VOICE", reason: "payment_promise", promise_date: "2026-12-05", status: "open", recorded_at: new Date(Date.now() - 12 * 864e5).toISOString() },
         { client_name: "Ancient Promise Co", channel: "EMAIL", reason: "payment_promise", promise_date: "2026-10-30", status: "broken", recorded_at: new Date(Date.now() - 45 * 864e5).toISOString() },
-        { client_name: "Real Promise Co", channel: "SMS", reason: "payment_promise", promise_date: "2026-12-18", status: "open", recorded_at: "2026-12-14T01:00:00Z" },
+        { client_name: "Real Promise Co", channel: "SMS", reason: "payment_promise", promise_date: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), status: "open", recorded_at: new Date(Date.now() - 2 * 864e5).toISOString() },
       ] }); // prettier-ignore
     if (u.startsWith("/api/conversations?channel=whatsapp"))
       return j({ items: [{ client_id: "W___1", client_name: "Whisky Bar", last: { at: "2026-12-15T01:00:00Z", channel: "whatsapp", author: "client", text: "Paid na po", status: "received" } }] }); // prettier-ignore
