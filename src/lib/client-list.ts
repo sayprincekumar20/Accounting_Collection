@@ -22,6 +22,7 @@ export interface ListClient {
 }
 export interface QueueLite {
   queue_status: string;
+  reason?: string;
 }
 
 /**
@@ -99,16 +100,29 @@ export type StatusKey =
   | "skipped"
   | "none";
 export const STATUS_LABEL: Record<StatusKey, string> = {
-  escalated: "Escalated",
-  promise: "Paused · promise",
-  failed: "Send failed",
+  escalated: "Escalated to AR",
+  promise: "On hold: promised to pay",
+  failed: "Failed to send",
   awaiting: "Pending approval",
-  scheduled: "Scheduled",
+  scheduled: "Scheduled to send",
   not_reached: "Call not reached",
-  reminded: "Reminded",
-  paused: "Paused",
-  skipped: "Skipped",
-  none: "Not queued",
+  reminded: "Reminder sent",
+  paused: "On hold",
+  skipped: "Not contacted (by rule)",
+  none: "Not in this week's queue",
+};
+/** One plain sentence per status, shown when hovering the status. */
+const STATUS_HINT: Record<StatusKey, string> = {
+  escalated: "The client raised an issue and AR is handling it. No reminders are sent meanwhile.",
+  promise: "The client promised to pay. Reminders are on hold until that date.",
+  failed: "A message or call could not be sent. Open the client to try again.",
+  awaiting: "Not approved yet for this week. Nothing is sent until Accounting approves.",
+  scheduled: "Approved. The reminder goes out on its planned day.",
+  not_reached: "The call was not answered or did not connect.",
+  reminded: "A reminder was sent this week.",
+  paused: "On hold because of a payment promise or an escalation.",
+  skipped: "This client is never contacted by the reminder rules (for example internal accounts).",
+  none: "No reminder is planned for this client this week. If the client is in Contacts to fix, add a contact there.",
 };
 export const STATUS_TONE: Record<StatusKey, string> = {
   escalated: "bg-danger-soft text-danger-strong",
@@ -157,14 +171,25 @@ export function reminderStatus(
   c: ListClient,
   rows: QueueLite[],
   today = manilaToday(),
-): { key: StatusKey; label: string; tone: string } {
-  const out = (key: StatusKey) => ({ key, label: STATUS_LABEL[key], tone: STATUS_TONE[key] });
+): { key: StatusKey; label: string; tone: string; hint: string } {
+  const out = (key: StatusKey, hint = STATUS_HINT[key]) => ({
+    key,
+    label: STATUS_LABEL[key],
+    tone: STATUS_TONE[key],
+    hint,
+  });
   if (activeUntil(c.ar_handoff_until, today)) return out("escalated");
   if (activeUntil(c.promise_suppressed_until, today)) return out("promise");
   const keys = new Set(
     rows.map((r) => QUEUE_KEY[String(r.queue_status).toUpperCase()]).filter(Boolean),
   );
-  return out(PRIORITY.find((k) => keys.has(k)) ?? "none");
+  const key = PRIORITY.find((k) => keys.has(k)) ?? "none";
+  // A client that is never contacted: say why, in the engine's own words.
+  const why =
+    key === "skipped"
+      ? rows.find((r) => String(r.queue_status).toUpperCase() === "SKIPPED")?.reason
+      : "";
+  return out(key, why || STATUS_HINT[key]);
 }
 
 /** The reminder-status dropdown: only the statuses some client has, with how many (the picked one always stays). */

@@ -57,6 +57,7 @@ interface ClientRow extends ListClient {
 interface QueueRow {
   client_id: string;
   old_client_id?: string;
+  reason?: string;
   queue_status: string;
   trigger_source?: string;
 }
@@ -493,6 +494,7 @@ function ClientsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span
+                          title={st.hint}
                           className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${st.tone}`}
                         >
                           {st.label}
@@ -550,7 +552,9 @@ function ClientsPage() {
                   <span className={`rounded-full px-2 py-0.5 ${BUCKET_TONE[a.bucket]}`}>
                     {a.text}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 ${st.tone}`}>{st.label}</span>
+                  <span title={st.hint} className={`rounded-full px-2 py-0.5 ${st.tone}`}>
+                    {st.label}
+                  </span>
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
                   <LastContact c={c} compact />

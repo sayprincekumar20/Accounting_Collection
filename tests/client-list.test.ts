@@ -60,21 +60,39 @@ describe("reminderStatus", () => {
   it("one plain word for where the client stands this week", () => {
     const k = (rows: { queue_status: string }[], extra: Partial<ListClient> = {}) =>
       reminderStatus(c(extra), rows, TODAY).label;
-    expect(k([])).toBe("Not queued");
+    expect(k([])).toBe("Not in this week's queue");
     expect(k([{ queue_status: "WAITING_APPROVAL" }, { queue_status: "WAITING_APPROVAL" }])).toBe(
       "Pending approval",
     );
-    expect(k([{ queue_status: "PENDING" }])).toBe("Scheduled");
+    expect(k([{ queue_status: "PENDING" }])).toBe("Scheduled to send");
     expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_NOT_REACHED" }])).toBe(
       "Call not reached",
     );
-    expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_CONNECTED" }])).toBe("Reminded");
-    expect(k([{ queue_status: "FAILED" }, { queue_status: "SENT" }])).toBe("Send failed");
-    expect(k([{ queue_status: "SKIPPED" }])).toBe("Skipped");
-    expect(k([{ queue_status: "SENT" }], { ar_handoff_until: "2026-12-14" })).toBe("Escalated");
-    expect(k([{ queue_status: "SUPPRESSED" }], { promise_suppressed_until: "2026-12-20" })).toBe(
-      "Paused · promise",
+    expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_CONNECTED" }])).toBe("Reminder sent");
+    expect(k([{ queue_status: "FAILED" }, { queue_status: "SENT" }])).toBe("Failed to send");
+    expect(k([{ queue_status: "SKIPPED" }])).toBe("Not contacted (by rule)");
+    expect(k([{ queue_status: "SENT" }], { ar_handoff_until: "2026-12-14" })).toBe(
+      "Escalated to AR",
     );
+    expect(k([{ queue_status: "SUPPRESSED" }], { promise_suppressed_until: "2026-12-20" })).toBe(
+      "On hold: promised to pay",
+    );
+  });
+});
+
+describe("reminderStatus hint", () => {
+  const hint = (rows: { queue_status: string; reason?: string }[]) =>
+    reminderStatus(c({}), rows, TODAY).hint;
+  it("explains each status in a sentence a non-technical person can read", () => {
+    expect(hint([{ queue_status: "WAITING_APPROVAL" }])).toMatch(/not approved/i);
+    expect(hint([])).toMatch(/no reminder is planned/i);
+  });
+  it("tells why a client is never contacted, in the engine's own words", () => {
+    expect(
+      hint([
+        { queue_status: "SKIPPED", reason: "6 branches: statement PDF only, never contacted" },
+      ]),
+    ).toBe("6 branches: statement PDF only, never contacted");
   });
 });
 
@@ -148,14 +166,14 @@ describe("statusOptions", () => {
   it("lists only the statuses that clients have, with how many", () => {
     expect(statusOptions(rows, queue, TODAY, "")).toEqual([
       ["awaiting", "Pending approval", 1],
-      ["reminded", "Reminded", 2],
-      ["none", "Not queued", 1],
+      ["reminded", "Reminder sent", 2],
+      ["none", "Not in this week's queue", 1],
     ]);
   });
   it("keeps the picked status even when no client has it", () => {
     expect(statusOptions(rows, queue, TODAY, "escalated")).toContainEqual([
       "escalated",
-      "Escalated",
+      "Escalated to AR",
       0,
     ]);
   });
