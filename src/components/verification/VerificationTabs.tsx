@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-/** Reviews | Document expiry | Document requests | Batch check | Logs, at the top of the Document Verification pages. */
+/** Reviews | Document expiry | Document requests | Batch check | Logs, at the top of the Document verification pages. */
 export function VerificationTabs({
   active,
 }: {

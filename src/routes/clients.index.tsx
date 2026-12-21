@@ -309,14 +309,14 @@ function ClientsPage() {
           <Total
             label="No contact channel"
             value={isLoading ? "…" : String(summary.noContact)}
-            hint="fix in Contacts to Fix"
+            hint="fix in Contacts to fix"
             active={view.reach === "none"}
             onClick={() => update({ reach: view.reach === "none" ? "" : "none" })}
           />
           <Total
-            label="Awaiting approval"
+            label="Pending approval"
             value={isLoading ? "…" : String(summary.awaiting)}
-            hint="this cycle"
+            hint="this week"
             tone="text-warning-strong"
             active={view.status === "awaiting"}
             onClick={() => update({ status: view.status === "awaiting" ? "" : "awaiting" })}

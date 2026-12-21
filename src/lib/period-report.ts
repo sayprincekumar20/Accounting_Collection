@@ -70,7 +70,7 @@ export function summaryRows(title: string, s: PeriodSummary, previous?: PeriodSu
     ["Delivery confirmed", (x) => x.texts.delivered],
     ["Calls placed", (x) => x.calls.placed],
     ["Calls picked up", (x) => x.calls.picked_up],
-    ["Not reached by phone", (x) => x.calls.not_reached],
+    ["Call not reached", (x) => x.calls.not_reached],
     ["Customer replies", (x) => x.replies.total],
     ["Promises to pay", (x) => x.promises],
     ["Escalations opened", (x) => x.escalations.opened],

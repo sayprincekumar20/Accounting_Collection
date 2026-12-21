@@ -10,7 +10,7 @@ const b = (o: Record<string, unknown>) => ({
   ...o,
 });
 
-describe("email bounces in Contacts to Fix", () => {
+describe("email bounces in Contacts to fix", () => {
   it("flags a client whose current email is the address that bounced", () => {
     const m = latestBounces([b({})], NOW);
     expect(bounceIssue("A@X.com ", m.get("A___1"))).toBe(

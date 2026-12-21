@@ -53,7 +53,7 @@ export const Route = createFileRoute("/api/contact-approvals")({
               approved?: boolean;
               note?: string;
               allow_multibranch?: boolean;
-              /** Invoice numbers unticked at approval: only the ticked ones are sent this cycle. */
+              /** Invoice numbers unticked at approval: only the ticked ones are sent this week. */
               excluded_invoices?: unknown;
               /** Per invoice: { "INV-1": { pdf, text, call } }. */
               invoice_plan?: unknown;
@@ -64,7 +64,7 @@ export const Route = createFileRoute("/api/contact-approvals")({
             .slice(0, 500)
             .map((i) => ({
               ...i,
-              // 5+ branches: PDF only unless Accounting unlocked the client (kept for this cycle only, by the backend)
+              // 5+ branches: PDF only unless Accounting unlocked the client (kept for this week only, by the backend)
               allow_multibranch: i.allow_multibranch === true,
               ...(cleanPlan(i.invoice_plan) ? { invoice_plan: cleanPlan(i.invoice_plan) } : {}),
               ...(Array.isArray(i.excluded_invoices)

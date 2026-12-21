@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { withResponseCache } from "@/lib/response-cache";
 import { coreFetch } from "@/lib/core-client";
 
-// The reminder engine's queue for this cycle: { queue, truncated }, newest first.
+// The reminder engine's queue for this week: { queue, truncated }, newest first.
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,

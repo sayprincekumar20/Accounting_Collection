@@ -30,7 +30,7 @@ export const Route = createFileRoute("/")({
         content:
           "Live overdue-reminder overview across SMS, Email and Voice for Rare Global Food accounts receivable.",
       },
-      { property: "og:title", content: "Collections Overview | Rare Global Food" },
+      { property: "og:title", content: "Home | Rare Global Food" },
     ],
   }),
   component: Overview,
@@ -424,8 +424,8 @@ function Overview() {
 
   return (
     <AppShell
-      title="Collections Overview"
-      subtitle={`${week ? `Week of ${week.week}` : "This week"} · Monday to Sunday · live`}
+      title="Home"
+      subtitle={`Overview: ${week ? `week of ${week.week}` : "this week"}, Monday to Sunday`}
       actions={
         <RefreshButton
           isFetching={isFetching || recentQ.isFetching}

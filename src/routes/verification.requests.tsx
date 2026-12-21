@@ -7,7 +7,7 @@ import { VerificationTabs } from "@/components/verification/VerificationTabs";
 import { dvRequest, REQUEST_TONE, when, type DocumentRequestItem } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/requests")({
-  head: () => ({ meta: [{ title: "Document Requests | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Document Requests | Document verification" }] }),
   component: RequestsPage,
 });
 
@@ -49,7 +49,7 @@ function RequestsPage() {
 
   return (
     <AppShell
-      title="Document Verification"
+      title="Document verification"
       subtitle="Documents requested by email, with their upload link and what has been received"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

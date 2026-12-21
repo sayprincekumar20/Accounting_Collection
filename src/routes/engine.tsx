@@ -152,7 +152,7 @@ function EnginePage() {
 
   if (s && s.configured === false)
     return (
-      <AppShell title="Reminder Engine" subtitle="Not connected">
+      <AppShell title="Reminders" subtitle="Engine: not connected">
         <p className="text-sm text-muted-foreground">
           The backend (CORE_URL / CORE_API_KEY) is not set up yet.
         </p>
@@ -161,8 +161,8 @@ function EnginePage() {
 
   return (
     <AppShell
-      title="Reminder Engine"
-      subtitle="The reminder engine · alerts show here only"
+      title="Reminders"
+      subtitle="Engine: status, schedule and alerts of the automatic reminders"
       actions={<RefreshButton onRefresh={refresh} isFetching={status.isFetching} />}
     >
       <div className="space-y-6">
@@ -179,7 +179,7 @@ function EnginePage() {
             hint={`${open.filter((a) => a.severity === "urgent").length} urgent`}
           />
           <StatCard
-            label="Not reached by phone"
+            label="Call not reached"
             value={String(missed.data?.items.length ?? 0)}
             hint="AR decides: Call again or call by hand"
           />
@@ -310,8 +310,8 @@ function EnginePage() {
           title="This week's engine queue"
           description={
             queue.data?.cycle
-              ? `Cycle starting ${new Date(queue.data.cycle.start_at).toLocaleDateString("en-PH")}`
-              : "No cycle built yet (a dry run is not saved; the queue fills after a real shadow build)"
+              ? `Week starting ${new Date(queue.data.cycle.start_at).toLocaleDateString("en-PH")}`
+              : "No week built yet (a dry run is not saved; the queue fills after a real shadow build)"
           }
           action={
             <a

@@ -47,7 +47,7 @@ export function ClientHeader({ clientId }: { clientId: string }) {
         <span
           className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${data.approved_this_cycle ? "bg-success/12 text-success" : "bg-warning/15 text-warning"}`}
         >
-          {data.approved_this_cycle ? "Approved this cycle" : "Not approved this cycle"}
+          {data.approved_this_cycle ? "Approved this week" : "Not approved this week"}
         </span>
         {data.promise ? (
           <PromiseBadge

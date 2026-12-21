@@ -17,7 +17,7 @@ const TEXT_STATUSES: { value: StatusFilter; label: string }[] = [
 const VOICE_STATUSES: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All outcomes" },
   { value: "reached", label: "Reached (call connected)" },
-  { value: "not_reached", label: "Not reached" },
+  { value: "not_reached", label: "Call not reached" },
   { value: "promised", label: "Promise to pay" },
   { value: "escalated", label: "Escalated" },
 ];

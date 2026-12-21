@@ -406,7 +406,7 @@ function EmailInbox() {
   return (
     <AppShell
       title="To do"
-      subtitle="Email threads · Gmail · live"
+      subtitle="Email: conversations with clients by email"
       actions={
         <RefreshButton
           isFetching={isFetching}

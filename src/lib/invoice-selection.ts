@@ -15,7 +15,7 @@ const parse = <T>(v: unknown, d: T): T => {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface Selection {
-  /** Unticked invoice numbers (not sent this cycle). */
+  /** Unticked invoice numbers (not sent this week). */
   excluded: string[];
   /** What the automation sends: the ticked invoices only. */
   sent_amount: number;

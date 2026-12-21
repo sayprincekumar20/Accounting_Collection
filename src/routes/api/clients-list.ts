@@ -51,7 +51,7 @@ export const Route = createFileRoute("/api/clients-list")({
 
           // Last contact per client (weekly run or /call): shared helper, see src/lib/client-activity.ts.
           const activityFor = buildActivity(...(await loadActivityTables()));
-          // Reachable by email / phone: the same rule as Contacts to Fix (valid, real, not bounced).
+          // Reachable by email / phone: the same rule as Contacts to fix (valid, real, not bounced).
           const bounces = latestBounces(
             await fetchAllDataTableRows<Record<string, unknown>>("mVW2GYHfpumghEeP").catch(
               () => [],

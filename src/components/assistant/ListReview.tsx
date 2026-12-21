@@ -100,7 +100,7 @@ function InvoiceOverview({ client }: { client: ReviewClientOut }) {
           <span className="text-muted-foreground">Branches:</span> {client.branch_count}
         </p>
         <p>
-          <span className="text-muted-foreground">This cycle:</span>{" "}
+          <span className="text-muted-foreground">This week:</span>{" "}
           {[
             client.approved ? "approved" : "not approved",
             client.text_this_cycle ? "text sent" : "no text yet",

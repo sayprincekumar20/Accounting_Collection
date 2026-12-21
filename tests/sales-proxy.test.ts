@@ -106,9 +106,9 @@ describe("sales page helpers and menu", () => {
     expect(canDo({ status: "confirmed", allowed_actions: null }, "release")).toBe(false);
     expect(canDo({ status: "held", allowed_actions: null }, "recheck-balance")).toBe(true);
   });
-  it("has one Sales Orders menu entry", () => {
+  it("has one Sales orders menu entry", () => {
     const g = groupFor("/sales-orders")!;
-    expect(g.label).toBe("Sales Orders");
+    expect(g.label).toBe("Sales orders");
     expect(g.tabs).toEqual([]);
   });
 });

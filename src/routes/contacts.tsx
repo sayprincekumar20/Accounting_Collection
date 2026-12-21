@@ -17,10 +17,10 @@ import {
   type ContactTab,
 } from "@/lib/contact-issues";
 
-// Contacts to Fix: one list, tabs by kind of problem (like Escalations), one search, pagination.
+// Contacts to fix: one list, tabs by kind of problem (like Escalations), one search, pagination.
 // Live data (Clients + bounces + wrong-contact escalations); the last weekly run's branch lists are a tab.
 export const Route = createFileRoute("/contacts")({
-  head: () => ({ meta: [{ title: "Contacts to Fix | Rare Global Food Finance Hub" }] }),
+  head: () => ({ meta: [{ title: "Contacts to fix | Rare Global Food Finance Hub" }] }),
   validateSearch: (search: Record<string, unknown>): { tab?: ContactTab; q?: string } => {
     const t = String(search["tab"] ?? "");
     const q = String(search["q"] ?? "").slice(0, 120);
@@ -229,7 +229,7 @@ function ContactsPage() {
   return (
     <AppShell
       title="Clients"
-      subtitle="Contacts to Fix: details to correct in Zoho CRM before reminders can reach these clients"
+      subtitle="Contacts to fix: details to correct in Zoho CRM before reminders can reach these clients"
       actions={
         <RefreshButton
           isFetching={isFetching}

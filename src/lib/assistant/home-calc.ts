@@ -52,7 +52,7 @@ export function overdueAccounts(items: HomeClient[]): number {
   return items.filter((i) => i.overdue > 0 && !i.internal_account && i.sales_team !== false).length;
 }
 
-/** Overdue clients that Accounting has not approved yet this cycle and that automation could actually contact. */
+/** Overdue clients that Accounting has not approved yet this week and that automation could actually contact. */
 export function waitingApproval(items: HomeClient[], now = Date.now()): number {
   return items.filter(
     (i) =>
@@ -223,7 +223,7 @@ export function buildPriorities(input: {
       detail: "Overdue clients not yet approved this week (Monday to Sunday).",
       badge: `${input.waitingApproval} to approve`,
       tone: "info",
-      prompt: "Show the clients waiting for approval this cycle, biggest overdue first.",
+      prompt: "Show the clients waiting for approval this week, biggest overdue first.",
     });
   if (h.urgent === 0 && h.warning > 0)
     out.push({

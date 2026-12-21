@@ -128,7 +128,7 @@ function scopeIds(
 registerAction({
   id: "get_overview",
   description:
-    "Headline numbers: active clients, total outstanding / overdue / current, approvals this cycle, reminder queue by status, open escalations, promises.",
+    "Headline numbers: active clients, total outstanding / overdue / current, approvals this week, reminder queue by status, open escalations, promises.",
   kind: "read",
   permission: "viewer",
   needsConfirmation: false,
@@ -170,7 +170,7 @@ registerAction({
     approval: z
       .enum(["approved", "pending"])
       .optional()
-      .describe("approved / pending for contact this cycle"),
+      .describe("approved / pending for contact this week"),
     sales_team: z
       .boolean()
       .optional()
@@ -299,7 +299,7 @@ function describeFilter(a: Record<string, unknown>): string {
 registerAction({
   id: "get_client",
   description:
-    "Full details of ONE client: contact, amounts, every open invoice (branch, due date, days overdue), approval, Sales Team, promise / AR hold, last text and call this cycle, open escalations.",
+    "Full details of ONE client: contact, amounts, every open invoice (branch, due date, days overdue), approval, Sales Team, promise / AR hold, last text and call this week, open escalations.",
   kind: "read",
   permission: "viewer",
   needsConfirmation: false,
@@ -801,7 +801,7 @@ registerAction({
       .boolean()
       .optional()
       .describe(
-        "true = unlock text and call for 5+ branch accounts (special case, this cycle only). Default false: PDF only.",
+        "true = unlock text and call for 5+ branch accounts (special case, this week only). Default false: PDF only.",
       ),
     note: z.string().max(300).optional(),
   }),
@@ -825,7 +825,7 @@ registerAction({
         client_name: s(c["client_name"]),
         approved: a.approve,
         note: a.note ?? "via AI assistant",
-        // 5+ branches stay PDF only unless the AR user asked for the unlock (valid for this cycle only)
+        // 5+ branches stay PDF only unless the AR user asked for the unlock (valid for this week only)
         allow_multibranch: a.approve && a.allow_multibranch === true,
       })),
       { source: "assistant", note: "Approved in the AI assistant chat" },

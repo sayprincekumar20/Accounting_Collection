@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { dvEngine } from "@/lib/dv-engine";
 
-// Document Verification > Document expiry: proxied to the engine's GET /v1/expiry.
+// Document verification > Document expiry: proxied to the engine's GET /v1/expiry.
 export const Route = createFileRoute("/api/dv-expiry")({
   server: {
     handlers: {

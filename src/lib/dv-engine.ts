@@ -1,5 +1,5 @@
 // src/lib/dv-engine.ts
-// SERVER-ONLY. Calls the document verification engine (FastAPI) for the Document Verification
+// SERVER-ONLY. Calls the document verification engine (FastAPI) for the Document verification
 // tab. Settings (Dokploy -> the service -> Environment; locally in .env):
 //   DV_ENGINE_URL  e.g. https://dv.rareglobalfood.com
 //   DV_API_KEY     the engine's API_KEY

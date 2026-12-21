@@ -30,7 +30,7 @@ describe("nav groups", () => {
     expect(g.id).toBe("reminders");
     expect(g.tabs.some((x) => x.to === "/engine")).toBe(false);
   });
-  it("leaves Document Verification alone", () => {
+  it("leaves Document verification alone", () => {
     expect(groupFor("/verification")).toBeUndefined();
     expect(groupFor("/verification/requests")).toBeUndefined();
   });
@@ -43,13 +43,13 @@ describe("nav groups", () => {
     );
     expect(activeTab(g, "/queue", {})?.label).toBe("Queue");
   });
-  it("Clients holds Contacts to Fix as its second tab; it is no longer its own entry (Prince, 18 Dec)", () => {
+  it("Clients holds Contacts to fix as its second tab; it is no longer its own entry (Prince, 18 Dec)", () => {
     expect(groupFor("/clients")!.tabs.map((x) => [x.label, x.to])).toEqual([
       ["Clients", "/clients"],
-      ["Contacts to Fix", "/contacts"],
+      ["Contacts to fix", "/contacts"],
     ]);
     expect(groupFor("/contacts")!.id).toBe("clients");
-    expect(NAV_GROUPS.map((g) => g.label)).not.toContain("Contacts to Fix");
+    expect(NAV_GROUPS.map((g) => g.label)).not.toContain("Contacts to fix");
   });
 });
 
@@ -101,11 +101,11 @@ describe("Home (Overview and Reports in one entry, Prince 18 Dec)", () => {
 });
 
 describe("menu by team (Prince, 18 Dec)", () => {
-  it("the Sales login sees Document Verification only", async () => {
+  it("the Sales login sees Document verification only", async () => {
     const { menuFor } = await import("../src/lib/nav-groups");
     expect(menuFor("sales")).toEqual({ groups: [], verification: true });
   });
-  it("the AR login sees every AR entry and Sales Orders, but not Document Verification", async () => {
+  it("the AR login sees every AR entry and Sales orders, but not Document verification", async () => {
     const { menuFor } = await import("../src/lib/nav-groups");
     const m = menuFor("ar");
     expect(m.verification).toBe(false);

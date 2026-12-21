@@ -34,7 +34,7 @@ import {
 } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/$reviewId")({
-  head: () => ({ meta: [{ title: "Review | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Review | Document verification" }] }),
   component: ReviewPage,
 });
 
@@ -82,14 +82,14 @@ function ReviewPage() {
 
   if (isLoading) {
     return (
-      <AppShell title="Document Verification">
+      <AppShell title="Document verification">
         <p className="text-sm text-muted-foreground">Loading review…</p>
       </AppShell>
     );
   }
   if (error || !review) {
     return (
-      <AppShell title="Document Verification">
+      <AppShell title="Document verification">
         <p className="text-sm text-destructive">
           Could not load the review: {(error as Error | null)?.message ?? "not found"}
         </p>

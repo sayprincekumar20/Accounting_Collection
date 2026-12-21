@@ -295,7 +295,7 @@ function BatchClients({ outcomes }: { outcomes: ClientOutcome[] }) {
                 <td className="px-3 py-2">
                   {o.call_status}
                   {o.not_reached_alert ? (
-                    <span className="block text-warning">Not reached (call + retry)</span>
+                    <span className="block text-warning">Call not reached (call + retry)</span>
                   ) : null}
                 </td>
                 <td className="px-3 py-2">{o.picked_up || "—"}</td>

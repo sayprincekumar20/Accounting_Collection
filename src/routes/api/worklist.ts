@@ -6,7 +6,7 @@ import { isSystemRow } from "@/lib/escalation-alerts";
 import { logIssueEvent } from "@/lib/actions";
 import { saveIssueStatus } from "@/lib/issues-engine";
 
-// AR worklist: every escalation raised by a client (not the automatic "Not reached by phone" alert), with its
+// AR worklist: every escalation raised by a client (not the automatic "Call not reached" alert), with its
 // handling status. POST updates status / handled_by / note for one escalation (entry_id).
 const ESCALATIONS = "ANfkZZDIrDuC4RjK";
 const CLIENTS = "rJpqXxmxhqJnlLrJ";
@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/worklist")({
                 // Full text saved with the escalation (what the client said / the call excerpt) and its type.
                 message: s(e["message"]),
                 type: isNotReachedAlert(e["reason"]) ? "Not reached" : escalationType(e["reason"]),
-                // The automatic "Not reached by phone" alert: nothing for the client to answer.
+                // The automatic "Call not reached" alert: nothing for the client to answer.
                 automatic: isNotReachedAlert(e["reason"]),
               };
             })

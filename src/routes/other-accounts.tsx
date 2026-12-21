@@ -28,8 +28,8 @@ function Page() {
   const navigate = Route.useNavigate();
   return (
     <AppShell
-      title="Other accounts"
-      subtitle="Never texted or called, and never approved for reminders. The statement PDF can still be built."
+      title="Reminders"
+      subtitle="Other accounts: never texted or called, and never approved for reminders. The statement PDF can still be made."
     >
       <OtherAccountsContent
         section={section}

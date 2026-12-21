@@ -26,7 +26,7 @@ export { cycleStart } from "@/lib/cycle";
 
 export async function loadActivityTables(): Promise<[Act[], Act[], Act[]]> {
   return Promise.all([
-    // Only recent activity is needed here (this cycle): read the last 60 days.
+    // Only recent activity is needed here (this week): read the last 60 days.
     fetchAllDataTableRows<Act>(MESSAGE_LOGS, RECENT_60_DAYS).catch(() => [] as Act[]),
     fetchAllDataTableRows<Act>(CONVERSATIONS, RECENT_60_DAYS).catch(() => [] as Act[]),
     fetchAllDataTableRows<Act>(RETRIES).catch(() => [] as Act[]),

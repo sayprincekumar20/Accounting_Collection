@@ -320,7 +320,7 @@ function VoiceLogs() {
   const calls = callsData ?? [];
   const { data: flags } = usePromisesAndEscalations();
   const promises = flags?.promises ?? [];
-  // Escalations are raised by the client. "Not reached by phone" (call + retry unanswered) is its own status.
+  // Escalations are raised by the client. "Call not reached" (call + retry unanswered) is its own status.
   const allEscalations = flags?.escalations ?? [];
   const escalations = allEscalations.filter((e) => !isNotReachedReason(e.reason));
   const notReachedRows = allEscalations.filter((e) => isNotReachedReason(e.reason));
@@ -382,7 +382,7 @@ function VoiceLogs() {
   return (
     <AppShell
       title="To do"
-      subtitle="AI voice calls · Vapi · Accounting Assistant · live"
+      subtitle="Calls: Grace's calls to clients, and calls to follow up"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

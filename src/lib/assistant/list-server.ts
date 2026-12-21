@@ -156,7 +156,7 @@ export async function runContactList(input: {
     };
   }
 
-  // 1. Approvals (valid for this cycle only). 5+ branch accounts are approved WITH the multi-branch permission.
+  // 1. Approvals (valid for this week only). 5+ branch accounts are approved WITH the multi-branch permission.
   const needApproval = accepted.filter(
     (c) => !c.approved || (c.multibranch && !c.allow_multibranch),
   );

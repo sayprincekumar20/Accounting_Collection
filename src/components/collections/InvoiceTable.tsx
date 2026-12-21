@@ -10,7 +10,7 @@ export interface InvoiceRow {
   po: string;
   /** Zoho Inventory "Date Counter" (payment terms often run from it); empty = not yet countered / not refreshed. */
   counter?: string;
-  /** Unticked at approval: not sent to the client this cycle (Collection Approvals invoice selection). */
+  /** Unticked at approval: not sent to the client this week (Collection Approvals invoice selection). */
   excluded?: boolean;
 }
 

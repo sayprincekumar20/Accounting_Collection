@@ -1,4 +1,4 @@
-// Contacts to Fix: what is wrong with a client's contact details, how to fix it in Zoho, whether the client
+// Contacts to fix: what is wrong with a client's contact details, how to fix it in Zoho, whether the client
 // can still be reached, and which tab shows it. Pure: unit-tested in tests/contact-issues.test.ts.
 
 export type IssueCode =

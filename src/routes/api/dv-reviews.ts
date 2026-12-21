@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { dvEngine } from "@/lib/dv-engine";
 
-// Document Verification tab: list of reviews (proxied to the engine's GET /v1/reviews).
+// Document verification tab: list of reviews (proxied to the engine's GET /v1/reviews).
 export const Route = createFileRoute("/api/dv-reviews")({
   server: {
     handlers: {

@@ -139,7 +139,7 @@ function QueuePage() {
     [data, allowByAccount],
   );
   // Live queue = THIS week's rows (created, attempted or sent since Monday 00:00 Manila), not retired.
-  // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this cycle"
+  // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this week"
   // (Nov 26: 204 shown, 177 real); they stay available through the "Earlier cycles" filter, Stale likewise.
   const cycleMs = cycleStart().getTime();
   const inCycle = (q: QueueRow) =>
@@ -190,8 +190,8 @@ function QueuePage() {
 
   return (
     <AppShell
-      title="Reminder Queue"
-      subtitle="Who is texted and called this week, and what happened"
+      title="Reminders"
+      subtitle="Queue: who is texted and called this week, and what happened"
       actions={
         <div className="flex items-center gap-2">
           <button

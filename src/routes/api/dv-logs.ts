@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { badRequest, dvEngine } from "@/lib/dv-engine";
 
-// Document Verification > Logs: proxied to the engine's GET /v1/logs and /v1/logs/health.
+// Document verification > Logs: proxied to the engine's GET /v1/logs and /v1/logs/health.
 // Only the known filters are passed on.
 const FILTERS = [
   "level",

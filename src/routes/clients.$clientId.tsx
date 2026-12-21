@@ -253,7 +253,7 @@ function ClientDetail() {
                   <span
                     className={`rounded-full px-2.5 py-0.5 ${snap.approved_this_cycle ? "bg-success/12 text-success" : "bg-warning-soft text-warning-strong"}`}
                   >
-                    {snap.approved_this_cycle ? "Approved this cycle" : "Not approved this cycle"}
+                    {snap.approved_this_cycle ? "Approved this week" : "Not approved this week"}
                   </span>
                   {snap.promise ? (
                     <PromiseBadge
@@ -420,9 +420,7 @@ function ClientDetail() {
 
             <Panel title="Reminder queue">
               {queue.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-muted-foreground">
-                  Not in this cycle's queue.
-                </p>
+                <p className="px-4 py-3 text-sm text-muted-foreground">Not in this week's queue.</p>
               ) : (
                 <ul className="divide-y divide-border text-sm">
                   {queue.map((q) => {

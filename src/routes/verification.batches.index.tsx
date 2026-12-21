@@ -7,7 +7,7 @@ import { VerificationTabs } from "@/components/verification/VerificationTabs";
 import { BATCH_TONE, dvRequest, when, type BatchHead, type BatchReport } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/batches/")({
-  head: () => ({ meta: [{ title: "Batch Check | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Batch Check | Document verification" }] }),
   component: BatchesPage,
 });
 
@@ -81,7 +81,7 @@ function BatchesPage() {
   const field = "h-9 rounded-lg border border-border bg-background px-2.5 text-sm";
   return (
     <AppShell
-      title="Document Verification"
+      title="Document verification"
       subtitle="Check the documents of accounts by channel and Customer Status, or pick customers yourself (no status changes, no emails)"
       actions={<RefreshButton isFetching={list.isFetching} onRefresh={() => list.refetch()} />}
     >

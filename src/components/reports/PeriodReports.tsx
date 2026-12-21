@@ -23,7 +23,7 @@ function Figures({ s, prev }: { s: PeriodSummary; prev?: PeriodSummary | undefin
     ["Texts sent", `${s.texts.sent}${s.texts.failed ? ` · ${s.texts.failed} failed` : ""}`],
     ["Fallback used", String(s.texts.fallback)],
     ["Calls", `${s.calls.placed} · picked up ${s.calls.picked_up}`],
-    ["Not reached", String(s.calls.not_reached)],
+    ["Calls not reached", String(s.calls.not_reached)],
     ["Replies", String(s.replies.total)],
     ["Promises", String(s.promises)],
     ["Escalations", String(s.escalations.opened)],

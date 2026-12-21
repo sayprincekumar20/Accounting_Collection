@@ -13,7 +13,7 @@ import {
 const control =
   "h-9 rounded-lg border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40";
 
-/** The Data issues tab of Contacts to Fix: problems in the Zoho data itself, one row per finding. */
+/** The Data issues tab of Contacts to fix: problems in the Zoho data itself, one row per finding. */
 export function DataIssuesPanel({
   issues,
   loading,

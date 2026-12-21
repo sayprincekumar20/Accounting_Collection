@@ -15,7 +15,7 @@ import {
 } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/batches/$batchId")({
-  head: () => ({ meta: [{ title: "Batch | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Batch | Document verification" }] }),
   component: BatchPage,
 });
 
