@@ -195,6 +195,22 @@ class PurchaseOrder(Synced, Base):
     terms: Mapped[str | None] = mapped_column(Text)
 
 
+class PurchaseReceive(Synced, Base):
+    """Goods received against a purchase order (Zoho's Purchase Receives). Lines: pur_line_items, purchase_receive."""
+
+    __tablename__ = "pur_purchase_receives"
+    _extra_args = (Index("ix_pur_receives_date", "date"), Index("ix_pur_receives_po", "purchaseorder_id"))
+    purchasereceive_number: Mapped[str | None] = mapped_column(String(60))
+    purchaseorder_id: Mapped[int | None] = mapped_column(ForeignKey("pur_purchase_orders.id"))
+    purchaseorder_number: Mapped[str | None] = mapped_column(String(60))
+    vendor_id: Mapped[int | None] = vendor_fk()
+    date: Mapped[dt.date | None] = mapped_column(Date)
+    status: Mapped[str | None] = mapped_column(String(30))
+    billed_status: Mapped[str | None] = mapped_column(String(30))
+    quantity_total: Mapped[Decimal | None] = mapped_column(Rate)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
 class Bill(Synced, Base):
     __tablename__ = "pur_bills"
     _extra_args = (
@@ -452,6 +468,7 @@ MODULES = (
     "payment_terms",
     "currencies",
     "purchase_orders",
+    "purchase_receives",
     "bills",
     "expenses",
     "recurring_expenses",

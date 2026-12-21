@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.api.zoho_view import detail_extras, line_extras, list_extras
 from app.db import get_session
 from app.models import (
     Account,
@@ -29,6 +30,7 @@ from app.models import (
     PaymentBill,
     PaymentTerm,
     PurchaseOrder,
+    PurchaseReceive,
     RecurringBill,
     RecurringExpense,
     Tax,
@@ -52,6 +54,7 @@ MODULES: dict[str, tuple[Any, tuple[str, ...], str, str | None]] = {
     "payment_terms": (PaymentTerm, ("payment_terms_label",), "payment_terms", None),
     "currencies": (Currency, ("currency_code", "currency_name"), "currency_code", None),
     "purchase_orders": (PurchaseOrder, ("purchaseorder_number", "reference_number"), "-date", "purchase_order"),
+    "purchase_receives": (PurchaseReceive, ("purchasereceive_number", "purchaseorder_number"), "-date", "purchase_receive"),
     "bills": (Bill, ("bill_number", "reference_number"), "-date", "bill"),
     "vendor_payments": (VendorPayment, ("payment_number", "reference_number"), "-date", None),
     "vendor_credits": (VendorCredit, ("vendor_credit_number", "reference_number"), "-date", "vendor_credit"),
@@ -85,6 +88,35 @@ def vendor_names(session: Session, ids: set[int]) -> dict[int, str]:
     if not ids:
         return {}
     return dict(session.execute(select(Vendor.id, Vendor.contact_name).where(Vendor.id.in_(ids))).all())
+
+
+@router.get("/summary/bills")
+def bills_summary(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Zoho's bar above the bills list: total outstanding payables, due today, due within 30 days, overdue."""
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+    open_ = select(Bill).where(
+        Bill.deleted_in_zoho.is_(False),
+        Bill.status.notin_(("paid", "void", "draft")),
+        Bill.balance > 0,
+    )
+    total = today_due = within_30 = overdue = Decimal("0")
+    for b in session.scalars(open_):
+        bal = b.balance or Decimal("0")
+        total += bal
+        if b.due_date is None:
+            continue
+        if b.due_date == today:
+            today_due += bal
+        elif b.due_date < today:
+            overdue += bal
+        elif b.due_date <= today + dt.timedelta(days=30):
+            within_30 += bal
+    return {
+        "total_outstanding": plain(total),
+        "due_today": plain(today_due),
+        "due_within_30_days": plain(within_30),
+        "overdue": plain(overdue),
+    }
 
 
 @router.get("/{module}")
@@ -133,11 +165,21 @@ def list_records(
     names = (
         vendor_names(session, {getattr(r, "vendor_id", None) for r in rows}) if "vendor_id" in cols else {}
     )
+    acct_cols = [c for c in ("account_id", "paid_through_account_id", "purchase_account_id") if c in cols]
+    acct_ids = {getattr(r, c) for r in rows for c in acct_cols if getattr(r, c)}
+    accounts = (
+        dict(session.execute(select(Account.id, Account.account_name).where(Account.id.in_(acct_ids))).all())
+        if acct_ids
+        else {}
+    )
     items = []
     for r in rows:
         d = row_dict(r)
         if "vendor_id" in cols:
             d["vendor_name"] = names.get(r.vendor_id)
+        for c in acct_cols:
+            d[c.removesuffix("_id") + "_name"] = accounts.get(getattr(r, c))
+        d.update(list_extras(module, r))
         items.append(d)
     statuses = []
     if "status" in cols:
@@ -189,7 +231,11 @@ def doc_ref(row: Any, number_field: str) -> dict[str, Any]:
         "number": getattr(row, number_field),
         "date": plain(row.date),
         "status": getattr(row, "status", None),
-        "total": plain(getattr(row, "total", None) or getattr(row, "amount", None)),
+        "total": plain(
+            getattr(row, "total", None)
+            or getattr(row, "amount", None)
+            or getattr(row, "quantity_total", None)
+        ),
     }
 
 
@@ -199,12 +245,21 @@ def get_record(module: str, record_id: int, session: Session = Depends(get_sessi
     row = session.get(model, record_id)
     if row is None:
         raise HTTPException(status_code=404, detail="not found")
-    out: dict[str, Any] = {"module": module, "record": row_dict(row)}
+    rec = {**row_dict(row), **detail_extras(module, row)}
+    for c in ("account_id", "paid_through_account_id", "purchase_account_id"):
+        if getattr(row, c, None):
+            acct = session.get(Account, getattr(row, c))
+            rec[c.removesuffix("_id") + "_name"] = acct.account_name if acct else None
+    out: dict[str, Any] = {"module": module, "record": rec}
     if hasattr(row, "vendor_id"):
         v = session.get(Vendor, row.vendor_id) if row.vendor_id else None
         out["vendor"] = {"id": v.id, "name": v.contact_name, "email": v.email} if v else None
     if line_type:
-        out["lines"] = lines_of(session, line_type, row.id)
+        extra = line_extras(row.raw or {})
+        out["lines"] = [
+            {**ln, **extra.get(str(ln.get("zoho_line_item_id")), {})}
+            for ln in lines_of(session, line_type, row.id)
+        ]
     if module == "vendors":
         out["contacts"] = [
             row_dict(c)
@@ -221,6 +276,11 @@ def get_record(module: str, record_id: int, session: Session = Depends(get_sessi
             .where(BillPurchaseOrder.purchaseorder_id == row.id)
         )  # fmt: skip
         out["bills"] = [doc_ref(b, "bill_number") for b in bills]
+        receives = session.scalars(select(PurchaseReceive).where(PurchaseReceive.purchaseorder_id == row.id))
+        out["receives"] = [doc_ref(x, "purchasereceive_number") for x in receives]
+    if module == "purchase_receives" and row.purchaseorder_id:
+        po = session.get(PurchaseOrder, row.purchaseorder_id)
+        out["purchase_orders"] = [doc_ref(po, "purchaseorder_number")] if po else []
     if module == "bills":
         pos = session.scalars(
             select(PurchaseOrder).join(BillPurchaseOrder, BillPurchaseOrder.purchaseorder_id == PurchaseOrder.id)

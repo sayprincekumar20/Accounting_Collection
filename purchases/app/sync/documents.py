@@ -17,6 +17,7 @@ from app.models import (
     LineItem,
     PaymentBill,
     PurchaseOrder,
+    PurchaseReceive,
     RecurringBill,
     RecurringExpense,
     VendorCredit,
@@ -99,6 +100,33 @@ def po_fields(r: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
 
 def po_children(ctx: Ctx, row: Any, r: dict[str, Any]) -> None:
     replace_lines(ctx, "purchase_order", row.id, r.get("line_items") or [])
+
+
+# Purchase receives
+
+
+def receive_fields(r: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    lines = r.get("line_items") or []
+    qty = (
+        sum((num(li.get("quantity")) or 0) for li in lines)
+        if lines
+        else num(r.get("quantity") or r.get("total_quantity"))
+    )
+    return {
+        "purchasereceive_number": text(r.get("receive_number") or r.get("purchasereceive_number"), 60),
+        "purchaseorder_id": link(ctx, "purchase_orders", r.get("purchaseorder_id")),
+        "purchaseorder_number": text(r.get("purchaseorder_number"), 60),
+        "vendor_id": link(ctx, "vendors", r.get("vendor_id")),
+        "date": day(r.get("date")),
+        "status": status(r),
+        "billed_status": text(r.get("billed_status") or r.get("bill_status"), 30),
+        "quantity_total": qty,
+        "notes": text(r.get("notes")),
+    }
+
+
+def receive_children(ctx: Ctx, row: Any, r: dict[str, Any]) -> None:
+    replace_lines(ctx, "purchase_receive", row.id, r.get("line_items") or [])
 
 
 # Bills
@@ -269,6 +297,10 @@ def credit_children(ctx: Ctx, row: Any, r: dict[str, Any]) -> None:
 DOC_SPECS: dict[str, Spec] = {
     "purchase_orders": Spec("purchase_orders", "purchaseorders", "purchaseorders", "purchaseorder_id", PurchaseOrder,
                             po_fields, params={**NEWEST_FIRST}, detail_key="purchaseorder", children=po_children),
+    # Zoho Books answers purchase receives only when Inventory is enabled (it is in this org); checked on first run.
+    "purchase_receives": Spec("purchase_receives", "purchasereceives", "purchasereceives", "receive_id",
+                              PurchaseReceive, receive_fields, params={**NEWEST_FIRST},
+                              detail_key="purchasereceive", children=receive_children),
     "bills": Spec("bills", "bills", "bills", "bill_id", Bill, bill_fields,
                   params={**NEWEST_FIRST}, detail_key="bill", children=bill_children),
     "vendor_payments": Spec("vendor_payments", "vendorpayments", "vendorpayments", "payment_id", VendorPayment,
@@ -288,6 +320,7 @@ DOC_SPECS: dict[str, Spec] = {
 # POs before bills (bill -> PO links), bills before payments and credits (allocations -> bills).
 DOCUMENT_ORDER = (
     "purchase_orders",
+    "purchase_receives",
     "bills",
     "vendor_payments",
     "vendor_credits",

@@ -19,7 +19,7 @@ def test_sync_status_needs_the_service_key(client):
 
 def test_sync_status_lists_every_module_as_pending_before_any_import(client):
     body = client.get("/v1/purchases/sync/status").json()
-    assert len(body["modules"]) == 13
+    assert len(body["modules"]) == 14
     assert {m["import_status"] for m in body["modules"]} == {"pending"}
     assert body["zoho_gate"] == {"configured": False}
 

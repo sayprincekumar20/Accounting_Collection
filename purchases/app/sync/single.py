@@ -17,6 +17,7 @@ SINGLE_KEY = {
     "vendors": "contact",
     "items": "item",
     "purchase_orders": "purchaseorder",
+    "purchase_receives": "purchasereceive",
     "bills": "bill",
     "vendor_payments": "vendorpayment",
     "vendor_credits": "vendor_credit",

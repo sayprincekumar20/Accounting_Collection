@@ -24,6 +24,7 @@ READ_PATHS = {
     "chartofaccounts",
     "settings",  # settings/taxes, settings/paymentterms, settings/currencies
     "purchaseorders",
+    "purchasereceives",
     "bills",
     "expenses",
     "recurringexpenses",

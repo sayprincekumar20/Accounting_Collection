@@ -93,7 +93,7 @@ def test_paths_outside_purchases_are_refused_without_calling_zoho(path):
 
 def test_allowed_paths_are_purchases_only():
     assert READ_PATHS == {
-        "contacts", "items", "chartofaccounts", "settings", "purchaseorders", "bills", "expenses",
+        "contacts", "items", "chartofaccounts", "settings", "purchaseorders", "purchasereceives", "bills", "expenses",
         "recurringexpenses", "recurringbills", "vendorpayments", "vendorcredits",
     }  # fmt: skip
 

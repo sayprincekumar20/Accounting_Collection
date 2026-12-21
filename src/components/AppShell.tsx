@@ -16,6 +16,7 @@ import {
   CalendarClock,
   FileCheck2,
   ShieldCheck,
+  ShoppingBag,
   ShoppingCart,
 } from "lucide-react";
 
@@ -25,6 +26,7 @@ const GROUP_ICON: Record<string, ReactNode> = {
   reminders: <ShieldCheck className="h-4 w-4" />,
   todo: <ClipboardCheck className="h-4 w-4" />,
   sales: <ShoppingCart className="h-4 w-4" />,
+  purchases: <ShoppingBag className="h-4 w-4" />,
 };
 
 const linkBase =
