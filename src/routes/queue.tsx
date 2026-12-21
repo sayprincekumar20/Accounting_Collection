@@ -139,7 +139,7 @@ function QueuePage() {
     [data, allowByAccount],
   );
   // Live queue = THIS week's rows (created, attempted or sent since Monday 00:00 Manila), not retired.
-  // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this cycle"
+  // Rows of earlier cycles (old SENT rows, clients that no longer exist) used to be counted as "this week"
   // (Nov 26: 204 shown, 177 real); they stay available through the "Earlier cycles" filter, Stale likewise.
   const cycleMs = cycleStart().getTime();
   const inCycle = (q: QueueRow) =>
@@ -172,7 +172,7 @@ function QueuePage() {
           lastActivity: q.sent_date || q.attempted_date || q.created_date,
           source: q.trigger_source,
         },
-        { ...filters, status: "all" },
+        { ...filters, status: "all", range: "all" }, // no period here: a saved one must not hide rows
       ),
   );
   const [page, setPage] = useState(0);
@@ -190,8 +190,8 @@ function QueuePage() {
 
   return (
     <AppShell
-      title="Reminder Queue"
-      subtitle="Built by the reminder engine · live"
+      title="Reminders"
+      subtitle="Queue: who is texted and called this week, and what happened"
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -237,7 +237,7 @@ function QueuePage() {
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
-          label="Approved, in queue"
+          label="In queue this week"
           value={String(clients(approved))}
           hint={peso(amountOnce(approved))}
           tone="primary"
@@ -245,27 +245,27 @@ function QueuePage() {
           active={filters.status === "all"}
         />
         <StatCard
-          label="Agent has not tried yet"
+          label="Not tried yet"
           value={String(clients(notYet))}
           hint={peso(amountOnce(notYet))}
           onClick={() => toggle("q_NOTYET")}
           active={filters.status === "q_NOTYET"}
         />
         <StatCard
-          label="Agent tried: sent"
+          label="Sent or answered"
           value={String(clients(sent))}
           onClick={() => toggle("q_SENT")}
           active={filters.status === "q_SENT"}
         />
         <StatCard
-          label="Tried, failed"
+          label="Failed"
           value={String(clients(triedOnly))}
           hint="needs a retry"
           onClick={() => toggle("q_FAILED")}
           active={filters.status === "q_FAILED"}
         />
         <StatCard
-          label="Waiting on quota"
+          label="Waiting: daily limit"
           value={String(clients(waiting))}
           hint={peso(amountOnce(waiting))}
           onClick={() => toggle("q_WAITING_QUOTA")}
@@ -282,7 +282,8 @@ function QueuePage() {
           shown={entries.length}
           total={wanted === "all" ? clients(approved) : clients(queue)}
           statusOptions={QUEUE_STATUSES}
-          rangeLabel="Any activity date"
+          hideRange // the queue holds this week only; earlier weeks are a status choice
+          hideUntagged
           searchPlaceholder="Search client, contact, invoice, channel…"
         />
       </div>
@@ -292,7 +293,7 @@ function QueuePage() {
       </div>
 
       <div className="mt-5">
-        <Panel title="Queue entries">
+        <Panel title="Clients in the queue">
           {isLoading ? <SkeletonRows /> : null}
           {error ? <p className="p-4 text-sm text-destructive">Could not load the queue.</p> : null}
           <div className="overflow-x-auto">
@@ -368,7 +369,7 @@ function QueuePage() {
                 {!isLoading && entries.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                      No queue entries match.
+                      No client matches.
                     </td>
                   </tr>
                 ) : null}

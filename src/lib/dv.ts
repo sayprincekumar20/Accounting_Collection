@@ -1,4 +1,4 @@
-// Document Verification tab: types and calls to this dashboard's /api/dv-reviews routes
+// Document verification tab: types and calls to this dashboard's /api/dv-reviews routes
 // (which add the engine's API key server-side). The login is shared, so the reviewer's name
 // is typed once and remembered in this browser; it is sent with every decision.
 

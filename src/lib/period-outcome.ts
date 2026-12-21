@@ -10,7 +10,7 @@ export function clientOutcome(c: PeriodClient): string {
   if (c.escalated) return "Escalated to AR";
   if (c.picked_up) return "Call answered";
   if (c.replies > 0) return "Replied";
-  if (c.not_reached) return "Not reached by phone";
+  if (c.not_reached) return "Call not reached";
   if (c.texts_sent > 0) return "Texted, no answer yet";
   if (c.texts_failed > 0) return "Text failed";
   return "Not contacted yet";

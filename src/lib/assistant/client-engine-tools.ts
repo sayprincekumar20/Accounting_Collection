@@ -146,7 +146,7 @@ registerAction({
         note: locked
           ? "Sending is locked (OUTBOUND_ENABLED=false): nothing goes out until it is unlocked."
           : !contact.phone && !contact.email
-            ? "The client has no phone and no email in Zoho: fix it on Contacts to Fix."
+            ? "The client has no phone and no email in Zoho: fix it on Contacts to fix."
             : undefined,
       },
       summary: `why_not_contacted: ${name}`,

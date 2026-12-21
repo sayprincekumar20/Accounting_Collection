@@ -17,7 +17,7 @@ const TEXT_STATUSES: { value: StatusFilter; label: string }[] = [
 const VOICE_STATUSES: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All outcomes" },
   { value: "reached", label: "Reached (call connected)" },
-  { value: "not_reached", label: "Not reached" },
+  { value: "not_reached", label: "Call not reached" },
   { value: "promised", label: "Promise to pay" },
   { value: "escalated", label: "Escalated" },
 ];
@@ -34,6 +34,7 @@ export function LogFilterBar({
   hideStatus = false,
   hideSource = false,
   hideRange = false,
+  hideUntagged = false,
   rangeLabel,
   searchPlaceholder,
   children,
@@ -52,6 +53,8 @@ export function LogFilterBar({
   hideSource?: boolean | undefined;
   /** Hide the Period select (a page with its own date filter). */
   hideRange?: boolean | undefined;
+  /** Hide the "before 14 Oct" source choice (a page that only holds recent rows, like the Queue). */
+  hideUntagged?: boolean | undefined;
   /** Page-specific controls shown in the bar. */
   children?: ReactNode;
   /** What the period filters on, shown as the first option (e.g. "Any run date"). */
@@ -117,10 +120,10 @@ export function LogFilterBar({
           className={select}
         >
           <option value="all">All sources</option>
-          <option value="weekly">Weekly run (auto)</option>
-          <option value="cliq">Manual (dashboard / assistant)</option>
+          <option value="weekly">Automatic (weekly run)</option>
+          <option value="cliq">Manual (Contact now or assistant)</option>
           <option value="retry">Same-day retry</option>
-          <option value="untagged">Not tagged (before 14 Oct)</option>
+          {hideUntagged ? null : <option value="untagged">Older, no source (before 14 Oct)</option>}
         </select>
       )}
       <span className="ml-auto text-xs text-muted-foreground tabular-nums">

@@ -100,7 +100,7 @@ export function AppShell({
               activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
             >
               <FileCheck2 className="h-4 w-4" />
-              Document Verification
+              Document verification
             </Link>
           ) : null}
         </nav>
@@ -180,7 +180,7 @@ export function AppShell({
                 className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground"
                 activeProps={{ className: "bg-secondary text-secondary-foreground" }}
               >
-                Document Verification
+                Document verification
               </Link>
             ) : null}
           </nav>

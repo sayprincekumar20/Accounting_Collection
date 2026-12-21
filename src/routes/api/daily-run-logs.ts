@@ -90,7 +90,7 @@ export const Route = createFileRoute("/api/daily-run-logs")({
               ).length;
             const cycleConvos = convos.filter(inCycle);
             const cycleAlerts = escalations.filter((e) => inCycle(e) && !isSystemRow(e));
-            // Real escalations need AR action; "Not reached by phone" alerts are counted separately.
+            // Real escalations need AR action; "Call not reached" alerts are counted separately.
             const cycleEsc = cycleAlerts.filter((e) => !isNotReachedAlert(e["reason"]));
             const notReached = cycleAlerts.filter((e) => isNotReachedAlert(e["reason"]));
             return {

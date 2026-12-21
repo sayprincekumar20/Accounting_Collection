@@ -8,7 +8,7 @@ import { RequestDialog } from "@/components/verification/RequestDialog";
 import { day, dvRequest, EXPIRY_TONE, when, type ExpiryItem } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/expiry")({
-  head: () => ({ meta: [{ title: "Document Expiry | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Document Expiry | Document verification" }] }),
   component: ExpiryPage,
 });
 
@@ -59,7 +59,7 @@ function ExpiryPage() {
 
   return (
     <AppShell
-      title="Document Verification"
+      title="Document verification"
       subtitle="Expiry dates of the documents on each verified account (from its latest verification)"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

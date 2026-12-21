@@ -397,7 +397,7 @@ describe("structured summary of a reviewed sheet", () => {
   });
   it("groups blocked clients by reason, with the 'force' hint once and promise dates per client", () => {
     expect(text).toContain(
-      '- Already texted and called this cycle (ask me to "force" a repeat): Called Twice, Called Again',
+      '- Already texted and called this week (ask me to "force" a repeat): Called Twice, Called Again',
     );
     expect(text).toContain("- Payment promise: Promised Co (until 2026-11-16)");
     expect(text.match(/force/g)?.length).toBe(1);

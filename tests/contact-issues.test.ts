@@ -60,7 +60,7 @@ describe("typo email domains", () => {
     ])
       expect(emailDomainTypo(ok)).toBe("");
   });
-  it("a typo domain makes the email unusable (Contacts to Fix, reachability)", () => {
+  it("a typo domain makes the email unusable (Contacts to fix, reachability)", () => {
     const r = classifyContact({
       email: "SUNRICH123@GMAILLLL.COM",
       phone: "639173041524",

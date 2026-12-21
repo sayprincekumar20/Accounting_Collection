@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { recentWeeks } from "@/lib/cycle";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Loader2 } from "lucide-react";
 import { Panel } from "@/components/collections/Bits";
@@ -22,7 +23,7 @@ function Figures({ s, prev }: { s: PeriodSummary; prev?: PeriodSummary | undefin
     ["Texts sent", `${s.texts.sent}${s.texts.failed ? ` · ${s.texts.failed} failed` : ""}`],
     ["Fallback used", String(s.texts.fallback)],
     ["Calls", `${s.calls.placed} · picked up ${s.calls.picked_up}`],
-    ["Not reached", String(s.calls.not_reached)],
+    ["Calls not reached", String(s.calls.not_reached)],
     ["Replies", String(s.replies.total)],
     ["Promises", String(s.promises)],
     ["Escalations", String(s.escalations.opened)],
@@ -51,12 +52,6 @@ function Figures({ s, prev }: { s: PeriodSummary; prev?: PeriodSummary | undefin
 const shortDay = (ymd: string) =>
   new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", {
     weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-const monthDay = (ymd: string) =>
-  new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
@@ -94,32 +89,47 @@ export function PeriodReport({ kind }: { kind: Kind }) {
     (c) => !needle || c.client.toLowerCase().includes(needle),
   );
   const weekly = kind === "weekly";
+  const weeks = recentWeeks();
+  // The week holding the chosen date (the API accepts any day of the week).
+  const weekValue = weeks.find((w) => w.value <= date)?.value ?? weeks[0]!.value;
   return (
     <Panel
-      title={weekly ? "Weekly report (Monday to Sunday)" : "Daily report"}
+      title={weekly ? "Weekly report" : "Daily report"}
       description={
         weekly
-          ? "One Monday-to-Sunday week (Manila time), compared with the week before: only invoices the AR team approved count."
-          : "One day (Manila time): what the reminder engine did for the approved clients, and what came back."
+          ? "One week, Monday to Sunday, compared with the week before. Only invoices the AR team approved count."
+          : "One day: what was sent to the approved clients, and what came back."
       }
     >
       <div className="space-y-4 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            value={date}
-            max={manilaToday()}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
-            aria-label={weekly ? "Any day of the week" : "Day"}
-          />
-          <span className="text-xs text-muted-foreground">
-            {weekly
-              ? q.data?.week_start && q.data.week_end
-                ? `Week of ${monthDay(q.data.week_start)} – ${monthDay(q.data.week_end)}`
-                : "Pick any day of the week"
-              : shortDay(date)}
-          </span>
+          {weekly ? (
+            // A week is picked as a week (Monday to Sunday), never as a day (Prince, 21 Dec 2026).
+            <select
+              value={weekValue}
+              onChange={(e) => setDate(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
+              aria-label="Week"
+            >
+              {weeks.map((w) => (
+                <option key={w.value} value={w.value}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input
+                type="date"
+                value={date}
+                max={manilaToday()}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+                className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
+                aria-label="Day"
+              />
+              <span className="text-xs text-muted-foreground">{shortDay(date)}</span>
+            </>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -148,7 +158,6 @@ export function PeriodReport({ kind }: { kind: Kind }) {
         ) : q.data?.summary ? (
           <>
             <Figures s={q.data.summary} prev={weekly ? q.data.previous : undefined} />
-            {weekly && q.data.days?.length ? <DayByDay days={q.data.days} /> : null}
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
@@ -167,37 +176,6 @@ export function PeriodReport({ kind }: { kind: Kind }) {
         ) : null}
       </div>
     </Panel>
-  );
-}
-
-function DayByDay({ days }: { days: { date: string; summary: PeriodSummary }[] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-xs">
-        <thead className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-          <tr>
-            {["Day", "Texts", "Calls", "Answered", "Replies", "Promises", "Collected"].map((h) => (
-              <th key={h} className="px-2 py-1.5 font-semibold">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border tabular-nums">
-          {days.map((d) => (
-            <tr key={d.date}>
-              <td className="px-2 py-1.5 font-semibold">{shortDay(d.date)}</td>
-              <td className="px-2 py-1.5">{d.summary.texts.sent}</td>
-              <td className="px-2 py-1.5">{d.summary.calls.placed}</td>
-              <td className="px-2 py-1.5">{d.summary.calls.picked_up}</td>
-              <td className="px-2 py-1.5">{d.summary.replies.total}</td>
-              <td className="px-2 py-1.5">{d.summary.promises}</td>
-              <td className="px-2 py-1.5">{peso(d.summary.collected.amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

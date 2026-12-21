@@ -1,4 +1,4 @@
-// Data issues for the Contacts to Fix page: asks the backend's read-only data-quality check (duplicate accounts,
+// Data issues for the Contacts to fix page: asks the backend's read-only data-quality check (duplicate accounts,
 // spelling variants, split parents, bad numbers, shared contacts). Nothing here calls Zoho or changes anything.
 import { createFileRoute } from "@tanstack/react-router";
 import { coreFetch } from "@/lib/core-client";

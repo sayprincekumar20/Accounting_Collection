@@ -1,5 +1,5 @@
 // The side menu: six entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
-// tests/nav-groups.test.ts. Document Verification stays a separate entry and is not part of any group.
+// tests/nav-groups.test.ts. Document verification stays a separate entry and is not part of any group.
 
 export interface NavTab {
   label: string;
@@ -39,7 +39,7 @@ export const NAV_GROUPS: NavGroup[] = [
     to: "/clients",
     tabs: [
       { label: "Clients", to: "/clients" },
-      { label: "Contacts to Fix", to: "/contacts" },
+      { label: "Contacts to fix", to: "/contacts" },
     ],
     has: (p) => p === "/clients" || p.startsWith("/clients/") || p === "/contacts",
   },
@@ -85,7 +85,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "sales",
-    label: "Sales Orders",
+    label: "Sales orders",
     to: "/sales-orders",
     tabs: [],
     has: exact("/sales-orders"),
@@ -109,7 +109,7 @@ export function activeTab(
   return withSearch ?? here.find((t) => !t.search);
 }
 
-/** Which menu entries a login sees (Prince, 18 Dec): Sales only Document Verification; AR everything but it; the
+/** Which menu entries a login sees (Prince, 18 Dec): Sales only Document verification; AR everything but it; the
  * admin login, or a team not known yet, everything. The server enforces the same rules (auth.ts teamAllows). */
 export function menuFor(team: "admin" | "ar" | "sales" | undefined): {
   groups: NavGroup[];

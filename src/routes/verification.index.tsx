@@ -17,7 +17,7 @@ import {
 } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/")({
-  head: () => ({ meta: [{ title: "Document Verification | Rare Global Food Finance Hub" }] }),
+  head: () => ({ meta: [{ title: "Document verification | Rare Global Food Finance Hub" }] }),
   component: VerificationListPage,
 });
 
@@ -60,7 +60,7 @@ function VerificationListPage() {
 
   return (
     <AppShell
-      title="Document Verification"
+      title="Document verification"
       subtitle="Accounts checked with the Verify Account button in Zoho CRM that need a person's decision"
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >

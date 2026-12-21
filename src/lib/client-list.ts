@@ -86,7 +86,7 @@ export const STATUS_LABEL: Record<StatusKey, string> = {
   escalated: "Escalated",
   promise: "Paused · promise",
   failed: "Send failed",
-  awaiting: "Awaiting approval",
+  awaiting: "Pending approval",
   scheduled: "Scheduled",
   not_reached: "Couldn't reach by phone",
   reminded: "Reminded",
@@ -136,7 +136,7 @@ const PRIORITY: StatusKey[] = [
 
 const activeUntil = (v: string | undefined, today: string) => !!v && v.slice(0, 10) >= today;
 
-/** Where the client stands in this cycle's reminders, in one plain label. */
+/** Where the client stands in this week's reminders, in one plain label. */
 export function reminderStatus(
   c: ListClient,
   rows: QueueLite[],

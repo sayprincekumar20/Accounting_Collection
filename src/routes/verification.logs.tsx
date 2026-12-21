@@ -7,7 +7,7 @@ import { VerificationTabs } from "@/components/verification/VerificationTabs";
 import { dvRequest, when } from "@/lib/dv";
 
 export const Route = createFileRoute("/verification/logs")({
-  head: () => ({ meta: [{ title: "Logs | Document Verification" }] }),
+  head: () => ({ meta: [{ title: "Logs | Document verification" }] }),
   component: LogsPage,
 });
 
@@ -126,7 +126,7 @@ function LogsPage() {
 
   return (
     <AppShell
-      title="Document Verification"
+      title="Document verification"
       subtitle="Engine logs, service status and recent problems (kept 90 days)"
       actions={
         <RefreshButton

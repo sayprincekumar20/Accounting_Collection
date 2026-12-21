@@ -291,12 +291,12 @@ export function assessClient(c: MatchClient, a: AssessInput): Assessment {
     add(
       "already_contacted",
       "block",
-      'Already texted and called this cycle (ask the assistant to "force" a repeat)',
+      'Already texted and called this week (ask the assistant to "force" a repeat)',
     );
   else if (c.text_this_cycle)
-    add("partly_contacted", "info", "Text already sent this cycle; the call will still be placed");
+    add("partly_contacted", "info", "Text already sent this week; the call will still be placed");
   else if (c.call_this_cycle)
-    add("partly_contacted", "info", "Call already made this cycle; the text will still be sent");
+    add("partly_contacted", "info", "Call already made this week; the text will still be sent");
 
   if (ms(c.ar_handoff_until) > now)
     add("ar_handoff", "warn", `AR has taken over this client until ${day(c.ar_handoff_until)}`);
@@ -312,7 +312,7 @@ export function assessClient(c: MatchClient, a: AssessInput): Assessment {
       "info",
       `Sheet says ${peso(a.fileAmount)}, Zoho says ${peso(c.overdue)} overdue`,
     );
-  if (c.approved) add("approved", "info", "Approved this cycle");
+  if (c.approved) add("approved", "info", "Approved this week");
 
   const blocked = flags.some((f) => f.level === "block");
   const warned = flags.some((f) => f.level === "warn");
@@ -531,7 +531,7 @@ export function reviewSummaryText(sheet: string, rows: ReviewRow[]): string {
   }
   const blocked = rows.filter((r) => r.status === "blocked");
   if (blocked.length) {
-    // Group by reason: "Already texted and called this cycle: A, B, C".
+    // Group by reason: "Already texted and called this week: A, B, C".
     const groups = new Map<string, { force: boolean; names: string[] }>();
     for (const r of blocked) {
       for (const f of r.flags.filter((x) => x.level === "block")) {
@@ -842,6 +842,6 @@ export function contactabilityText(sheet: string, rows: ReviewRow[]): string {
     `**Sheet "${sheet}": ${new Set(problems.map((p) => p[0])).size} cannot be contacted as they are** · ${Math.max(0, ok)} OK`,
     "| Customer | Problem | What to do |\n|---|---|---|\n" +
       problems.map((p) => `| ${md(p[0])} | ${md(p[1])} | ${md(p[2])} |`).join("\n"),
-    "Payment promises, AR hand-offs and clients already contacted this cycle are not problems with the contact details: choose **Review and contact** to see them.",
+    "Payment promises, AR hand-offs and clients already contacted this week are not problems with the contact details: choose **Review and contact** to see them.",
   ].join("\n\n");
 }

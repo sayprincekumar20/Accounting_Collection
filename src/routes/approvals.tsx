@@ -1,4 +1,6 @@
 import { Lock } from "lucide-react";
+import { approvalWeek } from "@/lib/cycle";
+import { SectionsCard } from "@/components/collections/SectionsCard";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
@@ -33,7 +35,7 @@ interface Invoice {
   status: string;
   po: string;
   counter?: string;
-  /** Unticked at the last approval: not sent this cycle. */
+  /** Unticked at the last approval: not sent this week. */
   excluded?: boolean;
 }
 interface Item {
@@ -165,12 +167,8 @@ function ApprovalsPage() {
   const refreshTimes = all.map((i) => new Date(i.refreshed_at).getTime()).filter((t) => t > 0);
   const weeklyAt = refreshTimes.length ? Math.min(...refreshTimes) : 0;
   const refreshedSince = refreshTimes.filter((t) => t - weeklyAt > 3 * 3600000).length;
-  const manilaNow = new Date(Date.now() + 8 * 3600000);
-  const cycleStartMs = Date.UTC(
-    manilaNow.getUTCFullYear(),
-    manilaNow.getUTCMonth(),
-    manilaNow.getUTCDate() - ((manilaNow.getUTCDay() - 3 + 7) % 7),
-  );
+  // The Monday-to-Sunday week an approval made now counts for (next week on Saturday and Sunday).
+  const week = approvalWeek();
   const cycleDay = (ms: number) =>
     new Date(ms).toLocaleDateString("en-PH", {
       weekday: "short",
@@ -178,8 +176,9 @@ function ApprovalsPage() {
       day: "numeric",
       timeZone: "UTC",
     });
-  const pending = items.filter((i) => !i.approved);
-  const approved = items.filter((i) => i.approved);
+  // The cards count all three sections (Overdue, Current only, 5+ branches); hover shows the split.
+  const pending = [...items, ...multibranch].filter((i) => !i.approved);
+  const approved = [...items, ...multibranch].filter((i) => i.approved);
 
   const askName = () => {
     let who = name.trim();
@@ -204,7 +203,7 @@ function ApprovalsPage() {
     setMsg("");
     const ok = list.filter((i) => i.approved);
     if (!ok.length) {
-      setMsg("Select approved clients first (only clients approved this cycle can be contacted).");
+      setMsg("Select approved clients first (only clients approved this week can be contacted).");
       return;
     }
     const who = askName();
@@ -240,7 +239,7 @@ function ApprovalsPage() {
     }
   }
 
-  // INVOICE SELECTION: every invoice is ticked by default; unticked ones are not sent this cycle (statement,
+  // INVOICE SELECTION: every invoice is ticked by default; unticked ones are not sent this week (statement,
   // texts, email, Grace's call, AI replies). Starts from the saved selection; at least one invoice stays ticked.
   const [unticked, setUnticked] = useState<Record<string, Set<string>>>({});
   const savedUnticked = (i: Item) =>
@@ -265,7 +264,7 @@ function ApprovalsPage() {
     setUnticked((prev) => ({ ...prev, [i.client_id]: next }));
   };
   // 5+ BRANCHES: text and call stay locked unless Accounting unlocks the client. The unlock is saved together with
-  // the approval and ends with the cycle (the next cycle starts locked again).
+  // the approval and ends with the week (the next cycle starts locked again).
   const [unlockLocal, setUnlockLocal] = useState<Record<string, boolean>>({});
   const unlockedOf = (i: Item) => unlockLocal[i.client_id] ?? i.allow_multibranch === true;
   const sentAmount = (i: Item) =>
@@ -342,7 +341,7 @@ function ApprovalsPage() {
     <div className="mt-5">
       <Panel
         title={`5+ branches: PDF statement only (${multibranch.length})`}
-        description="Branches are counted by parent when Bill to parent is ticked in Zoho, otherwise per contact. PDF statement only by default. Text and call are locked: Accounting can unlock one client at a time as a special case (valid for this cycle only)."
+        description="Branches are counted by parent when Bill to parent is ticked in Zoho, otherwise per contact. PDF statement only by default. Text and call are locked: Accounting can unlock one client at a time as a special case (valid for this week only)."
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px] text-sm">
@@ -438,7 +437,7 @@ function ApprovalsPage() {
                               </button>
                             ) : (
                               <span className="text-[11px] text-muted-foreground">
-                                Approved this cycle by {i.approved_by || "Accounting"}
+                                Approved this week by {i.approved_by || "Accounting"}
                               </span>
                             )}
                             <button
@@ -475,7 +474,7 @@ function ApprovalsPage() {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `Unlock text and call for ${i.client_name}?\n\nSpecial case: the account has ${i.branch_count} branches. After you approve it, the reminder engine may text and call this client this cycle. The unlock ends with the cycle.`,
+                                    `Unlock text and call for ${i.client_name}?\n\nSpecial case: the account has ${i.branch_count} branches. After you approve it, the reminder engine may text and call this client this week. The unlock ends with the week.`,
                                   )
                                 )
                                   setUnlockLocal((p) => ({ ...p, [i.client_id]: true }));
@@ -521,8 +520,8 @@ function ApprovalsPage() {
   );
   return (
     <AppShell
-      title="Collection Approvals"
-      subtitle="Accounting approves which clients may be texted and called this week (Mon to Sun) · each is contacted on its preferred day, otherwise Wednesday to Friday"
+      title="Reminders"
+      subtitle="Approve: choose who is texted and called this week. Each client is contacted on their preferred day, otherwise Wednesday to Friday."
       actions={<RefreshButton isFetching={isFetching} onRefresh={() => refetch()} />}
     >
       {
@@ -530,7 +529,7 @@ function ApprovalsPage() {
           {weeklyAt ? (
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
               <span>
-                <span className="text-muted-foreground">Invoices from Zoho as of </span>
+                <span className="text-muted-foreground">Invoices from Zoho: </span>
                 <span className="font-semibold">
                   {new Date(weeklyAt).toLocaleString("en-PH", {
                     weekday: "short",
@@ -542,37 +541,36 @@ function ApprovalsPage() {
                 </span>
               </span>
               <span>
-                <span className="text-muted-foreground">This cycle: </span>
+                <span className="text-muted-foreground">Approvals made now count for: </span>
                 <span className="font-semibold">
-                  {cycleDay(cycleStartMs)} – {cycleDay(cycleStartMs + 6 * 86400000)}
+                  {cycleDay(week.startMs)} – {cycleDay(week.endMs)}
                 </span>
               </span>
               {refreshedSince ? (
                 <span className="text-muted-foreground">
-                  {refreshedSince} client(s) refreshed since (contacted, or on their collection day)
+                  {refreshedSince} {refreshedSince === 1 ? "client" : "clients"} updated since
+                  (contacted, or on their collection day)
                 </span>
               ) : null}
             </div>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard
+            <SectionsCard
               label="Pending approval"
-              value={String(pending.length)}
-              hint={peso(pending.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              list={pending}
               tone="primary"
               onClick={() => setStatus("PENDING")}
               active={status === "PENDING"}
             />
-            <StatCard
+            <SectionsCard
               label="Approved to contact"
-              value={String(approved.length)}
-              hint={peso(approved.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              list={approved}
               onClick={() => setStatus("APPROVED")}
               active={status === "APPROVED"}
             />
-            <StatCard
+            <SectionsCard
               label="All clients with unpaid invoices"
-              value={String(items.length)}
+              list={[...items, ...multibranch]}
               onClick={() => setStatus("ALL")}
               active={status === "ALL"}
             />
@@ -694,7 +692,7 @@ function ApprovalsPage() {
               ))}
               {kind === "CURRENT" ? (
                 <span className="self-center text-xs text-muted-foreground">
-                  Clients with invoices not yet due: decide whether to contact them this cycle.
+                  Clients with invoices not yet due: decide whether to contact them this week.
                 </span>
               ) : null}
             </div>
@@ -815,7 +813,7 @@ function ApprovalsPage() {
                                 <p className="mb-1">
                                   <a
                                     href="/contacts?tab=unreachable"
-                                    title="No email and no phone in Zoho: a reminder cannot be delivered. Fix it in Contacts to Fix."
+                                    title="No email and no phone in Zoho: a reminder cannot be delivered. Fix it in Contacts to fix."
                                     className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-destructive hover:underline"
                                   >
                                     No contact: cannot be reached
@@ -879,7 +877,7 @@ function ApprovalsPage() {
                                     <p className="mt-1 text-[11px] text-muted-foreground">
                                       Approved last cycle
                                       {i.approved_by ? ` by ${i.approved_by}` : ""}: approve again
-                                      for this cycle
+                                      for this week
                                     </p>
                                   ) : null}
                                   <CycleStatus i={i} />
@@ -968,7 +966,7 @@ function CycleStatus({ i }: { i: Item }) {
     "No answer": "text-destructive",
   };
   if (!i.text_this_cycle && !i.call_this_cycle)
-    return <p className="mt-1 text-[11px] text-muted-foreground">Not contacted yet this cycle</p>;
+    return <p className="mt-1 text-[11px] text-muted-foreground">Not contacted yet this week</p>;
   return (
     <div className="mt-1 space-y-0.5 text-[11px]">
       {i.text_this_cycle ? (
@@ -978,7 +976,7 @@ function CycleStatus({ i }: { i: Item }) {
           <span className="text-muted-foreground"> · {i.last_text_source}</span>
         </p>
       ) : (
-        <p className="text-muted-foreground">No text this cycle</p>
+        <p className="text-muted-foreground">No text this week</p>
       )}
       {i.call_this_cycle ? (
         <p>
@@ -995,7 +993,7 @@ function CycleStatus({ i }: { i: Item }) {
           <span className="text-muted-foreground"> · {i.last_call_source}</span>
         </p>
       ) : (
-        <p className="text-muted-foreground">Not called this cycle</p>
+        <p className="text-muted-foreground">Not called this week</p>
       )}
     </div>
   );

@@ -140,7 +140,7 @@ describe("computeInsights (mock data)", () => {
     expect(r.escalations.find((e) => e.type === "Paid claim")).toMatchObject({ open: 1 });
     expect(r.escalations.reduce((t, e) => t + e.open + e.in_progress + e.done, 0)).toBe(1);
   });
-  it("contact funnel this cycle", () => {
+  it("contact funnel this week", () => {
     expect(r.funnel.map((f) => f.clients)).toEqual([1, 1, 0, 1, 1, 1]); // nobody replied in writing
   });
   it("top overdue sorted by overdue amount", () => {

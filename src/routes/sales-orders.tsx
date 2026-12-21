@@ -14,12 +14,12 @@ import {
 import { getHandlerName, storedHandlerName } from "@/lib/handler-name";
 import { canDo, pesos, salesDate, STATUS_LABEL } from "@/lib/sales-format";
 
-// Sales Orders on AR hold, from the RGF Sales Platform (salesplatform.rareglobalfood.com), laid out like its own
-// Sales Orders page: the list on the left (On hold (AR) by default), the order on the right. The AR team can do two
+// Sales orders on AR hold, from the RGF Sales Platform (salesplatform.rareglobalfood.com), laid out like its own
+// Sales orders page: the list on the left (On hold (AR) by default), the order on the right. The AR team can do two
 // things here: Release a held order (with a reason) or Re-check its balance; both are written back to the Sales
 // Platform under the person's name. Edit, confirm and void stay in the Sales Platform.
 export const Route = createFileRoute("/sales-orders")({
-  head: () => ({ meta: [{ title: "Sales Orders | Rare Global Food Finance Hub" }] }),
+  head: () => ({ meta: [{ title: "Sales orders | Rare Global Food Finance Hub" }] }),
   component: SalesOrdersPage,
 });
 
@@ -123,7 +123,7 @@ function SalesOrdersPage() {
 
   if (list.data?.configured === false)
     return (
-      <AppShell title="Sales Orders" subtitle="From the RGF Sales Platform">
+      <AppShell title="Sales orders" subtitle="From the RGF Sales Platform">
         <section className="surface-card p-6">
           <h2 className="text-base font-bold">The Sales Platform is not connected yet</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -137,7 +137,7 @@ function SalesOrdersPage() {
 
   return (
     <AppShell
-      title="Sales Orders"
+      title="Sales orders"
       subtitle="From the RGF Sales Platform · AR releases held orders or re-checks the balance"
       actions={<RefreshButton isFetching={list.isFetching} onRefresh={() => list.refetch()} />}
     >

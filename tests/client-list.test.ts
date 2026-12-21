@@ -55,12 +55,12 @@ describe("formatting", () => {
 });
 
 describe("reminderStatus", () => {
-  it("one plain word for where the client stands this cycle", () => {
+  it("one plain word for where the client stands this week", () => {
     const k = (rows: { queue_status: string }[], extra: Partial<ListClient> = {}) =>
       reminderStatus(c(extra), rows, TODAY).label;
     expect(k([])).toBe("Not queued");
     expect(k([{ queue_status: "WAITING_APPROVAL" }, { queue_status: "WAITING_APPROVAL" }])).toBe(
-      "Awaiting approval",
+      "Pending approval",
     );
     expect(k([{ queue_status: "PENDING" }])).toBe("Scheduled");
     expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_NOT_REACHED" }])).toBe(

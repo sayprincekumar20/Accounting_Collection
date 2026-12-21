@@ -368,7 +368,7 @@ describe("cycleStart (reminder week = Monday 00:00 to Sunday 23:59 Manila)", asy
   });
 });
 
-describe("Collection Approvals: approval valid for one cycle, contact status this cycle", () => {
+describe("Collection Approvals: approval valid for one cycle, contact status this week", () => {
   const LOGS = "a32Z5oGcNi0xzefb";
   it("an approval from a previous cycle is expired (Pending again)", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [client("Old Co___o@x.co")];
@@ -383,7 +383,7 @@ describe("Collection Approvals: approval valid for one cycle, contact status thi
     const item = (await (await call("contact-approvals", "GET")).json()).items[0];
     expect(item).toMatchObject({ approved: false, approval_expired: true, approved_by: "Maria" });
   });
-  it("shows the text and call of this cycle", async () => {
+  it("shows the text and call of this week", async () => {
     const now = new Date().toISOString();
     tables["rJpqXxmxhqJnlLrJ"] = [client("Busy Co___b@x.co")];
     tables["3IvKKI4AwrBlDeOo"] = [{ company_key: "busy co", approved: true, approved_at: now }];
@@ -413,7 +413,7 @@ describe("Collection Approvals: approval valid for one cycle, contact status thi
       last_text_source: "/call · Juan",
     });
   });
-  it("a client contacted only in an earlier cycle shows as not contacted this cycle", async () => {
+  it("a client contacted only in an earlier cycle shows as not contacted this week", async () => {
     tables["rJpqXxmxhqJnlLrJ"] = [client("Quiet Co___q@x.co")];
     tables[LOGS] = [
       {
@@ -628,7 +628,7 @@ describe("GET /api/notifications (system messages formerly posted to Cliq)", () 
       message: string;
     }[];
     expect(items.map((i) => i.id)).toEqual(["f", "e", "b", "a"]);
-    expect(items.map((i) => i.kind)).toEqual(["Error", "Error", "Cycle close-out", "/call result"]);
+    expect(items.map((i) => i.kind)).toEqual(["Error", "Error", "Week close-out", "/call result"]);
     expect(items[3]!.message).toContain("MANUAL RUN FINISHED");
   });
 });
@@ -867,7 +867,7 @@ describe("Escalations module: status changes are recorded in the issue's history
   });
 });
 
-describe("GET /api/clients-list: reachability (same rule as Contacts to Fix)", () => {
+describe("GET /api/clients-list: reachability (same rule as Contacts to fix)", () => {
   it("a bounced or placeholder email is not 'reachable by email'; an invalid phone is not 'by phone'", async () => {
     tables[CLIENTS] = [
       client("Bounced___a@b.co", { email: "a@b.co", phone: "639170000000" }),

@@ -89,7 +89,7 @@ afterEach(() => cleanup());
 const mount = () =>
   render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Page)));
 
-describe("Contacts to Fix (redesigned)", () => {
+describe("Contacts to fix (redesigned)", () => {
   it("tabs with counts and a one-line summary", async () => {
     mount();
     await screen.findByText("Client 28");

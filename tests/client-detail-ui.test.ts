@@ -122,9 +122,9 @@ describe("Client page", () => {
     expect(within(side).getByText("Net 15")).toBeTruthy();
     expect(within(side).getByText("Not on file")).toBeTruthy();
     expect(within(side).getByRole("link", { name: "Add email" })).toBeTruthy();
-    expect(within(side).getByText("Awaiting approval")).toBeTruthy();
+    expect(within(side).getByText("Pending approval")).toBeTruthy();
     expect(within(side).queryByText(/₱0\.00/)).toBeNull();
-    expect(screen.getByText("Not approved this cycle")).toBeTruthy();
+    expect(screen.getByText("Not approved this week")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Contact" })).toBeTruthy();
   });
 });

@@ -22,7 +22,7 @@ const items = [
   {
     id: "SYSTEM___cycle-1",
     at: "2026-11-17T23:59:00+08:00",
-    kind: "Cycle close-out",
+    kind: "Week close-out",
     title: "Weekly cycle",
     summary: "Cycle closed",
     message: "",

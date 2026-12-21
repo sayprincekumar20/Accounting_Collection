@@ -1,4 +1,4 @@
-// Display helpers for the Sales Orders page. Pure: unit-tested in tests/sales-proxy.test.ts.
+// Display helpers for the Sales orders page. Pure: unit-tested in tests/sales-proxy.test.ts.
 
 export const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",

@@ -89,7 +89,7 @@ export const Route = createFileRoute("/api/client-timeline")({
               kind: notReached ? "failure" : "escalation",
               channel: s(e["channel"]).toUpperCase(),
               title: notReached
-                ? "Not reached by phone"
+                ? "Call not reached"
                 : `Escalated to AR${s(e["status"]) ? " · " + s(e["status"]).replace("_", " ") : ""}`,
               detail: s(e["reason"]) + (s(e["ar_note"]) ? `\nAR note: ${s(e["ar_note"])}` : ""),
               ref: s(e["ref"]),

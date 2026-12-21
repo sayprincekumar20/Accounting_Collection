@@ -96,7 +96,7 @@ describe("AssistantHome: morning brief", () => {
   it("shows who is due today, calls not reached, new escalations and replies waiting", () => {
     const html = render({ data: { ...data, brief } });
     expect(html).toContain("Today&#x27;s brief");
-    for (const t of ["Due today", "Today Co", "Not reached by Grace", "Hard To Reach", "New escalations", "New Case", "Replies to review", ">2<"])
+    for (const t of ["Due today", "Today Co", "Call not reached", "Hard To Reach", "New escalations", "New Case", "Replies to review", ">2<"])
       expect(html).toContain(t);
   }); // prettier-ignore
   it("is not shown while the reminder engine is not on the backend", () => {

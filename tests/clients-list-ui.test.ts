@@ -98,7 +98,7 @@ describe("Clients list", () => {
     expect(within(strip).getByRole("button", { name: /90\+ days/ }).textContent).toContain(
       "1 client",
     );
-    expect(within(strip).getByRole("button", { name: /Awaiting approval/ }).textContent).toContain(
+    expect(within(strip).getByRole("button", { name: /Pending approval/ }).textContent).toContain(
       "1",
     );
     expect(within(strip).getByRole("button", { name: /No contact channel/ }).textContent).toContain(
@@ -118,10 +118,10 @@ describe("Clients list", () => {
   it("a total filters the list, shows as a removable chip, and Clear all resets", async () => {
     show();
     await screen.findAllByText("Small Late");
-    fireEvent.click(screen.getByRole("button", { name: /Awaiting approval/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Pending approval/ }));
     expect(names()).toEqual(["Big Recent"]);
     expect(window.location.search).toContain("status=awaiting");
-    fireEvent.click(screen.getByRole("button", { name: "Remove filter: Awaiting approval" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter: Pending approval" }));
     expect(names()).toHaveLength(4);
   });
   it("opens with the filters in the address and says why a row matched", async () => {
@@ -142,7 +142,7 @@ describe("Clients list", () => {
     show();
     await screen.findAllByText("Small Late");
     const big = screen.getAllByTestId("client-row")[2]!;
-    expect(within(big).getByText("Awaiting approval")).toBeTruthy();
+    expect(within(big).getByText("Pending approval")).toBeTruthy();
     expect(within(big).getByText("5 days overdue")).toBeTruthy();
     expect(within(big).getByText("₱2,144,317.76")).toBeTruthy();
     expect(within(big).getByText("SMS")).toBeTruthy();

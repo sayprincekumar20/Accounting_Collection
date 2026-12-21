@@ -7,7 +7,7 @@ import { ESCALATION_TYPES, escalationAgeHours, escalationType } from "@/lib/esca
 import { isSystemRow } from "@/lib/escalation-alerts";
 
 // AR management summary for the Overview page: aging with the promised part, promise pipeline,
-// escalations by type, this cycle's contact funnel and the top overdue clients.
+// escalations by type, this week's contact funnel and the top overdue clients.
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const n = (v: unknown) => Number(v) || 0;
@@ -199,7 +199,7 @@ export function computeInsights(
   }
   const avgResolveHours = avg([...resolveHours.values()].flat());
 
-  // contact funnel this cycle
+  // contact funnel this week
   const cs = cycleStart(new Date(now)).getTime();
   // Approved this week: each company's newest approval, with the invoices AR unticked.
   const approvedRows = new Map<string, Row>();
@@ -338,7 +338,7 @@ export const Route = createFileRoute("/api/insights")({
             fetchAllDataTableRows<Row>("JyGFOqTqI3QXHJbb").catch(() => [] as Row[]),
             fetchAllDataTableRows<Row>("ANfkZZDIrDuC4RjK").catch(() => [] as Row[]),
             fetchAllDataTableRows<Row>("3IvKKI4AwrBlDeOo").catch(() => [] as Row[]),
-            // the funnel only uses this cycle: last 60 days are enough
+            // the funnel only uses this week: last 60 days are enough
             fetchAllDataTableRows<Row>("a32Z5oGcNi0xzefb", RECENT_60_DAYS).catch(() => [] as Row[]),
             fetchAllDataTableRows<Row>("2WtfkEaHiBSzgItW", RECENT_60_DAYS).catch(() => [] as Row[]),
           ]);

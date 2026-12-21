@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { salesAction, salesView } from "@/lib/sales-proxy";
 
-// The Sales Orders page: views of the RGF Sales Module and the two AR actions (release, re-check balance) through
+// The Sales orders page: views of the RGF Sales Module and the two AR actions (release, re-check balance) through
 // the backend. See lib/sales-proxy.ts.
 export const Route = createFileRoute("/api/sales")({
   server: {

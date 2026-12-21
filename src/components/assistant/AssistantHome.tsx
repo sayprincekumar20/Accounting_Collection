@@ -262,7 +262,7 @@ function Brief({
           })) ?? null,
         )}
         {section(
-          "Not reached by Grace",
+          "Call not reached",
           brief.not_reached?.length ?? null,
           "Which clients could Grace not reach this week, and why?",
           brief.not_reached?.map((c, i) => ({

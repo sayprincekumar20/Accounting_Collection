@@ -43,7 +43,7 @@ interface WorkItem {
   handled_at?: string;
   message?: string;
   type?: string;
-  /** Automatic "Not reached by phone" alert (no client message, nothing to answer). */
+  /** Automatic "Call not reached" alert (no client message, nothing to answer). */
   automatic?: boolean;
 }
 interface PromiseItem {
@@ -225,7 +225,7 @@ function ClientContext({ snap }: { snap: Snapshot }) {
         <span
           className={`rounded-full px-2 py-0.5 font-semibold ${snap.approved_this_cycle ? "bg-success/12 text-success" : "bg-warning/15 text-warning"}`}
         >
-          {snap.approved_this_cycle ? "Approved this cycle" : "Not approved this cycle"}
+          {snap.approved_this_cycle ? "Approved this week" : "Not approved this week"}
         </span>
         {snap.promise ? (
           <span className="rounded-full bg-success/12 px-2 py-0.5 font-semibold text-success">
@@ -329,7 +329,7 @@ export function EscalationBadge({
   const mine = (data ?? [])
     .filter((e) => companyKey(e.client_id) === k)
     .sort((a, b) => String(b.recorded_at ?? "").localeCompare(String(a.recorded_at ?? "")));
-  // Escalations = raised by the client. "Not reached by phone" (call + retry unanswered) is listed apart.
+  // Escalations = raised by the client. "Call not reached" (call + retry unanswered) is listed apart.
   const realEsc = mine.filter((e) => !e.automatic);
   const notReached = mine.filter((e) => e.automatic);
 
@@ -523,7 +523,7 @@ export function EscalationBadge({
           </ul>
           {notReached.length ? (
             <div className="mt-4 rounded-xl border border-border p-3">
-              <p className="text-xs font-semibold">Not reached by phone (not an escalation)</p>
+              <p className="text-xs font-semibold">Call not reached (not an escalation)</p>
               <p className="text-[11px] text-muted-foreground">
                 Grace called and the automatic retry also went unanswered. The client did not ask
                 anything, so this is not an escalation. Use Call again above, or another channel.

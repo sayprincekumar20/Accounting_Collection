@@ -19,7 +19,7 @@ export function kindOf(r: Row): string {
   const ch = s(r["channel"]).toUpperCase();
   if (ch === "VOICE_CALLBACK") return "Callback";
   if (id.includes("manual-run")) return "/call result";
-  if (id.includes("cycle-close-out")) return "Cycle close-out";
+  if (id.includes("cycle-close-out")) return "Week close-out";
   if (/error|failed|crash/i.test(s(r["reason"]) + " " + s(r["message"]))) return "Error";
   return "System";
 }

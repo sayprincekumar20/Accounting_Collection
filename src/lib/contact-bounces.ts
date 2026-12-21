@@ -1,4 +1,4 @@
-// Contacts to Fix: clients whose reminder email bounced. The bounces are recorded by the n8n workflow
+// Contacts to fix: clients whose reminder email bounced. The bounces are recorded by the n8n workflow
 // 18_Email_Bounce_Watcher (table email_bounces). A bounce only counts while the client's CURRENT email is still the
 // address that bounced, so the entry disappears by itself once the address is corrected in Zoho.
 type Row = Record<string, unknown>;
@@ -18,7 +18,7 @@ export function latestBounces(rows: Row[], now = Date.now(), days = 60): Map<str
   return out;
 }
 
-/** The "Contacts to Fix" issue text for a client, or null when its current email is not the one that bounced. */
+/** The "Contacts to fix" issue text for a client, or null when its current email is not the one that bounced. */
 export function bounceIssue(email: string, bounce: Row | undefined): string | null {
   if (!bounce) return null;
   const addr = s(bounce["address"]).trim().toLowerCase();
