@@ -118,8 +118,12 @@ async def zoho_books(
         raise HTTPException(status_code=422, detail=f"unknown module: {module[:40]}")
     # Small body {module, id, modified}, or Zoho's "Default Payload" (the whole record, e.g. {"bill": {...}}): only
     # the id and the modified time are taken from it, the record itself is read fresh from Zoho later.
-    nested = params.get(SINGLE_KEY[module]) if isinstance(params.get(SINGLE_KEY[module]), dict) else {}
     id_field = SPECS[module].id_field
+    nested = params.get(SINGLE_KEY[module]) if isinstance(params.get(SINGLE_KEY[module]), dict) else {}
+    if (
+        not nested
+    ):  # the Default Payload's top-level key may differ: take the object that carries the id field
+        nested = next((v for v in params.values() if isinstance(v, dict) and v.get(id_field)), {})
     zoho_id = str(params.get("id") or params.get(id_field) or nested.get(id_field) or "").strip()
     modified = str(
         params.get("modified") or params.get("last_modified_time") or nested.get("last_modified_time") or ""

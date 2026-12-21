@@ -251,3 +251,12 @@ def test_zohos_default_payload_works_with_the_module_in_the_url(hook, db):
     e = db.scalar(select(Event))
     assert (e.module, e.zoho_id, e.zoho_modified) == ("bills", "B55", "2026-12-21T11:00:00+0800")
     assert "total" not in json.dumps(e.payload)  # the record itself is not kept from the webhook
+
+
+def test_a_default_payload_under_another_key_is_still_understood(hook, db):
+    r = hook.post(
+        URL + "?module=vendor_payments",
+        json={"vendor_payment": {"payment_id": "P9", "last_modified_time": "t"}},
+        headers=HDR,
+    )
+    assert r.status_code == 200 and db.scalar(select(Event.zoho_id)) == "P9"
