@@ -1,0 +1,133 @@
+"""Initial import of one module from Zoho Books: resumable and idempotent.
+
+- Page by page (200 records). After each page the records and the checkpoint (next page) are committed together, so a
+  restart continues from the last saved page and never saves a page twice.
+- Each record is saved with `upsert` (unique on organisation + Zoho id, newer-wins), so running it again only updates
+  what changed.
+- Runs as `routine` budget: stops cleanly when the shared gate says the day's routine share is used up, and continues
+  on the next run.
+"""
+
+import datetime as dt
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.models import SyncRun, SyncState
+from app.sync.common import id_map, ts, upsert
+from app.sync.reference import SPECS, Ctx, Spec
+from app.zoho_books import ZohoBooksClient, ZohoBooksError
+
+LINKS = {"accounts": "accounts", "taxes": "taxes", "vendors": "vendors"}
+
+
+def _state(session: Session, module: str) -> SyncState:
+    st = session.get(SyncState, module, with_for_update=True)
+    if st is None:
+        st = SyncState(module=module, import_status="pending", import_cursor={}, records_total=0)
+        session.add(st)
+        session.flush()
+    return st
+
+
+def _links(session: Session, org: str) -> dict[str, dict[str, int]]:
+    out = {}
+    for name in LINKS:
+        out[name] = id_map(session, SPECS[name].model, org)
+    return out
+
+
+def import_module(
+    session: Session,
+    client: ZohoBooksClient,
+    module: str,
+    org: str,
+    actor: str,
+    restart: bool = False,
+    max_pages: int | None = None,
+    priority: str = "routine",
+) -> dict[str, Any]:
+    spec: Spec = SPECS[module]
+    now = dt.datetime.now(dt.UTC)
+    st = _state(session, module)
+    if restart or st.import_status == "done":
+        st.import_cursor = {}
+    st.import_status, st.last_error = "running", None
+    run = SyncRun(kind="import", module=module, status="running")
+    session.add(run)
+    session.commit()
+
+    start_page = int((st.import_cursor or {}).get("page", 1))
+    counts = {"created": 0, "updated": 0, "unchanged": 0}
+    errors: list[dict[str, Any]] = []
+    pages_done = 0
+    calls_before = client.calls
+    finished = False
+    try:
+        params = {**spec.params}
+        if spec.paged:
+            params["page"] = start_page
+            pages = client.pages(spec.path, spec.list_key, params, priority)
+        else:
+            pages = iter([(1, client.get(spec.path, params, priority).get(spec.list_key, []))])
+        for page, records in pages:
+            ctx = Ctx(session=session, org=org, now=now, links=_links(session, org))
+            st = _state(session, module)
+            for rec in records:
+                zid = str(rec.get(spec.id_field) or "")
+                if not zid:
+                    errors.append({"page": page, "error": f"record without {spec.id_field}"})
+                    continue
+                full = rec
+                if spec.detail_key:
+                    full = {
+                        **rec,
+                        **client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {}),
+                    }
+                modified = ts(full.get("last_modified_time"))
+                state, row = upsert(
+                    session, spec.model, org, zid, modified, spec.fields(full, ctx), full, now
+                )
+                counts[state] += 1
+                if spec.children and state != "unchanged":
+                    spec.children(ctx, row, full)
+                if modified and (st.last_modified_seen is None or modified > st.last_modified_seen):
+                    st.last_modified_seen = modified
+            st.import_cursor = {"page": page + 1}
+            session.commit()  # this page's records and its checkpoint, together
+            pages_done += 1
+            if max_pages and pages_done >= max_pages:
+                break
+        else:
+            finished = True
+    except ZohoBooksError as exc:
+        session.rollback()
+        budget = str(exc).startswith("Zoho budget")
+        errors.append({"error": str(exc)[:300], "budget": budget})
+
+    st = _state(session, module)
+    st.records_total = session.query(spec.model).filter(spec.model.zoho_org_id == org).count()
+    if finished:
+        st.import_status, st.import_cursor = "done", {}
+    else:
+        # A used-up daily budget is a pause (continue tomorrow), not a failure.
+        st.import_status = "failed" if errors and not errors[-1].get("budget") else "paused"
+        st.last_error = errors[-1]["error"] if errors else None
+    run = session.get(SyncRun, run.id)
+    run.status = st.import_status
+    run.finished_at = dt.datetime.now(dt.UTC)
+    run.calls_used = client.calls - calls_before
+    run.created, run.updated, run.unchanged = counts["created"], counts["updated"], counts["unchanged"]
+    run.errors = errors[:50]
+    audit.record(
+        session,
+        actor=actor,
+        action="purchases.import",
+        subject_type="module",
+        subject_id=module,
+        detail={**counts, "status": st.import_status, "calls": run.calls_used, "pages": pages_done},
+    )
+    session.commit()
+    return {"module": module, "status": st.import_status, "pages": pages_done, "calls": run.calls_used, **counts,
+            "records_total": st.records_total, "errors": errors[:5]}  # fmt: skip

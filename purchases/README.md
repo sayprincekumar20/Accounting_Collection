@@ -12,7 +12,8 @@ project doc `claude/purchases-module-design.md` (v4). Tables: `core/docs/DATABAS
 | Read-only Zoho Books client, through the shared Zoho gate | `app/zoho_books.py`, `app/gate.py` | built |
 | Shared gate (copy of `core/app/zoho_gate.py`, kept identical by a test) | `app/zoho_gate.py` | built |
 | Health, sync status | `/health/live`, `/health/ready`, `GET /v1/purchases/sync/status` | built |
-| Import, webhooks, nightly / weekly runs, pages | | next steps |
+| Import of reference data and vendors (resumable, idempotent, newer-wins, bank numbers masked) | `app/sync/`, `app/tools/sync.py` | built |
+| Import of the eight document modules, webhooks, nightly / weekly runs, pages | | next steps |
 
 ## Settings (Dokploy > Environment)
 
@@ -27,6 +28,19 @@ project doc `claude/purchases-module-design.md` (v4). Tables: `core/docs/DATABAS
 
 Zoho scopes (read only): `ZohoBooks.contacts.READ,ZohoBooks.settings.READ,ZohoBooks.accountants.READ,ZohoBooks.purchaseorders.READ,ZohoBooks.bills.READ,ZohoBooks.expenses.READ,ZohoBooks.vendorpayments.READ,ZohoBooks.debitnotes.READ`
 (check the exact names in the Zoho API console when generating the code).
+
+## Running the import (Dokploy > rgf-purchases > api container > Open Terminal)
+
+```
+python -m app.tools.sync import accounts --by "YOUR NAME" --max-pages 1   # a small first try
+python -m app.tools.sync import reference --by "YOUR NAME"                # accounts, taxes, terms, currencies, items, vendors
+python -m app.tools.sync status                                           # today's Zoho calls (shared gate)
+```
+
+Each line printed is one module: `status` is `done`, `paused` (stopped by `--max-pages` or the day's routine budget:
+run it again later, it continues where it stopped) or `failed` (see `errors`; run it again after fixing).
+Vendors cost one extra Zoho call per vendor (its contacts, addresses and bank accounts come from the detail).
+`GET /v1/purchases/sync/status` shows the same per module.
 
 ## Checks
 
