@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.sync.importer import _links
-from app.sync.reference import SPECS, Ctx
+from app.sync.reference import Ctx
+from app.sync.specs import SPECS
 
 
 def remap_module(session: Session, module: str, org: str, actor: str, batch: int = 500) -> dict[str, Any]:
@@ -37,8 +38,11 @@ def remap_module(session: Session, module: str, org: str, actor: str, batch: int
                 for k, v in diff.items():
                     setattr(row, k, v)
                 changed += 1
+            if spec.children and spec.detail_key and module != "vendors":
+                spec.children(ctx, row, row.raw or {})  # lines and allocations, rebuilt from stored data
             last_id = row.id
         session.commit()
+        ctx.links = _links(session, org)
     audit.record(session, actor=actor, action="purchases.remap", subject_type="module", subject_id=module,
                  detail={"rows": seen, "changed": changed})  # fmt: skip
     session.commit()

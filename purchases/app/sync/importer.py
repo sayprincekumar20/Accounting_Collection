@@ -11,15 +11,15 @@
 import datetime as dt
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.models import SyncRun, SyncState
-from app.sync.common import id_map, ts, upsert
-from app.sync.reference import SPECS, Ctx, Spec
+from app.sync.common import day, id_map, ts, upsert
+from app.sync.reference import Ctx
+from app.sync.specs import LINK_TARGETS, SPECS, Spec
 from app.zoho_books import ZohoBooksClient, ZohoBooksError
-
-LINKS = {"accounts": "accounts", "taxes": "taxes", "vendors": "vendors"}
 
 
 def records_at(body: dict[str, Any], key: str) -> list[dict[str, Any]]:
@@ -41,7 +41,7 @@ def _state(session: Session, module: str) -> SyncState:
 
 def _links(session: Session, org: str) -> dict[str, dict[str, int]]:
     out = {}
-    for name in LINKS:
+    for name in LINK_TARGETS:
         out[name] = id_map(session, SPECS[name].model, org)
     return out
 
@@ -55,6 +55,7 @@ def import_module(
     restart: bool = False,
     max_pages: int | None = None,
     priority: str = "routine",
+    since: dt.date | None = None,
 ) -> dict[str, Any]:
     spec: Spec = SPECS[module]
     now = dt.datetime.now(dt.UTC)
@@ -72,6 +73,7 @@ def import_module(
     pages_done = 0
     calls_before = client.calls
     finished = False
+    since_reached = False
     try:
         params = {**spec.params}
         if spec.paged:
@@ -87,12 +89,21 @@ def import_module(
                 if not zid:
                     errors.append({"page": page, "error": f"record without {spec.id_field}"})
                     continue
+                listed = ts(rec.get("last_modified_time"))
+                if spec.detail_key and listed is not None:
+                    # Already stored at the same or a newer version: no detail call (saves Zoho calls on re-runs).
+                    stored = session.scalar(
+                        select(spec.model.zoho_last_modified).where(
+                            spec.model.zoho_org_id == org, spec.model.zoho_id == zid
+                        )
+                    )
+                    if stored is not None and stored >= listed:
+                        counts["unchanged"] += 1
+                        continue
                 full = rec
                 if spec.detail_key:
-                    full = {
-                        **rec,
-                        **client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {}),
-                    }
+                    detail = client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {})
+                    full = {**rec, **detail}
                 modified = ts(full.get("last_modified_time"))
                 state, row = upsert(
                     session, spec.model, org, zid, modified, spec.fields(full, ctx), full, now
@@ -106,6 +117,10 @@ def import_module(
             session.commit()  # this page's records and its checkpoint, together
             pages_done += 1
             if max_pages and pages_done >= max_pages:
+                break
+            dates = [d for d in (day(r.get("date")) for r in records) if d]
+            if since and dates and max(dates) < since:  # newest first: everything after this page is older
+                since_reached = True
                 break
         else:
             finished = True
@@ -137,5 +152,8 @@ def import_module(
         detail={**counts, "status": st.import_status, "calls": run.calls_used, "pages": pages_done},
     )
     session.commit()
-    return {"module": module, "status": st.import_status, "pages": pages_done, "calls": run.calls_used, **counts,
-            "records_total": st.records_total, "errors": errors[:5]}  # fmt: skip
+    out = {"module": module, "status": st.import_status, "pages": pages_done, "calls": run.calls_used, **counts,
+           "records_total": st.records_total, "errors": errors[:5]}  # fmt: skip
+    if since_reached:
+        out["note"] = f"stopped at documents older than {since}: run again without --since for older history"
+    return out
