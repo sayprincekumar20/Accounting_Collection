@@ -22,6 +22,14 @@ from app.zoho_books import ZohoBooksClient, ZohoBooksError
 LINKS = {"accounts": "accounts", "taxes": "taxes", "vendors": "vendors"}
 
 
+def records_at(body: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    """The records in a Zoho answer; `key` may be a dotted path such as data.payment_terms."""
+    cur: Any = body
+    for part in key.split("."):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    return cur if isinstance(cur, list) else []
+
+
 def _state(session: Session, module: str) -> SyncState:
     st = session.get(SyncState, module, with_for_update=True)
     if st is None:
@@ -70,12 +78,12 @@ def import_module(
             params["page"] = start_page
             pages = client.pages(spec.path, spec.list_key, params, priority)
         else:
-            pages = iter([(1, client.get(spec.path, params, priority).get(spec.list_key, []))])
+            pages = iter([(1, records_at(client.get(spec.path, params, priority), spec.list_key))])
         for page, records in pages:
             ctx = Ctx(session=session, org=org, now=now, links=_links(session, org))
             st = _state(session, module)
             for rec in records:
-                zid = str(rec.get(spec.id_field) or "")
+                zid = spec.id_of(rec) if spec.id_of else str(rec.get(spec.id_field) or "")
                 if not zid:
                     errors.append({"page": page, "error": f"record without {spec.id_field}"})
                     continue
