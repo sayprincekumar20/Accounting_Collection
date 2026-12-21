@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { SectionsCard } from "@/components/collections/SectionsCard";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAccountFilter } from "@/components/collections/AccountFilters";
@@ -178,8 +179,9 @@ function ApprovalsPage() {
       day: "numeric",
       timeZone: "UTC",
     });
-  const pending = items.filter((i) => !i.approved);
-  const approved = items.filter((i) => i.approved);
+  // The cards count all three sections (Overdue, Current only, 5+ branches); hover shows the split.
+  const pending = [...items, ...multibranch].filter((i) => !i.approved);
+  const approved = [...items, ...multibranch].filter((i) => i.approved);
 
   const askName = () => {
     let who = name.trim();
@@ -555,24 +557,22 @@ function ApprovalsPage() {
             </div>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard
+            <SectionsCard
               label="Pending approval"
-              value={String(pending.length)}
-              hint={peso(pending.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              list={pending}
               tone="primary"
               onClick={() => setStatus("PENDING")}
               active={status === "PENDING"}
             />
-            <StatCard
+            <SectionsCard
               label="Approved to contact"
-              value={String(approved.length)}
-              hint={peso(approved.reduce((t, i) => t + i.total, 0)) + " outstanding"}
+              list={approved}
               onClick={() => setStatus("APPROVED")}
               active={status === "APPROVED"}
             />
-            <StatCard
+            <SectionsCard
               label="All clients with unpaid invoices"
-              value={String(items.length)}
+              list={[...items, ...multibranch]}
               onClick={() => setStatus("ALL")}
               active={status === "ALL"}
             />
