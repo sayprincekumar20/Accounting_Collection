@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     zoho_call_gap_seconds: float = 0.7
     engine_daily_limit: int = 100  # messages or calls per channel per day, voice included
     zoho_calls_per_minute: int = 90  # Zoho allows 100: the rest is headroom for other users of the same key
+    # Shared Zoho rate limiter (database `zoho_gate`, also used by rgf-purchases). Empty = the old in-process gate.
+    zoho_gate_url: str = ""
+    zoho_gate_service: str = "core"
+    zoho_gate_minute_limit: int = 60  # this service's share of the organisation's calls per minute
+    zoho_gate_day_limit: int = 0  # this service's own daily cap; 0 = counted only, no cap
     zoho_accounts_url: str = "https://accounts.zoho.com"
     zoho_inventory_url: str = "https://www.zohoapis.com"
     zoho_crm_url: str = "https://www.zohoapis.com"

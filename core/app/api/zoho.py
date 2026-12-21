@@ -113,6 +113,25 @@ def status(
     }  # fmt: skip
 
 
+@router.get("/zoho/gate")
+def gate_usage(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+    """Today's Zoho calls for the organisation and each service (shared gate), or `shared: false` without it."""
+    from app.zoho_client import shared_gate
+    from app.zoho_gate import FallbackGate
+
+    gate = shared_gate(settings)
+    if not isinstance(gate, FallbackGate):
+        return {"shared": False, "minute_limit": settings.zoho_calls_per_minute}
+    try:
+        rows = gate.shared.usage()
+    except Exception as exc:  # the gate database is down: say so, do not fail the page
+        return {"shared": True, "reachable": False, "error": str(exc)[:200]}
+    return {
+        "shared": True, "reachable": True,
+        "scopes": [{"scope": u.scope, "this_minute": u.minute, "today": u.day, "day_limit": u.day_limit} for u in rows],
+    }  # fmt: skip
+
+
 @router.get("/invoices/summary")
 def invoice_summary(
     session: Session = Depends(get_session), settings: Settings = Depends(get_settings),

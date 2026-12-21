@@ -63,10 +63,27 @@ _GATE: RateGate | None = None
 RETRY_WAITS = (10.0, 30.0, 60.0)  # when Zoho still answers 429: wait, then try again, at most three times
 
 
-def shared_gate(settings: Settings) -> RateGate:
+def shared_gate(settings: Settings):
+    """The process-wide gate. With ZOHO_GATE_URL set, the budget is shared with every other service that calls the
+    same Zoho organisation (see app/zoho_gate.py); without it, the in-process gate as before."""
     global _GATE
     if _GATE is None:
-        _GATE = RateGate(limit=settings.zoho_calls_per_minute)
+        local = RateGate(limit=settings.zoho_calls_per_minute)
+        if settings.zoho_gate_url.strip():
+            from app.zoho_gate import FallbackGate, SharedGate
+
+            _GATE = FallbackGate(
+                SharedGate(
+                    settings.zoho_gate_url.strip(),
+                    org_id=settings.zoho_org_id,
+                    service=settings.zoho_gate_service,
+                    minute_limit=settings.zoho_gate_minute_limit,
+                    day_limit=settings.zoho_gate_day_limit,
+                ),
+                local,
+            )
+        else:
+            _GATE = local
     return _GATE
 
 
@@ -80,11 +97,20 @@ class ZohoClient:
         self.http = http or httpx.Client(timeout=60)
         self.gate = gate or shared_gate(settings)
 
+    def _slot(self) -> None:
+        """One Zoho call slot from the gate; a used-up daily budget becomes an ordinary ZohoError for callers."""
+        from app.zoho_gate import ZohoBudgetExhausted
+
+        try:
+            self.gate.wait()
+        except ZohoBudgetExhausted as exc:
+            raise ZohoError(f"Zoho budget: {exc}") from exc
+
     def _access_token(self) -> str:
         cached = self._shared_token.get(self.s.zoho_refresh_token)
         if cached and time.time() < cached[1] - 60:
             return cached[0]
-        self.gate.wait()
+        self._slot()
         res = self.http.post(
             f"{self.s.zoho_accounts_url.rstrip('/')}/oauth/v2/token",
             data={
@@ -105,7 +131,7 @@ class ZohoClient:
 
     def _get(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
         for attempt in range(len(RETRY_WAITS) + 1):
-            self.gate.wait()
+            self._slot()
             res = self.http.get(
                 url, params=params, headers={"Authorization": f"Zoho-oauthtoken {self._access_token()}"}
             )
