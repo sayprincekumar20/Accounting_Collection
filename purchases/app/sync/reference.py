@@ -44,6 +44,8 @@ class Spec:
     detail_key: str | None = None  # read each record's detail (one call per record) when set
     children: Callable[[Ctx, Any, dict[str, Any]], None] | None = None
     paged: bool = True
+    # Zoho id of a record when it is not simply rec[id_field] (some settings lists have no id of their own).
+    id_of: Callable[[dict[str, Any]], str] | None = None
 
 
 def status(rec: dict[str, Any]) -> str | None:
@@ -83,6 +85,14 @@ def term_fields(r: dict[str, Any], _: Ctx) -> dict[str, Any]:
         "payment_terms": integer(r.get("payment_terms")),
         "is_default": bool(r.get("is_default")),
     }
+
+
+def term_id(r: dict[str, Any]) -> str:
+    """Payment terms may come without an id: then label + days identify them."""
+    for k in ("payment_terms_id", "payment_term_id", "id"):
+        if r.get(k):
+            return str(r[k])
+    return f"{text(r.get('payment_terms_label'), 80) or ''}:{integer(r.get('payment_terms'))}"
 
 
 def currency_fields(r: dict[str, Any], _: Ctx) -> dict[str, Any]:
@@ -202,8 +212,9 @@ SPECS: dict[str, Spec] = {
     "accounts": Spec("accounts", "chartofaccounts", "chartofaccounts", "account_id", Account, account_fields,
                      params={"filter_by": "AccountType.All"}),
     "taxes": Spec("taxes", "settings/taxes", "taxes", "tax_id", Tax, tax_fields),
-    "payment_terms": Spec("payment_terms", "settings/paymentterms", "payment_terms", "payment_terms_id",
-                          PaymentTerm, term_fields, paged=False),
+    # Zoho answers {"data": {"payment_terms": [...]}} here (seen on the first real run, 21 Dec 2026).
+    "payment_terms": Spec("payment_terms", "settings/paymentterms", "data.payment_terms", "payment_terms_id",
+                          PaymentTerm, term_fields, paged=False, id_of=term_id),
     "currencies": Spec("currencies", "settings/currencies", "currencies", "currency_id", Currency, currency_fields),
     "items": Spec("items", "items", "items", "item_id", Item, item_fields, params={"filter_by": "Status.All"}),
     "vendors": Spec("vendors", "contacts", "contacts", "contact_id", Vendor, vendor_fields,

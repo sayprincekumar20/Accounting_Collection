@@ -88,6 +88,11 @@ class FakeZoho:
         if path == "items":
             return ok({"items": [{"item_id": "I1", "name": "Frozen Salmon", "purchase_rate": "450.00",
                                   "purchase_account_id": "A1", "status": "active"}]})  # fmt: skip
+        if path == "settings/paymentterms":
+            return ok({"data": {"payment_terms": [
+                {"payment_terms_id": "T1", "payment_terms_label": "Net 30", "payment_terms": 30, "is_default": True},
+                {"payment_terms_label": "Due on Receipt", "payment_terms": 0},
+            ]}})  # fmt: skip
         return ok({})
 
 
@@ -219,3 +224,17 @@ def test_a_gate_failure_marks_the_import_failed_not_running(db, zoho):
     assert r["status"] == "failed" and "gate unavailable" in r["errors"][0]["error"]
     assert db.get(SyncState, "vendors").import_status == "failed"
     assert db.scalars(select(SyncRun)).one().status == "failed"
+
+
+def test_payment_terms_are_read_from_data_payment_terms_even_without_an_id(db, zoho):
+    from app.models import PaymentTerm
+
+    r = run(db, zoho, "payment_terms")
+    assert r["status"] == "done" and r["created"] == 2
+    terms = {t.payment_terms_label: t for t in db.scalars(select(PaymentTerm))}
+    assert (
+        terms["Net 30"].payment_terms == 30 and terms["Net 30"].is_default and terms["Net 30"].zoho_id == "T1"
+    )
+    assert terms["Due on Receipt"].zoho_id == "Due on Receipt:0"
+    assert run(db, zoho, "payment_terms")["created"] == 0  # running again adds nothing
+    assert db.scalar(text("select count(*) from pur_payment_terms")) == 2
