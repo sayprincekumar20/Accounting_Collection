@@ -18,3 +18,5 @@ images
 engine
 # the new backend is built separately (core/Dockerfile)
 core
+# the purchases service is built separately (purchases/Dockerfile)
+purchases
