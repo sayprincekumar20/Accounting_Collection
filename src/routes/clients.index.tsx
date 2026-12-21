@@ -18,7 +18,9 @@ import {
   manilaToday,
   matchReason,
   money,
+  queueIndex,
   reminderStatus,
+  statusOptions,
   sortClients,
   STATUS_LABEL,
   type ListClient,
@@ -54,6 +56,7 @@ interface ClientRow extends ListClient {
 }
 interface QueueRow {
   client_id: string;
+  old_client_id?: string;
   queue_status: string;
   trigger_source?: string;
 }
@@ -194,11 +197,7 @@ function ClientsPage() {
   });
 
   const today = manilaToday();
-  const queueBy = useMemo(() => {
-    const m = new Map<string, QueueRow[]>();
-    for (const q of queue ?? []) m.set(q.client_id, [...(m.get(q.client_id) ?? []), q]);
-    return m;
-  }, [queue]);
+  const queueBy = useMemo(() => queueIndex(queue ?? []), [queue]);
   const sources = useMemo(
     () => [...new Set((queue ?? []).map((q) => q.trigger_source || "").filter(Boolean))].sort(),
     [queue],
@@ -294,7 +293,7 @@ function ClientsPage() {
           <Total
             label="Total overdue"
             value={isLoading ? "…" : money(summary.overdue)}
-            hint={isLoading ? "" : plural(filtered.length, "client")}
+            hint={isLoading ? "" : plural(summary.overdueClients, "client")}
             active={view.age === "overdue"}
             onClick={() => update({ age: view.age === "overdue" ? "" : "overdue" })}
           />
@@ -341,7 +340,12 @@ function ClientsPage() {
               label="Reminder status"
               value={view.status}
               onChange={(v) => update({ status: v as View["status"] })}
-              options={[["", "Any reminder status"], ...Object.entries(STATUS_LABEL)]}
+              options={[
+                ["", "Any reminder status"],
+                ...statusOptions(inScope, queueBy, today, view.status).map(
+                  ([k, label, n]) => [k, `${label} (${n})`] as [string, string],
+                ),
+              ]}
             />
             <Select
               label="Aging"
