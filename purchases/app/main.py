@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import health, sync
+from app.api import health, records, sync
 from app.config import get_settings
 
 
@@ -22,7 +22,8 @@ def create_app() -> FastAPI:
     check_production(settings)
     app = FastAPI(title="RGF Purchases", version="0.1.0")
     app.include_router(health.router)
-    app.include_router(sync.router)
+    app.include_router(sync.router)  # before records: /sync/status must not be read as /{module}/{id}
+    app.include_router(records.router)
     return app
 
 
