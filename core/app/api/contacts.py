@@ -29,6 +29,8 @@ from app.domain.data_quality import (
     split_parents,
 )
 from app.domain.invoice_rules import is_collectible
+from app.domain.payer import Account
+from app.domain.payer_row import billed_to_parent
 from app.domain.sales_team import apply_sales_team
 from app.models import Approval, AuditLog, CrmAccount, CrmContact, InventoryCustomer, Invoice, SalesTeamMember
 from app.security import acting_user, require_service
@@ -177,6 +179,13 @@ def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
         "owner_name",
         "collection_schedule",
     )
+    payer_accounts = {
+        a.zoho_id: Account(
+            a.zoho_id, a.name, a.account_level, a.parent_account_id, a.bill_to_parent, a.owner_name,
+            tuple(str(x) for x in (a.collection_schedule or [])),
+        )
+        for a in accounts.values()
+    }  # fmt: skip
     rows = []
     for cid, name in customers.items():
         i = inv.get(cid)
@@ -185,8 +194,10 @@ def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
         acct_id = (i.zcrm_account_id if i else None) or (linked or {}).get("account_id") or ""
         acct = accounts.get(acct_id)
         parent_id = (acct.parent_account_id if acct else None) or ""
-        rows.append(directory_entry(cid, name, idict, by_account.get(acct_id, []), linked,
-                                    _dict(acct, acols) if acct else None, by_account.get(parent_id, [])))  # fmt: skip
+        entry = directory_entry(cid, name, idict, by_account.get(acct_id, []), linked,
+                                _dict(acct, acols) if acct else None, by_account.get(parent_id, []))  # fmt: skip
+        # "Bill to parent" ticked: the branch joins its paying parent's row and uses the parent's own contact.
+        rows.append(entry | (billed_to_parent(acct_id, payer_accounts, by_account) or {}))
     rows.sort(key=lambda r: r["customer_name"].lower())
     return {
         "customers": len(rows),
