@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { salesAction, salesView } from "@/lib/sales-proxy";
+import { salesDecision, salesView } from "@/lib/sales-proxy";
 
-// The Sales orders page: views of the RGF Sales Module and the two AR actions (release, re-check balance) through
-// the backend. See lib/sales-proxy.ts.
+// Sales orders: held orders the Sales Platform sent by webhook, and the AR team's decisions on them, through the
+// backend. See lib/sales-proxy.ts.
 export const Route = createFileRoute("/api/sales")({
   server: {
     handlers: {
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/sales")({
         const url = new URL(request.url);
         return salesView(url.searchParams.get("view") ?? "status", url.searchParams);
       },
-      POST: async ({ request }) => salesAction(await request.json().catch(() => ({}))),
+      POST: async ({ request }) => salesDecision(await request.json().catch(() => ({}))),
     },
   },
 });

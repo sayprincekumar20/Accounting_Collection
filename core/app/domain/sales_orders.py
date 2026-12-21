@@ -1,17 +1,29 @@
-"""Sales Module orders in the Finance Hub's own shape. Pure: unit-tested in tests/test_sales_orders.py.
+"""Sales Platform orders in the Finance Hub's own shape, and the rules for AR decisions. Pure: unit-tested in
+tests/test_sales_orders.py.
 
-The Sales API mixes snake_case (list rows, lines) and camelCase (order detail) and spells the change time three ways,
-so every field is read through `pick`. If the Sales API renames a field, only this file changes.
+Orders arrive by webhook in the shape agreed with the Sales team (hold, ar, release, recheck as nested objects, lines
+as a list). Field names are read through `pick` with a few spellings each, so a small naming difference on their side
+shows up as an empty cell rather than an error. If they rename a field, only this file changes.
 """
 
+import hashlib
+import hmac
 from typing import Any
 
-HELD = "held"
-# Statuses as the Sales Module uses them; anything else is shown as it comes.
-STATUSES = ["draft", "for_approval", "confirmed", "delivered", "held", "void", "retired"]
+# What the AR team can decide on a held order. Release and keep on hold need a reason (3 to 300 characters).
+ACTIONS = ("release", "keep_on_hold", "recheck_balance")
+NEEDS_REASON = ("release", "keep_on_hold")
+# A decision is "open" until the Sales Platform says it applied or refused it, or we gave up delivering it.
+OPEN_STATES = ("sending", "sent")
+# Retry gaps after a failed delivery, then hourly until 24 hours after the decision.
+RETRY_MINUTES = (1, 5, 30)
+GIVE_UP_HOURS = 24
+MAX_SKEW_SECONDS = 300
 
 
-def pick(raw: dict[str, Any], *names: str, default: Any = None) -> Any:
+def pick(raw: dict[str, Any] | None, *names: str, default: Any = None) -> Any:
+    if not isinstance(raw, dict):
+        return default
     for n in names:
         v = raw.get(n)
         if v not in (None, ""):
@@ -26,142 +38,152 @@ def money(v: Any) -> float:
         return 0.0
 
 
+def maybe_money(v: Any) -> float | None:
+    return None if v in (None, "") else money(v)
+
+
 def text(v: Any) -> str:
     return "" if v is None else str(v).strip()
 
 
 def address(v: Any) -> str:
-    """An address as one line, whether the Sales API sends a string or Zoho's address object."""
+    """An address as one line, whether it comes as a string or as Zoho's address object."""
     if isinstance(v, dict):
         parts = [v.get(k) for k in ("address", "street2", "city", "state", "zip", "country")]
         return ", ".join(text(p) for p in parts if text(p))
     return text(v)
 
 
-def ar_value(ar: dict[str, Any] | None, *names: str) -> float | None:
-    if not ar:
-        return None
-    v = pick(ar, *names)
-    return None if v is None else money(v)
-
-
 def map_line(raw: dict[str, Any]) -> dict[str, Any]:
     return {
+        "line_id": text(pick(raw, "line_id", "lineId", "id")),
         "item_id": text(pick(raw, "item_id", "itemId")),
-        "item_name": text(pick(raw, "item_name", "itemName", "name")),
         "sku": text(pick(raw, "sku")),
-        "uom": text(pick(raw, "uom", "unit")),
+        "item_name": text(pick(raw, "item_name", "itemName", "name")),
+        "category": text(pick(raw, "category")),
+        "brand": text(pick(raw, "brand")),
         "quantity": money(pick(raw, "quantity", "qty")),
+        "uom": text(pick(raw, "uom", "unit")),
+        "order_in_box": bool(pick(raw, "order_in_box", "orderInBox", default=False)),
+        "boxes": maybe_money(pick(raw, "boxes")),
+        "kg_per_box": maybe_money(pick(raw, "kg_per_box", "kgPerBox")),
         "rate": money(pick(raw, "rate", "unitPrice")),
         "rate_ex_vat": money(pick(raw, "rate_ex_vat", "rateExVat")),
-        "tax_id": text(pick(raw, "tax_id", "taxId")),
-        "line_total": money(pick(raw, "line_total", "lineTotal", "item_total", "amount")),
         "tax_name": text(pick(raw, "tax_name", "taxName")),
+        "tax_percentage": maybe_money(pick(raw, "tax_percentage", "taxPercentage")),
+        "tax_amount": money(pick(raw, "tax_amount", "taxAmount")),
+        "line_total": money(pick(raw, "line_total", "lineTotal", "item_total", "amount")),
         "est_cost": money(pick(raw, "cost_basis", "costBasis", "est_cost")),
         "margin_pct": money(pick(raw, "margin_pct", "marginPct")),
-        "qty_invoiced": money(pick(raw, "zoho_qty_invoiced", "zohoQtyInvoiced")),
+        "qty_packed": money(pick(raw, "zoho_qty_packed", "zohoQtyPacked")),
         "qty_shipped": money(pick(raw, "zoho_qty_shipped", "zohoQtyShipped")),
+        "qty_invoiced": money(pick(raw, "zoho_qty_invoiced", "zohoQtyInvoiced")),
         "qty_cancelled": money(pick(raw, "zoho_qty_cancelled", "zohoQtyCancelled")),
     }
 
 
 def map_order(raw: dict[str, Any]) -> dict[str, Any]:
-    """One order, list row or detail, shaped like the Sales Platform's own order page."""
-    status = text(pick(raw, "status", default="unknown")).lower() or "unknown"
-    lines = pick(raw, "lines", "line_items", "items", default=[])
-    ar_raw = pick(raw, "arSnapshot", "ar_snapshot")
-    ar = ar_raw if isinstance(ar_raw, dict) else None
-    allowed = pick(raw, "allowedOrderActions", "allowed_actions")
+    """The order the Sales Platform sent, shaped for the Finance Hub page."""
+    hold = pick(raw, "hold", default={})
+    ar = pick(raw, "ar", "arSnapshot", default={})
+    release = pick(raw, "release", default={})
+    recheck = pick(raw, "recheck", default={})
+    lines = pick(raw, "lines", "line_items", default=[])
     return {
-        "id": text(pick(raw, "id", "ROWID", "rowid")),
+        "id": text(pick(raw, "id", "ROWID")),
         "so_number": text(pick(raw, "so_ref", "soRef", "so_number")),
         "zoho_so_number": text(pick(raw, "zoho_salesorder_number", "zohoSalesorderNumber")),
-        "status": status,
+        "status": text(pick(raw, "status", default="unknown")).lower() or "unknown",
+        "previous_status": text(pick(raw, "previous_status", "previousStatus")).lower(),
         "customer_id": text(pick(raw, "customer_id", "customerId")),
         "customer_name": text(pick(raw, "customer_name", "customerName")),
-        "salesperson": text(pick(raw, "salesperson_name", "salespersonName")),
+        "salesperson": text(pick(raw, "salesperson", "salesperson_name", "salespersonName")),
         "channel": text(pick(raw, "channel")),
-        "branch": text(pick(raw, "branch_name", "branchName")),
-        "warehouse": text(pick(raw, "warehouse_name", "warehouseName")),
+        "branch": text(pick(raw, "branch", "branch_name", "branchName")),
+        "warehouse": text(pick(raw, "warehouse", "warehouse_name", "warehouseName")),
+        "created_by": text(pick(raw, "created_by_name", "createdByName", "created_by")),
+        "created_at": text(pick(raw, "created_at", "createdAt")),
         "order_date": text(pick(raw, "order_date", "orderDate")),
         "delivery_date": text(pick(raw, "delivery_date", "deliveryDate")),
-        "sub_total": money(pick(raw, "sub_total", "subTotal")),
-        "tax_total": money(pick(raw, "tax_total", "total_tax_amount", "taxTotal", "totalTaxAmount")),
-        "shipping": money(pick(raw, "shipping_charge", "shippingCharge")),
-        "total": money(pick(raw, "total")),
-        "payment_terms": text(pick(raw, "paymentTermsLabel", "payment_terms_label", "payment_terms")),
-        "tax_inclusive": bool(pick(raw, "isInclusiveTax", "is_inclusive_tax", default=False)),
-        "zoho_invoice_status": text(pick(raw, "zoho_invoice_status", "zohoInvoiceStatus")),
-        "zoho_payment_status": text(pick(raw, "zoho_payment_status", "zohoPaymentStatus")),
-        "zoho_shipment_status": text(pick(raw, "zoho_shipment_status", "zohoShipmentStatus")),
-        "created_at": text(pick(raw, "createdAt", "created_at", "CREATEDTIME", "submitted_at")),
-        "created_by": text(pick(raw, "createdByName", "created_by_name", "created_by", "submitted_by")),
-        "customer_po": text(
-            pick(raw, "customer_po_number", "customerPoNumber", "customerPO", "reference_number")
-        ),
+        "customer_po": text(pick(raw, "customer_po_number", "customerPoNumber")),
         "fulfillment_type": text(pick(raw, "fulfillment_type", "fulfillmentType")),
-        "payment_requirements": text(
-            pick(raw, "requirements_for_payment", "paymentRequirements", "payment_requirements")
-        ),
-        "transport_mode": text(pick(raw, "mode_of_transportation", "modeOfTransportation", "transport_mode")),
+        "payment_requirements": text(pick(raw, "requirements_for_payment", "requirementsForPayment")),
+        "transport_mode": text(pick(raw, "mode_of_transportation", "modeOfTransportation")),
         "notes": text(pick(raw, "notes")),
         "shipping_address": address(pick(raw, "shipping_address", "shippingAddress")),
         "billing_address": address(pick(raw, "billing_address", "billingAddress")),
+        "sub_total": money(pick(raw, "sub_total", "subTotal")),
+        "tax_total": money(pick(raw, "tax_total", "taxTotal")),
+        "shipping": money(pick(raw, "shipping_charge", "shippingCharge")),
+        "total": money(pick(raw, "total")),
+        "tax_inclusive": bool(pick(raw, "is_inclusive_tax", "isInclusiveTax", default=False)),
+        "payment_terms": text(pick(raw, "payment_terms_label", "paymentTermsLabel", "payment_terms")),
+        "zoho_invoice_status": text(pick(raw, "zoho_invoice_status", "zohoInvoiceStatus")),
         "hold": {
-            "reason": text(pick(raw, "hold_reason", "holdReason")),
-            "held_at": text(pick(raw, "held_at", "heldAt")),
-            "held_by": text(pick(raw, "heldByName", "held_by_name", "held_by")),
-            "trigger": text(pick(raw, "holdTrigger", "hold_trigger")),
-            "recheck_status": text(pick(raw, "recheckStatus", "recheck_status")),
-            "threshold": ar_value(ar, "threshold", "holdThreshold", "limit", "hold_limit")
-            if pick(raw, "holdThreshold", "hold_threshold") is None
-            else money(pick(raw, "holdThreshold", "hold_threshold")),
-            "ar_snapshot": ar,
+            "reason": text(pick(hold, "reason")),
+            "held_at": text(pick(hold, "held_at", "heldAt")),
+            "held_by": text(pick(hold, "held_by_name", "heldByName", "held_by")),
+            "trigger": text(pick(hold, "trigger")),
+            "threshold": maybe_money(pick(hold, "limit", "threshold")),
+            "overdue_at_hold": maybe_money(pick(hold, "overdue_at_hold", "overdueAtHold")),
         },
         "customer_ar": {
-            "overdue_balance": ar_value(ar, "overdue_balance", "overdueBalance", "overdue"),
-            "total_receivable": ar_value(ar, "total_receivable", "totalReceivable", "receivable"),
-            "as_of": text(pick(ar or {}, "as_of", "asOf", "checked_at", "checkedAt")),
+            "overdue_balance": maybe_money(pick(ar, "overdue_balance", "overdueBalance")),
+            "total_receivable": maybe_money(pick(ar, "total_receivable", "totalReceivable")),
+            "as_of": text(pick(ar, "as_of", "asOf")),
         },
-        "reject_reason": text(pick(raw, "reject_reason", "rejectReason")),
-        "approved_at": text(pick(raw, "approvedAt", "approved_at")),
-        "confirmed_at": text(pick(raw, "confirmedAt", "confirmed_at")),
-        "updated_at": text(pick(raw, "MODIFIEDTIME", "modifiedtime", "modified_time", "modifiedTime")),
-        # None = the Sales API did not say (list rows); a list = exactly what it allows now (order detail)
-        "allowed_actions": [str(a) for a in allowed] if isinstance(allowed, list) else None,
+        "release": {
+            "reason": text(pick(release, "reason")),
+            "released_by": text(pick(release, "released_by_name", "releasedByName")),
+            "released_at": text(pick(release, "released_at", "releasedAt")),
+            "source": text(pick(release, "source")),
+        },
+        "recheck": {
+            "status": text(pick(recheck, "status")),
+            "checked_at": text(pick(recheck, "checked_at", "checkedAt")),
+        },
         "lines": [map_line(x) for x in lines if isinstance(x, dict)] if isinstance(lines, list) else [],
     }
 
 
-def unwrap_list(body: Any) -> tuple[list[dict[str, Any]], int | None]:
-    """The rows and, when the Sales API says it, the total count. Accepts a bare list or a list under a common key."""
-    if isinstance(body, list):
-        return [r for r in body if isinstance(r, dict)], None
-    if not isinstance(body, dict):
-        return [], None
-    for key in ("orders", "customers", "attachments", "items", "data", "rows", "results"):
-        if isinstance(body.get(key), list):
-            total = pick(body, "total", "count", "totalCount", "total_count")
-            try:
-                total_n = int(total) if total is not None else None
-            except (TypeError, ValueError):
-                total_n = None
-            return [r for r in body[key] if isinstance(r, dict)], total_n
-    return [], None
+def signature(secret: str, timestamp: str, body: bytes) -> str:
+    """'sha256=' + hex HMAC-SHA256 of 'timestamp.' + raw body, the agreed signature in both directions."""
+    mac = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256)
+    return "sha256=" + mac.hexdigest()
 
 
-def unwrap_one(body: Any) -> dict[str, Any]:
-    if isinstance(body, dict):
-        for key in ("order", "data", "item"):
-            if isinstance(body.get(key), dict):
-                return body[key]
-        return body
-    return {}
+def signature_ok(
+    secret: str, timestamp: str | None, given: str | None, body: bytes, now_epoch: float
+) -> bool:
+    """True only when a secret is set, the timestamp is within 5 minutes and the signature matches exactly."""
+    if not secret or not timestamp or not given:
+        return False
+    try:
+        ts = int(timestamp)
+    except ValueError:
+        return False
+    if abs(now_epoch - ts) > MAX_SKEW_SECONDS:
+        return False
+    return hmac.compare_digest(given.strip().encode(), signature(secret, str(ts), body).encode())
 
 
-def map_customer(raw: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": text(pick(raw, "id", "customer_id", "contact_id", "ROWID")),
-        "name": text(pick(raw, "name", "customer_name", "contact_name", "display_name")),
-        "payment_terms": text(pick(raw, "paymentTermsLabel", "payment_terms_label", "payment_terms")),
-    }
+def reason_problem(action: str, reason: str) -> str | None:
+    """Why this decision cannot be sent as written, or None."""
+    if action not in ACTIONS:
+        return "unknown action"
+    if action in NEEDS_REASON and not 3 <= len(reason.strip()) <= 300:
+        return "a reason (3 to 300 characters) is required"
+    if len(reason) > 300:
+        return "the reason is longer than 300 characters"
+    return None
+
+
+def retry_after_minutes(attempts: int) -> int:
+    """Minutes to wait before the next delivery try, after `attempts` failed tries (1, 5, 30, then hourly)."""
+    return RETRY_MINUTES[attempts - 1] if 1 <= attempts <= len(RETRY_MINUTES) else 60
+
+
+def final_refusal(status: int) -> bool:
+    """A refusal the Sales Platform will give again however often we try (bad input, not allowed now). Auth errors,
+    404 (not deployed yet), 408, 429 and 5xx are worth retrying."""
+    return status in (400, 409, 410, 422)

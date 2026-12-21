@@ -25,6 +25,7 @@ from app.engine.jobs import (
     weekly_fix_csv_job,
     weekly_report_job,
 )
+from app.engine.sales import sales_decisions_job
 from app.engine.schedule import DEFAULT_WINDOWS, Window, is_due
 from app.engine.voice import voice_pump_job
 from app.models import EngineRun, EngineSchedule
@@ -45,6 +46,7 @@ JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "silence_watch": silence_watch_job,
     "weekly_report": weekly_report_job,
     "weekly_fix_csv": weekly_fix_csv_job,
+    "sales_decisions": sales_decisions_job,
 }
 
 

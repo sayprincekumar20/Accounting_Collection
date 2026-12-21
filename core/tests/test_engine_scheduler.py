@@ -19,10 +19,12 @@ def runs(db):
 
 
 def test_heartbeat_runs_when_first_due_then_waits_its_interval(db):
-    assert tick(db, T0) == ["heartbeat"]
+    # sales_decisions (retries of AR decisions to the Sales Platform) is the other job seeded on, also every 5 minutes
+    assert tick(db, T0) == ["heartbeat", "sales_decisions"]
     assert tick(db, T0 + timedelta(minutes=1)) == []
-    assert tick(db, T0 + timedelta(minutes=5)) == ["heartbeat"]
-    assert [r.job for r in runs(db)] == ["heartbeat", "heartbeat"] and all(r.ok for r in runs(db))
+    assert tick(db, T0 + timedelta(minutes=5)) == ["heartbeat", "sales_decisions"]
+    beats = [r for r in runs(db) if r.job == "heartbeat"]
+    assert len(beats) == 2 and all(r.ok for r in runs(db))
 
 
 def test_a_failing_job_is_recorded_and_the_next_job_still_runs(db, monkeypatch):
@@ -47,7 +49,8 @@ def test_a_failing_job_is_recorded_and_the_next_job_still_runs(db, monkeypatch):
 
 def test_a_disabled_job_does_not_run(db):
     tick(db, T0 - timedelta(hours=1))  # seeds the schedule
-    db.get(EngineSchedule, "heartbeat").enabled = False
+    for job in ("heartbeat", "sales_decisions"):  # the two jobs seeded on
+        db.get(EngineSchedule, job).enabled = False
     db.commit()
     assert tick(db, T0) == []
 

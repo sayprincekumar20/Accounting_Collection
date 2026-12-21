@@ -6,6 +6,7 @@ export const STATUS_LABEL: Record<string, string> = {
   confirmed: "Confirmed",
   delivered: "Delivered",
   held: "On hold (AR)",
+  not_on_hold: "No longer on hold",
   void: "Void",
   retired: "Retired",
 };
@@ -46,12 +47,39 @@ export function pesos(v: number | null | undefined): string {
   return `₱ ${Number(v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** Can the AR team use this action on this order? The order's own allowed actions decide; a held order whose
- * allowed actions are unknown shows the buttons and the backend asks the Sales Platform before sending. */
-export function canDo(
-  order: { status: string; allowed_actions: string[] | null },
-  action: "release" | "recheck-balance",
-): boolean {
-  if (order.allowed_actions) return order.allowed_actions.includes(action);
-  return order.status === "held";
+/** The AR team can decide on an order only while it is held and no earlier decision is still on its way. */
+export function canDecide(order: { held: boolean; pending_decision: unknown }): boolean {
+  return order.held && !order.pending_decision;
+}
+
+export const ACTION_LABEL: Record<string, string> = {
+  release: "Release",
+  keep_on_hold: "Keep on hold",
+  recheck_balance: "Re-check balance",
+};
+
+/** Where a decision stands, in words for the AR team. */
+export function decisionWords(d: {
+  state: string;
+  attempts: number;
+  result_message: string;
+  last_error: string;
+}): { text: string; tone: "wait" | "ok" | "bad" } {
+  if (d.state === "applied") return { text: "Done in the Sales Platform", tone: "ok" };
+  if (d.state === "rejected")
+    return {
+      text: `Not applied by the Sales Platform${d.result_message ? `: ${d.result_message}` : ""}`,
+      tone: "bad",
+    };
+  if (d.state === "failed")
+    return {
+      text: `Could not be delivered${d.last_error ? ` (${d.last_error})` : ""}. Decide again or tell the Sales team.`,
+      tone: "bad",
+    };
+  if (d.state === "sent")
+    return { text: "Sent to the Sales Platform, waiting for its confirmation", tone: "wait" };
+  return {
+    text: `Not delivered yet, retrying automatically (try ${d.attempts})`,
+    tone: "wait",
+  };
 }

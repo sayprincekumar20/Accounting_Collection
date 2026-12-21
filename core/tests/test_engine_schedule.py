@@ -42,7 +42,7 @@ def test_naive_datetimes_are_refused():
         is_due(WED_ALL_DAY, datetime(2026, 12, 9, 5, 0), None)
 
 
-def test_the_heartbeat_runs_and_the_other_jobs_are_seeded_switched_off():
+def test_the_heartbeat_and_sales_retries_run_and_the_other_jobs_are_seeded_switched_off():
     assert [(w.job, w.enabled) for w in DEFAULT_WINDOWS] == [
         ("heartbeat", True),
         ("queue_build", False),
@@ -56,4 +56,5 @@ def test_the_heartbeat_runs_and_the_other_jobs_are_seeded_switched_off():
         ("silence_watch", False),
         ("weekly_report", False),
         ("weekly_fix_csv", False),
+        ("sales_decisions", True),
     ]

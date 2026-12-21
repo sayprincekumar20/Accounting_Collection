@@ -1,50 +1,59 @@
-# Sales Orders on AR hold (RGF Sales Module)
+# Sales orders on AR hold (RGF Sales Platform, webhooks both ways)
 
-The Finance Hub's **Sales Orders** page shows the RGF Sales Module's orders (salesplatform.rareglobalfood.com, Zoho
-Catalyst function `sales_order_api`), **On hold (AR)** by default, laid out like the Sales Platform's own page: the
-list on the left, the order on the right. The browser only talks to the dashboard; the dashboard calls `/v1/sales/*`
-here; this backend calls the Sales API with its own key.
+The RGF Sales Platform (salesplatform.rareglobalfood.com, Node.js/Express + Postgres) puts an order ON HOLD (AR) when
+the customer's balance is overdue. It sends that order to the Finance Hub by webhook; the AR team reviews it on the
+**Sales orders** page and decides; the decision goes back to the Sales Platform by webhook; the Sales Platform applies
+it and confirms.
 
-The AR team can do two things, both written back to the Sales Platform under the person's name:
+```
+Sales Platform --order.held / updated / status_changed--> /v1/webhooks/sales --> sales_orders (our copy)
+AR team: Release (reason) | Keep on hold (note) | Re-check balance --> sales_decisions --signed ar.decision--> Sales Platform
+Sales Platform --order.decision_applied (applied | rejected)--> /v1/webhooks/sales --> decision closed, order updated
+Sales Platform --orders.held_snapshot (nightly)--> held orders missing from it leave the On hold list
+```
 
-- **Release** a held order, giving a reason (3 to 300 characters). The Sales Platform moves it to Confirmed, or to For
-  Approval if it still needs approval.
-- **Re-check balance**: the Sales Platform checks the customer's balance again and releases the order itself if it
-  is settled.
-
-Before sending either, this backend reads the order again and sends the action only if the order's own
-`allowedOrderActions` includes it (otherwise 409). Actions are never retried; each carries an `Idempotency-Key` and is
-recorded in `audit_log` (`sales_order.release`, `sales_order.recheck-balance`). Edit, confirm and void stay in the
-Sales Platform.
-
-## Settings (Dokploy > Environment of rgf-core)
+## Settings (rgf-core, Dokploy > Environment)
 
 | Variable | What |
 | --- | --- |
-| `SALES_API_URL` | Base of the Sales API, e.g. `https://salesplatform.rareglobalfood.com/server/sales_order_api` or the integration route the Sales team provides |
-| `SALES_API_KEY` | The service key the Sales team issues for the Finance Hub |
-| `SALES_API_KEY_HEADER` | Header that carries the key (default `X-API-Key`; use what the Sales team specifies) |
-| `SALES_API_TIMEOUT_SECONDS` | Default 15 |
+| `SALES_WEBHOOK_SECRET` | Checks the signature of every Sales Platform webhook. Same value as their `FINANCE_HUB_WEBHOOK_SECRET` |
+| `SALES_DECISION_SECRET` | Signs every AR decision we send. Same value as their `FINANCE_HUB_INBOUND_SECRET` |
+| `SALES_DECISION_URL` | Their endpoint for AR decisions, once they confirm it (an unsigned POST to it must answer 401) |
+| `SALES_HELD_STATUS` | Their status value for ON HOLD (AR); default `held` |
 
-Without `SALES_API_URL` and `SALES_API_KEY` the page shows "not connected" and nothing else is affected. Every call
-also sends `X-Acting-User` (the name given in the dashboard) so the Sales Platform can record who looked.
+Without `SALES_WEBHOOK_SECRET` the receiver answers 503 and the page says "not connected". Without
+`SALES_DECISION_URL` held orders can be reviewed but no decision can be taken.
 
-## Endpoints (service key required)
+## Incoming: `POST /v1/webhooks/sales`
 
-| Path | Sales API call |
-| --- | --- |
-| `/v1/sales/status` | none: is it configured? |
-| `/v1/sales/me` | `GET /me` (proves the key works) |
-| `/v1/sales/orders` | `GET /orders` with status, q, channel, delivery_from, delivery_to, sort, dir, page |
-| `/v1/sales/held` | `GET /orders?status=held` |
-| `/v1/sales/orders/{id}` | `GET /orders/{id}` |
-| `/v1/sales/orders/{id}/attachments` | `GET /orders/{id}/attachments` |
-| `/v1/sales/customers?q=` | `GET /customers` (3 characters minimum) |
-| `POST /v1/sales/orders/{id}/release` `{"reason"}` | `POST /orders/{id}/release` (needs `X-Acting-User`) |
-| `POST /v1/sales/orders/{id}/recheck-balance` | `POST /orders/{id}/recheck-balance` (needs `X-Acting-User`) |
+Forwarded untouched by the dashboard (accounting.rareglobalfood.com). Headers: `X-Sales-Event`, `X-Sales-Delivery`,
+`X-Sales-Timestamp` (Unix seconds), `X-Sales-Signature` = `sha256=` + hex HMAC-SHA256(secret, `timestamp + "." + raw body`).
+Refused with 401 when the signature is wrong or the timestamp is more than 5 minutes off. A delivery id already seen
+changes nothing; an order event older than what we hold changes nothing.
 
-To confirm with the Sales team: the body field name for the release reason (sent as `reason`), and the field names
-of the hold details (`held_at`, `heldByName`, the hold limit, the AR snapshot), read in `app/domain/sales_orders.py`.
+Events: `order.held`, `order.updated`, `order.status_changed`, `order.decision_applied` (with
+`decision: {decision_id, result: applied|rejected, message}`), `orders.held_snapshot` (`orders: [{id}]`). Order bodies
+follow the agreed shape: header fields, `hold`, `ar`, `release`, `recheck` and `lines[]` (read in
+`app/domain/sales_orders.py`).
 
-Field mapping lives in `app/domain/sales_orders.py` (both snake_case and camelCase are read). Reads are retried once
-on a network error or a 5xx; a refused key is reported as 502.
+## Outgoing: AR decisions
+
+`POST /v1/sales/orders/{id}/decision` (`{action: release|keep_on_hold|recheck_balance, reason}`, `X-Acting-User`)
+checks the order is still held and has no decision on its way, saves the decision and the audit line, then sends:
+
+```
+POST SALES_DECISION_URL
+X-Finance-Event: ar.decision
+X-Finance-Delivery: <decision_id>        (the same on every retry: the Sales Platform applies it once)
+X-Finance-Timestamp: <unix seconds>
+X-Finance-Signature: sha256=<hex HMAC-SHA256(SALES_DECISION_SECRET, timestamp + "." + body)>
+{"decision_id","order_id","so_ref","action","reason","decided_by","decided_at"}
+```
+
+2xx = sent (waiting for `order.decision_applied`). 400/409/410/422 = refused, not retried. Anything else (401, 404,
+429, 5xx, no connection) is retried by the `sales_decisions` job (every 5 minutes; gaps 1, 5, 30 minutes, then hourly)
+for 24 hours, then marked failed so AR can decide again. This job only talks to the Sales Platform, never to a client.
+
+## Page reads
+
+`GET /v1/sales/status`, `GET /v1/sales/orders?status=held&q=&page=`, `GET /v1/sales/orders/{id}` (with its decisions).

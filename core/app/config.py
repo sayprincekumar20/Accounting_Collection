@@ -97,14 +97,14 @@ class Settings(BaseSettings):
     core_local_url: str = "http://127.0.0.1:8000"
     # Where confirmed statement PDFs are kept (a Docker volume on the server).
     statements_dir: str = "/data/statements"
-    # RGF Sales Module (Zoho Catalyst, salesplatform.rareglobalfood.com), read-only for now. The base URL of its API
-    # (e.g. https://salesplatform.rareglobalfood.com/server/sales_order_api, or the integration route the Sales team
-    # gives us) and the service key it accepts. Both empty = the Sales Orders page says "not connected".
-    sales_api_url: str = ""
-    sales_api_key: str = ""
-    # The header that carries the key. The Sales team decides it when they build the integration endpoint.
-    sales_api_key_header: str = "X-API-Key"
-    sales_api_timeout_seconds: float = 15
+    # RGF Sales Platform (salesplatform.rareglobalfood.com), connected by webhooks both ways. It sends held orders and
+    # their changes to /v1/webhooks/sales, signed with SALES_WEBHOOK_SECRET; the AR team's decisions go back to
+    # SALES_DECISION_URL, signed with SALES_DECISION_SECRET. Empty = that direction is off.
+    sales_webhook_secret: str = ""
+    sales_decision_secret: str = ""
+    sales_decision_url: str = ""
+    # The Sales Platform's status value for ON HOLD (AR), to confirm with the Sales team.
+    sales_held_status: str = "held"
 
 
 @lru_cache
