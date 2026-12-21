@@ -118,12 +118,20 @@ def item_fields(r: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     }
 
 
+def custom_field(r: dict[str, Any], label: str) -> Any:
+    for cf in r.get("custom_fields") or []:
+        if str(cf.get("label", "")).strip().lower() == label.lower():
+            return cf.get("value")
+    return None
+
+
 def vendor_fields(r: dict[str, Any], _: Ctx) -> dict[str, Any]:
     return {
         "contact_name": text(r.get("contact_name"), 300) or "(no name)",
         "company_name": text(r.get("company_name"), 300),
         "vendor_display_name": text(r.get("vendor_name") or r.get("contact_name"), 300),
-        "tax_reg_no": text(r.get("tax_reg_no") or r.get("tin") or r.get("tax_id_number"), 60),
+        # In this org the TIN is the custom field "TIN" (cf_tin); Zoho's own tax_reg_no is empty (21 Dec 2026).
+        "tax_reg_no": text(r.get("tax_reg_no") or r.get("cf_tin") or custom_field(r, "TIN"), 60),
         "email": text(r.get("email"), 200),
         "phone": text(r.get("phone"), 60),
         "mobile": text(r.get("mobile"), 60),

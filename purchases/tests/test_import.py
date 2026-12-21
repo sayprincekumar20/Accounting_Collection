@@ -271,3 +271,16 @@ def test_remap_links_items_to_accounts_that_arrived_later_without_calling_zoho(d
     db.expire_all()
     assert db.scalar(select(Item.purchase_account_id)) == db.scalar(select(Account.id))
     assert remap_module(db, "items", ORG, "test")["changed"] == 0
+
+
+def test_the_tin_comes_from_the_tin_custom_field_when_zohos_own_field_is_empty():
+    from app.sync.reference import Ctx, vendor_fields
+
+    ctx = Ctx(session=None, org=ORG, now=None)
+    assert (
+        vendor_fields({"contact_name": "A", "tax_reg_no": "", "cf_tin": "111-222-333-000"}, ctx)["tax_reg_no"]
+        == "111-222-333-000"
+    )
+    r = {"contact_name": "B", "tax_reg_no": "", "custom_fields": [{"label": "TIN", "value": "444-555"}]}
+    assert vendor_fields(r, ctx)["tax_reg_no"] == "444-555"
+    assert vendor_fields({"contact_name": "C", "tax_reg_no": "999"}, ctx)["tax_reg_no"] == "999"
