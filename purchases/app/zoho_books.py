@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import Settings
 from app.zoho_gate import SharedGate, ZohoBudgetExhausted
@@ -55,6 +56,9 @@ class ZohoBooksClient:
             self.gate.wait(priority)
         except ZohoBudgetExhausted as exc:
             raise ZohoBooksError(f"Zoho budget: {exc}") from exc
+        except SQLAlchemyError as exc:  # no gate = no Zoho call (Purchases never calls Zoho uncounted)
+            reason = str(getattr(exc, "orig", exc)).strip().splitlines()[-1][:200]
+            raise ZohoBooksError(f"Zoho gate unavailable (check ZOHO_GATE_URL): {reason}") from exc
         self.calls += 1
 
     def _access_token(self, priority: str) -> str:
