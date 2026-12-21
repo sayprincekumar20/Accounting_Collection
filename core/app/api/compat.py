@@ -181,7 +181,7 @@ def queue_rows(session: Session = Depends(get_session)) -> dict[str, Any]:
         dues = sorted(str(i["due_date"]) for i in invoices if i.get("due_date"))
         rows.append(
             {
-                "queue_id": str(r.id), "client_id": r.group_key,
+                "queue_id": str(r.id), "client_id": r.group_key, "old_client_id": r.old_client_id or "",
                 "client_name": snap.get("payer") or r.parent_key or r.group_key,
                 "contact_person": snap.get("person") or "",
                 "kind": r.kind, "queue_status": r.status, **_channels(r, first_channel.get(r.id)),

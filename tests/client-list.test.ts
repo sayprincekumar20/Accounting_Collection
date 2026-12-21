@@ -5,6 +5,8 @@ import {
   clientSummary,
   matchReason,
   money,
+  queueIndex,
+  statusOptions,
   dayDate,
   reminderStatus,
   sortClients,
@@ -64,7 +66,7 @@ describe("reminderStatus", () => {
     );
     expect(k([{ queue_status: "PENDING" }])).toBe("Scheduled");
     expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_NOT_REACHED" }])).toBe(
-      "Couldn't reach by phone",
+      "Call not reached",
     );
     expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_CONNECTED" }])).toBe("Reminded");
     expect(k([{ queue_status: "FAILED" }, { queue_status: "SENT" }])).toBe("Send failed");
@@ -112,7 +114,50 @@ describe("clientSummary", () => {
       over90: { amount: 100, count: 1 },
       noContact: 1,
       awaiting: 1,
+      overdueClients: 2,
     });
+  });
+});
+
+describe("queueIndex", () => {
+  it("finds a queue row under the Clients list id, even though the queue groups by mobile", () => {
+    const idx = queueIndex([
+      { client_id: "ACME___639171234567", old_client_id: "ACME___a@b.co", queue_status: "SENT" },
+      { client_id: "ZED___z@z.co", old_client_id: "", queue_status: "PENDING" },
+      { client_id: "SAME___x", old_client_id: "SAME___x", queue_status: "FAILED" },
+    ]);
+    expect(idx.get("ACME___a@b.co")).toHaveLength(1);
+    expect(idx.get("ACME___639171234567")).toHaveLength(1);
+    expect(idx.get("ZED___z@z.co")).toHaveLength(1);
+    expect(idx.get("SAME___x")).toHaveLength(1); // not counted twice
+  });
+});
+
+describe("statusOptions", () => {
+  const rows = [
+    c({ client_id: "a" }),
+    c({ client_id: "b" }),
+    c({ client_id: "d" }),
+    c({ client_id: "e" }),
+  ];
+  const queue = new Map([
+    ["a", [{ queue_status: "WAITING_APPROVAL" }]],
+    ["b", [{ queue_status: "SENT" }]],
+    ["d", [{ queue_status: "SENT" }]],
+  ]);
+  it("lists only the statuses that clients have, with how many", () => {
+    expect(statusOptions(rows, queue, TODAY, "")).toEqual([
+      ["awaiting", "Pending approval", 1],
+      ["reminded", "Reminded", 2],
+      ["none", "Not queued", 1],
+    ]);
+  });
+  it("keeps the picked status even when no client has it", () => {
+    expect(statusOptions(rows, queue, TODAY, "escalated")).toContainEqual([
+      "escalated",
+      "Escalated",
+      0,
+    ]);
   });
 });
 

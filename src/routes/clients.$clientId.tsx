@@ -66,6 +66,7 @@ interface ClientRow {
 interface QueueRow {
   queue_id: string;
   client_id: string;
+  old_client_id?: string;
   preferred_channel: string;
   queue_status: string;
   collection_amount: number;
@@ -145,7 +146,9 @@ function useClientDetail(clientId: string) {
       const client = ((clientsRes.clients ?? []) as ClientRow[]).find(
         (c) => c.client_id === clientId,
       );
-      const queue = ((queueRes.queue ?? []) as QueueRow[]).filter((q) => q.client_id === clientId);
+      const queue = ((queueRes.queue ?? []) as QueueRow[]).filter(
+        (q) => q.client_id === clientId || q.old_client_id === clientId,
+      );
       // Calls and promises of this client's company (also under an earlier client_id, e.g. after a contact change).
       const companyKey = clientId.split("___")[0]!.trim().toLowerCase();
       const sameCompany = (id: string) =>

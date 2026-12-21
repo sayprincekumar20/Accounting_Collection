@@ -24,6 +24,22 @@ export interface QueueLite {
   queue_status: string;
 }
 
+/**
+ * Queue rows by client. The queue groups by payer + mobile number, the Clients list by parent + email, so a queue
+ * row is filed under both ids (the backend sends the Clients-list id as old_client_id).
+ */
+export function queueIndex<T extends { client_id: string; old_client_id?: string }>(
+  rows: T[],
+): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  const add = (id: string, r: T) => out.set(id, [...(out.get(id) ?? []), r]);
+  for (const r of rows) {
+    add(r.client_id, r);
+    if (r.old_client_id && r.old_client_id !== r.client_id) add(r.old_client_id, r);
+  }
+  return out;
+}
+
 /** Today in Manila as YYYY-MM-DD. */
 export const manilaToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 
@@ -88,7 +104,7 @@ export const STATUS_LABEL: Record<StatusKey, string> = {
   failed: "Send failed",
   awaiting: "Pending approval",
   scheduled: "Scheduled",
-  not_reached: "Couldn't reach by phone",
+  not_reached: "Call not reached",
   reminded: "Reminded",
   paused: "Paused",
   skipped: "Skipped",
@@ -151,6 +167,24 @@ export function reminderStatus(
   return out(PRIORITY.find((k) => keys.has(k)) ?? "none");
 }
 
+/** The reminder-status dropdown: only the statuses some client has, with how many (the picked one always stays). */
+export function statusOptions(
+  list: ListClient[],
+  queue: Map<string, QueueLite[]>,
+  today: string,
+  selected: string,
+): [StatusKey, string, number][] {
+  const count = new Map<StatusKey, number>();
+  for (const c of list) {
+    const k = reminderStatus(c, queue.get(c.client_id) ?? [], today).key;
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const order: StatusKey[] = ["escalated", "promise", ...PRIORITY, "none"];
+  return order
+    .filter((k) => count.has(k) || k === selected)
+    .map((k) => [k, STATUS_LABEL[k], count.get(k) ?? 0]);
+}
+
 export type SortKey = "aging" | "amount" | "client" | "last";
 const lastContact = (c: ListClient) =>
   Math.max(Date.parse(c.last_text_at || "") || 0, Date.parse(c.last_call_at || "") || 0);
@@ -186,14 +220,17 @@ export function clientSummary(
   over90: { amount: number; count: number };
   noContact: number;
   awaiting: number;
+  overdueClients: number;
 } {
   let overdue = 0;
+  let overdueClients = 0;
   const over90 = { amount: 0, count: 0 };
   let noContact = 0;
   let awaiting = 0;
   for (const c of list) {
     const o = Number(c.overdue_total || 0);
     overdue += o;
+    if (o > 0) overdueClients += 1;
     if (aging(c.due_date, today).bucket === "90+") {
       over90.amount += o;
       over90.count += 1;
@@ -201,7 +238,7 @@ export function clientSummary(
     if (!reachable(c)) noContact += 1;
     if (reminderStatus(c, queue.get(c.client_id) ?? [], today).key === "awaiting") awaiting += 1;
   }
-  return { overdue, over90, noContact, awaiting };
+  return { overdue, over90, noContact, awaiting, overdueClients };
 }
 
 const CHIP: Record<string, string> = {
