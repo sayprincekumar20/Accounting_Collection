@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { approvalWeek } from "@/lib/cycle";
 import { SectionsCard } from "@/components/collections/SectionsCard";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -166,12 +167,8 @@ function ApprovalsPage() {
   const refreshTimes = all.map((i) => new Date(i.refreshed_at).getTime()).filter((t) => t > 0);
   const weeklyAt = refreshTimes.length ? Math.min(...refreshTimes) : 0;
   const refreshedSince = refreshTimes.filter((t) => t - weeklyAt > 3 * 3600000).length;
-  const manilaNow = new Date(Date.now() + 8 * 3600000);
-  const cycleStartMs = Date.UTC(
-    manilaNow.getUTCFullYear(),
-    manilaNow.getUTCMonth(),
-    manilaNow.getUTCDate() - ((manilaNow.getUTCDay() - 3 + 7) % 7),
-  );
+  // The Monday-to-Sunday week an approval made now counts for (next week on Saturday and Sunday).
+  const week = approvalWeek();
   const cycleDay = (ms: number) =>
     new Date(ms).toLocaleDateString("en-PH", {
       weekday: "short",
@@ -532,7 +529,7 @@ function ApprovalsPage() {
           {weeklyAt ? (
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
               <span>
-                <span className="text-muted-foreground">Invoices from Zoho as of </span>
+                <span className="text-muted-foreground">Invoices from Zoho: </span>
                 <span className="font-semibold">
                   {new Date(weeklyAt).toLocaleString("en-PH", {
                     weekday: "short",
@@ -544,14 +541,15 @@ function ApprovalsPage() {
                 </span>
               </span>
               <span>
-                <span className="text-muted-foreground">This cycle: </span>
+                <span className="text-muted-foreground">Approvals made now count for: </span>
                 <span className="font-semibold">
-                  {cycleDay(cycleStartMs)} – {cycleDay(cycleStartMs + 6 * 86400000)}
+                  {cycleDay(week.startMs)} – {cycleDay(week.endMs)}
                 </span>
               </span>
               {refreshedSince ? (
                 <span className="text-muted-foreground">
-                  {refreshedSince} client(s) refreshed since (contacted, or on their collection day)
+                  {refreshedSince} {refreshedSince === 1 ? "client" : "clients"} updated since
+                  (contacted, or on their collection day)
                 </span>
               ) : null}
             </div>
