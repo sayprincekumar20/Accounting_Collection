@@ -141,3 +141,19 @@ def test_a_zoho_429_is_waited_out():
 def test_without_a_key_the_client_cannot_be_made():
     with pytest.raises(ZohoBooksError):
         ZohoBooksClient(Settings(zoho_client_id=""), FakeGate())
+
+
+def test_an_unreachable_gate_stops_the_call_with_a_clear_message():
+    from sqlalchemy.exc import OperationalError
+
+    class DownGate(FakeGate):
+        def wait(self, priority="essential"):
+            raise OperationalError(
+                "connect", {}, Exception('password authentication failed for user "zoho_gate"')
+            )
+
+    seen = []
+    c = make(ok(seen), DownGate())
+    with pytest.raises(ZohoBooksError, match="Zoho gate unavailable .*password authentication failed"):
+        c.get("bills")
+    assert seen == []

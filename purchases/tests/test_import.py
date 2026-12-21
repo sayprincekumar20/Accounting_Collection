@@ -206,3 +206,16 @@ def test_every_import_is_recorded_as_a_run_and_in_the_audit_log(db, zoho):
 def test_only_reads_are_sent_to_zoho(db, zoho):
     run(db, zoho, "vendors")  # FakeZoho asserts GET on every request
     assert zoho.seen[0] == "contacts"
+
+
+def test_a_gate_failure_marks_the_import_failed_not_running(db, zoho):
+    from sqlalchemy.exc import OperationalError
+
+    class DownGate(Gate):
+        def wait(self, priority="essential"):
+            raise OperationalError("connect", {}, Exception("password authentication failed"))
+
+    r = run(db, zoho, "vendors", gate=DownGate())
+    assert r["status"] == "failed" and "gate unavailable" in r["errors"][0]["error"]
+    assert db.get(SyncState, "vendors").import_status == "failed"
+    assert db.scalars(select(SyncRun)).one().status == "failed"
