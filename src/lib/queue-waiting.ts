@@ -17,10 +17,10 @@ export const QUEUE_STATUSES_SHOWN = [
 
 /** The status filter on the Queue page: one choice per thing the engine can do with a row. */
 export const QUEUE_FILTERS = [
-  { value: "all", label: "Approved this week (default)" },
+  { value: "all", label: "All approved this week" },
   { value: "q_WAITING_SCHEDULE", label: "Waiting for planned day" },
   { value: "q_PENDING", label: "Ready to send" },
-  { value: "q_WAITING_QUOTA", label: "Waiting on daily limit" },
+  { value: "q_WAITING_QUOTA", label: "Waiting: daily limit reached" },
   { value: "q_SENT", label: "Sent or call answered" },
   { value: "q_FAILED", label: "Failed" },
   { value: "q_NOT_REACHED", label: "Call not reached" },

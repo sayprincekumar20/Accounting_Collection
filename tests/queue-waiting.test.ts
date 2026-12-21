@@ -113,10 +113,10 @@ describe("engine statuses on the Queue page", () => {
   it("the status filter has only the choices the engine produces", async () => {
     const { QUEUE_FILTERS, matchesQueueFilter } = await import("../src/lib/queue-waiting");
     expect(QUEUE_FILTERS.map((f) => f.label)).toEqual([
-      "Approved this week (default)",
+      "All approved this week",
       "Waiting for planned day",
       "Ready to send",
-      "Waiting on daily limit",
+      "Waiting: daily limit reached",
       "Sent or call answered",
       "Failed",
       "Call not reached",

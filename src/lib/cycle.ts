@@ -29,3 +29,28 @@ export function approvalWeek(now: Date = new Date()): { startMs: number; endMs: 
   );
   return { startMs, endMs: startMs + 6 * 86400000 };
 }
+
+/** The last `count` Monday-to-Sunday weeks (Manila), newest first, for the Weekly report's week picker. value is the
+ * Monday (YYYY-MM-DD); label is e.g. "Dec 21 – Dec 27 (this week)". */
+export function recentWeeks(
+  now: Date = new Date(),
+  count = 12,
+): { value: string; label: string }[] {
+  const manila = new Date(now.getTime() + 8 * 3600000);
+  const back = (manila.getUTCDay() + 6) % 7;
+  const monday = Date.UTC(
+    manila.getUTCFullYear(),
+    manila.getUTCMonth(),
+    manila.getUTCDate() - back,
+  );
+  const md = (ms: number) =>
+    new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return Array.from({ length: count }, (_, i) => {
+    const start = monday - i * 7 * 86400000;
+    const tag = i === 0 ? " (this week)" : i === 1 ? " (last week)" : "";
+    return {
+      value: new Date(start).toISOString().slice(0, 10),
+      label: `${md(start)} – ${md(start + 6 * 86400000)}${tag}`,
+    };
+  });
+}

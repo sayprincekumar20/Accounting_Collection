@@ -23,7 +23,7 @@ export const Route = createFileRoute("/reports")({
 });
 
 const SECTIONS = [
-  { id: "batches", label: "Approval batch reports" },
+  { id: "batches", label: "Approval batches" },
   { id: "daily", label: "Daily report" },
   { id: "weekly", label: "Weekly report" },
 ] as const;
@@ -34,7 +34,7 @@ function ReportsPage() {
   return (
     <AppShell
       title="Home"
-      subtitle="Reports: daily and weekly figures from the reminder engine · live"
+      subtitle="Reports: each approval batch, and the daily and weekly results of the reminders"
     >
       <div role="tablist" aria-label="Reports" className="mb-5 flex flex-wrap gap-2">
         {SECTIONS.map((s) => (
