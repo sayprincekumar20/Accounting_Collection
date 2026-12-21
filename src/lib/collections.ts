@@ -33,12 +33,15 @@ export function channelMeta(id: string) {
   };
 }
 
+/** "PHP 1,234.50": the one money format on every page (the browser's own currency format differed per computer). */
 export function peso(value: number | null | undefined) {
-  return new Intl.NumberFormat("en-PH", {
-    style: "currency",
-    currency: "PHP",
-    maximumFractionDigits: 2,
-  }).format(Number(value ?? 0));
+  return (
+    "PHP " +
+    Number(value ?? 0).toLocaleString("en-PH", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  );
 }
 
 export function shortDate(value: string | null | undefined) {

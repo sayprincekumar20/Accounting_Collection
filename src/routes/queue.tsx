@@ -16,7 +16,9 @@ import { downloadCsv } from "@/lib/csv";
 import { AppShell } from "@/components/AppShell";
 import { LogFilterBar } from "@/components/collections/LogFilters";
 import { matchesLogFilters, sourceLabel, useLogFilters } from "@/lib/log-filters";
+import { peso } from "@/lib/collections";
 import {
+  AmountInfo,
   Panel,
   ChannelBadge,
   StatusPill,
@@ -67,9 +69,6 @@ interface QueueRow {
 
 const QUEUE_STATUSES = QUEUE_FILTERS.map((f) => ({ value: f.value, label: f.label }));
 
-function peso(v: number) {
-  return "PHP " + Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
-}
 function shortDate(v: string | null | undefined) {
   if (!v) return "—";
   try {
@@ -238,16 +237,18 @@ function QueuePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label="In queue this week"
+          info="approved"
           value={String(clients(approved))}
-          hint={peso(amountOnce(approved))}
+          hint={`${peso(amountOnce(approved))} approved amount`}
           tone="primary"
           onClick={() => setFilters({ status: "all" })}
           active={filters.status === "all"}
         />
         <StatCard
           label="Not tried yet"
+          info="waiting"
           value={String(clients(notYet))}
-          hint={peso(amountOnce(notYet))}
+          hint={`${peso(amountOnce(notYet))} approved amount`}
           onClick={() => toggle("q_NOTYET")}
           active={filters.status === "q_NOTYET"}
         />
@@ -267,7 +268,7 @@ function QueuePage() {
         <StatCard
           label="Waiting: daily limit"
           value={String(clients(waiting))}
-          hint={peso(amountOnce(waiting))}
+          hint={`${peso(amountOnce(waiting))} approved amount`}
           onClick={() => toggle("q_WAITING_QUOTA")}
           active={filters.status === "q_WAITING_QUOTA"}
         />
@@ -304,7 +305,12 @@ function QueuePage() {
                   <th className="px-4 py-2.5 font-semibold">Text message</th>
                   <th className="px-4 py-2.5 font-semibold">Fallback</th>
                   <th className="px-4 py-2.5 font-semibold">Call</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Amount</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">
+                    Approved amount{" "}
+                    <span className="normal-case">
+                      <AmountInfo kind="approved" align="right" />
+                    </span>
+                  </th>
                   <th className="px-4 py-2.5 font-semibold">Due</th>
                   <th className="px-4 py-2.5 font-semibold">Planned day</th>
                   <th className="px-4 py-2.5 font-semibold">Last sent</th>

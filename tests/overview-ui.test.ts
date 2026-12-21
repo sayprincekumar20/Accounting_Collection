@@ -128,7 +128,11 @@ describe("Overview", () => {
     withTest = true;
     mount();
     await screen.findByText("Approved this week");
-    expect(await screen.findByText("PHP 2,116.44")).toBeTruthy(); // total outstanding with the test account
+    expect((await screen.findAllByText("PHP 2,116.44")).length).toBeGreaterThan(0);
+    // the breakdown shows how the total is built: Overdue + Not yet due = Total outstanding
+    const box = screen.getByRole("group", { name: "Total outstanding breakdown" });
+    expect(box.textContent).toContain("+ Not yet due");
+    expect(box.textContent).toContain("= Total outstanding"); // total outstanding with the test account
     expect(screen.getByText(/3 accounts with unpaid invoices/)).toBeTruthy();
     expect((await screen.findAllByText(/ZOHO FORM TEST ACCOUNT/i)).length).toBeGreaterThan(0);
   });
@@ -189,7 +193,7 @@ describe("Overview", () => {
     expect(
       await screen.findByText(/Some figures could not be loaded: this week's report/),
     ).toBeTruthy();
-    expect(screen.getByText("PHP 2,000.00")).toBeTruthy(); // total outstanding still shown
+    expect(screen.getAllByText("PHP 2,000.00").length).toBeGreaterThan(0); // total outstanding still shown
     expect(screen.queryByText("Could not load overview data.")).toBeNull();
   });
 

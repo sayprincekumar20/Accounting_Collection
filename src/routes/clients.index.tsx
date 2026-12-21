@@ -6,7 +6,8 @@ import { ContactClientButton } from "@/components/collections/ContactClientDialo
 import { Pager } from "@/components/collections/Pager";
 import { useAccountFilter, type AccountFilter } from "@/components/collections/AccountFilters";
 import { AppShell } from "@/components/AppShell";
-import { ChannelBadge, RefreshButton } from "@/components/collections/Bits";
+import { AmountInfo, ChannelBadge, RefreshButton } from "@/components/collections/Bits";
+import type { AmountKey } from "@/lib/amount-definitions";
 import { downloadCsv } from "@/lib/csv";
 import { displayName, plural } from "@/lib/inbox-format";
 import {
@@ -292,13 +293,19 @@ function ClientsPage() {
         <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Total
             label="Total overdue"
+            info="overdue"
             value={isLoading ? "…" : money(summary.overdue)}
-            hint={isLoading ? "" : plural(summary.overdueClients, "client")}
+            hint={
+              isLoading
+                ? ""
+                : `${plural(summary.overdueClients, "client")} · of ${money(summary.outstanding)} outstanding`
+            }
             active={view.age === "overdue"}
             onClick={() => update({ age: view.age === "overdue" ? "" : "overdue" })}
           />
           <Total
             label="90+ days overdue"
+            info="over90"
             value={isLoading ? "…" : money(summary.over90.amount)}
             hint={isLoading ? "" : plural(summary.over90.count, "client")}
             tone="text-danger-strong"
@@ -435,9 +442,28 @@ function ClientsPage() {
               <thead className="sticky top-0 z-[1] bg-card">
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                   <SortHead label="Client" k="client" view={view} onSort={setSort} />
-                  <SortHead label="Overdue" k="overdue" view={view} onSort={setSort} right />
-                  <th className="px-4 py-2.5 text-right font-semibold">Not yet due</th>
-                  <SortHead label="Total owed" k="amount" view={view} onSort={setSort} right />
+                  <SortHead
+                    label="Overdue"
+                    k="overdue"
+                    view={view}
+                    onSort={setSort}
+                    right
+                    info="overdue"
+                  />
+                  <th className="px-4 py-2.5 text-right font-semibold">
+                    Not yet due{" "}
+                    <span className="normal-case">
+                      <AmountInfo kind="notYetDue" align="right" />
+                    </span>
+                  </th>
+                  <SortHead
+                    label="Total outstanding"
+                    k="amount"
+                    view={view}
+                    onSort={setSort}
+                    right
+                    info="outstanding"
+                  />
                   <SortHead label="Aging" k="aging" view={view} onSort={setSort} />
                   <th className="px-4 py-2.5 font-semibold">Reminder status</th>
                   <SortHead label="Last contact" k="last" view={view} onSort={setSort} />
@@ -618,7 +644,9 @@ function Total({
   tone = "text-foreground",
   active,
   onClick,
+  info,
 }: {
+  info?: AmountKey;
   label: string;
   value: string;
   hint: string;
@@ -626,12 +654,12 @@ function Total({
   active: boolean;
   onClick: () => void;
 }) {
-  return (
+  const card = (
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`surface-card px-4 py-3 text-left hover:bg-muted/40 ${active ? "ring-2 ring-primary" : ""}`}
+      className={`surface-card h-full w-full px-4 py-3 text-left hover:bg-muted/40 ${info ? "pr-9" : ""} ${active ? "ring-2 ring-primary" : ""}`}
     >
       <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         {label}
@@ -641,6 +669,15 @@ function Total({
       </span>
       <span className="block text-xs text-muted-foreground">{hint}</span>
     </button>
+  );
+  if (!info) return card;
+  return (
+    <div className="relative">
+      {card}
+      <span className="absolute right-3 top-3">
+        <AmountInfo kind={info} align="right" />
+      </span>
+    </div>
   );
 }
 
@@ -687,7 +724,9 @@ function SortHead({
   view,
   onSort,
   right = false,
+  info,
 }: {
+  info?: AmountKey;
   label: string;
   k: SortKey;
   view: View;
@@ -709,6 +748,11 @@ function SortHead({
         {label}
         <Icon className="h-3 w-3" aria-hidden />
       </button>
+      {info ? (
+        <span className="ml-0.5 normal-case">
+          <AmountInfo kind={info} align={right ? "right" : "left"} />
+        </span>
+      ) : null}
     </th>
   );
 }
@@ -841,7 +885,7 @@ function exportCsv(list: ClientRow[]) {
       "Contact",
       "Email",
       "Phone",
-      "Total owed",
+      "Total outstanding",
       "Overdue",
       "Not yet due",
       "Credit terms",

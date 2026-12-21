@@ -125,7 +125,7 @@ function reasonLabel(reason: string) {
   return map[reason] ?? reason;
 }
 function peso(v: number) {
-  return "₱" + Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
+  return "PHP " + Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
 }
 function shortId(id: string) {
   if (!id) return "—";

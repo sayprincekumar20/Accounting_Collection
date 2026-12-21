@@ -145,7 +145,7 @@ describe("Manual reminder from Contact (review, then send)", () => {
     expect(await screen.findByText("2 of 2 invoices ·")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Include invoice 33013"));
     expect(document.body.textContent).toContain("1 of 2 invoices");
-    expect(document.body.textContent).toContain("₱1,500.50");
+    expect(document.body.textContent).toContain("PHP 1,500.50");
   });
 
   it("the review shows customer, channel, invoices and total; sending posts the unticked invoices and the name", async () => {
@@ -158,7 +158,7 @@ describe("Manual reminder from Contact (review, then send)", () => {
     expect(review.textContent).toContain("SMS to 639108278710");
     expect(review.textContent).toContain("33051");
     expect(review.textContent).not.toContain("33013");
-    expect(review.textContent).toContain("₱1,500.50");
+    expect(review.textContent).toContain("PHP 1,500.50");
     expect(posts).toHaveLength(0); // nothing is sent before the confirmation
     fireEvent.click(screen.getByRole("button", { name: "Send SMS now" }));
     await screen.findByText("SMS sent.");

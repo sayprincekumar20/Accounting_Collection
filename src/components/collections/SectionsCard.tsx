@@ -25,6 +25,7 @@ export function SectionsCard({
         label={label}
         value={String(list.length)}
         hint={`${peso(total)} outstanding`}
+        info="section"
         tone={tone}
         onClick={onClick}
         active={active}

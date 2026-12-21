@@ -8,7 +8,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
-import { Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
+import { AmountInfo, Panel, StatCard, RefreshButton } from "@/components/collections/Bits";
 import { downloadCsv } from "@/lib/csv";
 import { ownerName } from "@/lib/owner";
 import { ScheduleLine } from "@/components/collections/ScheduleBadge";
@@ -350,8 +350,12 @@ function ApprovalsPage() {
                 <th className="px-3 py-2.5 font-semibold">Client</th>
                 <th className="px-3 py-2.5 font-semibold">Contact</th>
                 <th className="px-3 py-2.5 text-right font-semibold">Branches</th>
-                <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
-                <th className="px-3 py-2.5 text-right font-semibold">Total</th>
+                <th className="px-3 py-2.5 text-right font-semibold">
+                  Overdue <AmountInfo kind="overdue" align="right" />
+                </th>
+                <th className="px-3 py-2.5 text-right font-semibold">
+                  Total outstanding <AmountInfo kind="outstanding" align="right" />
+                </th>
                 <th className="px-3 py-2.5 font-semibold">Status</th>
               </tr>
             </thead>
@@ -727,9 +731,15 @@ function ApprovalsPage() {
                         </th>
                         <th className="px-3 py-2.5 font-semibold">Client</th>
                         <th className="px-3 py-2.5 font-semibold">Contact</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Overdue</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Current</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Total</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">
+                          Overdue <AmountInfo kind="overdue" align="right" />
+                        </th>
+                        <th className="px-3 py-2.5 text-right font-semibold">
+                          Not yet due <AmountInfo kind="notYetDue" align="right" />
+                        </th>
+                        <th className="px-3 py-2.5 text-right font-semibold">
+                          Total outstanding <AmountInfo kind="outstanding" align="right" />
+                        </th>
                         <th className="px-3 py-2.5 font-semibold">Approval</th>
                       </tr>
                     </thead>
