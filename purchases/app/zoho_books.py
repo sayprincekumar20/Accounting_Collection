@@ -124,7 +124,11 @@ class ZohoBooksClient:
         start = int((params or {}).get("page", 1))
         for page in range(start, MAX_PAGES + 1):
             data = self.get(path, {**(params or {}), "page": page, "per_page": PER_PAGE}, priority)
-            yield page, data.get(key, [])
-            if not (data.get("page_context") or {}).get("has_more_page"):
+            records = data.get(key, [])
+            yield page, records
+            # Zoho's has_more_page is not reliable on every list (chartofaccounts said "no more" after page 2 while
+            # page 3 held 55 accounts, 21 Dec 2026). A full page always means: ask for the next one.
+            more = (data.get("page_context") or {}).get("has_more_page") or len(records) >= PER_PAGE
+            if not more:
                 return
         raise ZohoBooksError(f"{path}: more than {MAX_PAGES} pages, stopped")

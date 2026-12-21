@@ -238,3 +238,36 @@ def test_payment_terms_are_read_from_data_payment_terms_even_without_an_id(db, z
     assert terms["Due on Receipt"].zoho_id == "Due on Receipt:0"
     assert run(db, zoho, "payment_terms")["created"] == 0  # running again adds nothing
     assert db.scalar(text("select count(*) from pur_payment_terms")) == 2
+
+
+def test_a_full_page_is_followed_even_when_zoho_says_there_are_no_more(db):
+    """chartofaccounts answered has_more_page=false on a full page 2 while page 3 had 55 accounts."""
+    sizes = {1: 200, 2: 200, 3: 55}
+
+    def handler(req):
+        if req.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        p = int(req.url.params["page"])
+        rows = [{"account_id": f"A{p}-{i}", "account_name": f"Acc {p}-{i}"} for i in range(sizes.get(p, 0))]
+        return ok({"chartofaccounts": rows, "page_context": {"has_more_page": False}})
+
+    ZohoBooksClient._token.clear()
+    s = Settings(zoho_client_id="a", zoho_client_secret="b", zoho_refresh_token="r-pages")
+    c = ZohoBooksClient(s, Gate(), httpx.Client(transport=httpx.MockTransport(handler)))
+    r = import_module(db, c, "accounts", ORG, "test")
+    assert r["status"] == "done" and r["created"] == 455 and r["pages"] == 3
+
+
+def test_remap_links_items_to_accounts_that_arrived_later_without_calling_zoho(db, zoho):
+    run(db, zoho, "items")  # account A1 not imported yet: no link
+    assert db.scalar(select(Item.purchase_account_id)) is None
+    run(db, zoho, "accounts")
+    zoho.seen = []
+    from app.sync.remap import remap_module
+
+    r = remap_module(db, "items", ORG, "test")
+    assert r == {"module": "items", "rows": 1, "changed": 1, "zoho_calls": 0}
+    assert zoho.seen == []
+    db.expire_all()
+    assert db.scalar(select(Item.purchase_account_id)) == db.scalar(select(Account.id))
+    assert remap_module(db, "items", ORG, "test")["changed"] == 0
