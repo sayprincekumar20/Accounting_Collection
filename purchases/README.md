@@ -13,7 +13,8 @@ project doc `claude/purchases-module-design.md` (v4). Tables: `core/docs/DATABAS
 | Shared gate (copy of `core/app/zoho_gate.py`, kept identical by a test) | `app/zoho_gate.py` | built |
 | Health, sync status | `/health/live`, `/health/ready`, `GET /v1/purchases/sync/status` | built |
 | Import of reference data and vendors (resumable, idempotent, newer-wins, bank numbers masked) | `app/sync/`, `app/tools/sync.py` | built |
-| Import of the eight document modules, webhooks, nightly / weekly runs, pages | | next steps |
+| Import of the document modules: purchase orders, bills, payments made, vendor credits, expenses, recurring expenses and bills (lines, bill to PO links, payment and credit allocations) | `app/sync/documents.py` | built |
+| Webhooks, nightly / weekly runs, pages | | next steps |
 
 ## Settings (Dokploy > Environment)
 
@@ -34,12 +35,17 @@ Zoho scopes (read only): `ZohoBooks.contacts.READ,ZohoBooks.settings.READ,ZohoBo
 ```
 python -m app.tools.sync import accounts --by "YOUR NAME" --max-pages 1   # a small first try
 python -m app.tools.sync import reference --by "YOUR NAME"                # accounts, taxes, terms, currencies, items, vendors
+python -m app.tools.sync import bills --by "YOUR NAME" --since 2026-01-01   # newest first, stop at that date
+python -m app.tools.sync import documents --by "YOUR NAME"                # all document modules, in order
+python -m app.tools.sync remap vendor_payments --by "YOUR NAME"           # rebuild links from stored data, 0 calls
 python -m app.tools.sync status                                           # today's Zoho calls (shared gate)
 ```
 
 Each line printed is one module: `status` is `done`, `paused` (stopped by `--max-pages` or the day's routine budget:
 run it again later, it continues where it stopped) or `failed` (see `errors`; run it again after fixing).
-Vendors cost one extra Zoho call per vendor (its contacts, addresses and bank accounts come from the detail).
+Vendors and every document cost one extra Zoho call each (contacts, lines and allocations come from the detail).
+A re-run skips the detail call for anything already stored at the same version. Import order: purchase orders,
+bills, then payments made and vendor credits (they point to bills); `remap` fixes links if the order was different.
 `GET /v1/purchases/sync/status` shows the same per module.
 
 ## Checks
