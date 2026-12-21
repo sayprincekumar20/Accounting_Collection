@@ -1,6 +1,10 @@
+import contextlib
+import threading
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 
-from app.api import health, records, sync
+from app.api import health, records, sync, webhooks
 from app.config import get_settings
 
 
@@ -17,11 +21,25 @@ def check_production(settings) -> None:
         raise RuntimeError(f"production needs {', '.join(missing)}")
 
 
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    stop = threading.Event()
+    if get_settings().events_worker_enabled:
+        from app.sync import worker
+
+        worker.start(stop)
+    yield
+    stop.set()
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     check_production(settings)
-    app = FastAPI(title="RGF Purchases", version="0.1.0")
+    app = FastAPI(title="RGF Purchases", version="0.1.0", lifespan=lifespan)
     app.include_router(health.router)
+    app.include_router(
+        webhooks.router
+    )  # no service key: Zoho cannot send it (checked by secret or signature)
     app.include_router(sync.router)  # before records: /sync/status must not be read as /{module}/{id}
     app.include_router(records.router)
     return app

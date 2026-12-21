@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     rm = sub.add_parser("remap", help="rebuild columns and links from stored Zoho data (no Zoho calls)")
     rm.add_argument("module", choices=list(SPECS))
     rm.add_argument("--by", required=True)
+    sub.add_parser("events", help="process the due webhook events once (same as the worker)")
     sub.add_parser("status")
     a = p.parse_args(argv)
 
@@ -55,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
 
         with _session_factory()() as session:
             print(json.dumps(remap_module(session, a.module, s.zoho_org_id, f"cli:{a.by}")))
+        return 0
+    if a.cmd == "events":
+        from app.sync.worker import run_once
+
+        print(json.dumps(run_once()))
         return 0
     client = ZohoBooksClient(s, get_gate())
     modules = {"reference": REFERENCE_ORDER, "documents": DOCUMENT_ORDER}.get(a.module, (a.module,))

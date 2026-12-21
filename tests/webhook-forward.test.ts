@@ -235,3 +235,50 @@ describe("the login gate", () => {
     expect(sneaky && sneaky.status).toBe(303);
   });
 });
+
+describe("Zoho Books webhooks for Purchases", () => {
+  const PURCHASES = "http://rgf-purchases-prod-api:8000";
+  beforeEach(() => {
+    process.env["PURCHASES_URL"] = PURCHASES + "/";
+  });
+  afterEach(() => {
+    delete process.env["PURCHASES_URL"];
+  });
+
+  it("goes to the Purchases service, not rgf-core, with only its own two headers", async () => {
+    const res = await forwardWebhook(
+      post("/v1/webhooks/zoho-books?x=1", '{"module":"bills","id":"B1"}', {
+        "x-purchases-webhook-token": "tok",
+        "x-zoho-webhook-signature": "sig",
+        cookie: "session=secret",
+        "x-api-key": "nope",
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(`${PURCHASES}/v1/purchases/webhooks/zoho-books?x=1`);
+    const h = calls[0]!.init.headers as Headers;
+    expect(h.get("x-purchases-webhook-token")).toBe("tok");
+    expect(h.get("x-zoho-webhook-signature")).toBe("sig");
+    expect(h.get("cookie")).toBeNull();
+    expect(h.get("x-api-key")).toBeNull();
+    expect(new TextDecoder().decode(calls[0]!.init.body as ArrayBuffer)).toBe(
+      '{"module":"bills","id":"B1"}',
+    );
+  });
+
+  it("without PURCHASES_URL it says 503 and calls nothing", async () => {
+    delete process.env["PURCHASES_URL"];
+    const res = await forwardWebhook(post("/v1/webhooks/zoho-books"));
+    expect(res.status).toBe(503);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("only POST, and no dashboard login needed", async () => {
+    const res = await forwardWebhook(
+      new Request("https://accounting.example/v1/webhooks/zoho-books", { method: "GET" }),
+    );
+    expect(res.status).toBe(405);
+    expect(await handleAuth(post("/v1/webhooks/zoho-books"))).toBeNull();
+  });
+});
