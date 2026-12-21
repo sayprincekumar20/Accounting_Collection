@@ -108,10 +108,10 @@ describe("Clients list", () => {
   it("sorts by a column and keeps the choice in the address", async () => {
     show();
     await screen.findAllByText("Small Late");
-    fireEvent.click(screen.getByRole("button", { name: /Amount due/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Total owed/ }));
     expect(names()[0]).toBe("Big Recent");
     expect(window.location.search).toContain("sort=amount");
-    expect(screen.getByRole("columnheader", { name: /Amount due/ }).getAttribute("aria-sort")).toBe(
+    expect(screen.getByRole("columnheader", { name: /Total owed/ }).getAttribute("aria-sort")).toBe(
       "descending",
     );
   });
@@ -144,7 +144,8 @@ describe("Clients list", () => {
     const big = screen.getAllByTestId("client-row")[2]!;
     expect(within(big).getByText("Pending approval")).toBeTruthy();
     expect(within(big).getByText("5 days overdue")).toBeTruthy();
-    expect(within(big).getByText("₱2,144,317.76")).toBeTruthy();
+    // all of this client's balance is overdue: the amount shows under Overdue and under Total owed
+    expect(within(big).getAllByText("₱2,144,317.76")).toHaveLength(2);
     expect(within(big).getByText("SMS")).toBeTruthy();
     const none = screen.getAllByTestId("client-row")[1]!;
     expect(within(none).getByText("No contact channel")).toBeTruthy();

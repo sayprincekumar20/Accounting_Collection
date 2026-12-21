@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   aging,
   channelChips,
+  creditUsed,
+  detailLine,
+  invoiceCount,
   clientSummary,
   matchReason,
   money,
@@ -93,6 +96,37 @@ describe("reminderStatus hint", () => {
         { queue_status: "SKIPPED", reason: "6 branches: statement PDF only, never contacted" },
       ]),
     ).toBe("6 branches: statement PDF only, never contacted");
+  });
+});
+
+describe("balance and client details", () => {
+  it("counts the open invoices", () => {
+    expect(invoiceCount(c({ invoice_numbers: "29092, 30001,30002" }))).toBe(3);
+    expect(invoiceCount(c({ invoice_numbers: "" }))).toBe(0);
+  });
+  it("says how much of the credit limit is used, only when there is a limit", () => {
+    expect(creditUsed(c({ collection_amount: 250, credit_limit: 1000 }))).toEqual({
+      limit: 1000,
+      pct: 25,
+    });
+    expect(creditUsed(c({ collection_amount: 1500, credit_limit: 1000 }))?.pct).toBe(150);
+    expect(creditUsed(c({ collection_amount: 250, credit_limit: null }))).toBeNull();
+    expect(creditUsed(c({ collection_amount: 250, credit_limit: 0 }))).toBeNull();
+  });
+  it("one line with the terms, the salesperson and the AR owner, leaving out what is empty", () => {
+    expect(detailLine(c({ credit_terms: "Net 30", sales_person: "Maria", ar_owner: "Ana" }))).toBe(
+      "Terms: Net 30 · Sales: Maria · AR: Ana",
+    );
+    expect(detailLine(c({ sales_person: "Maria" }))).toBe("Sales: Maria");
+    expect(detailLine(c({}))).toBe("");
+  });
+  it("sorts by the overdue amount", () => {
+    const l = [
+      c({ client_id: "a", overdue_total: 5 }),
+      c({ client_id: "b", overdue_total: 50 }),
+      c({ client_id: "d" }),
+    ];
+    expect(sortClients(l, "overdue", "desc").map((x) => x.client_id)).toEqual(["b", "a", "d"]);
   });
 });
 

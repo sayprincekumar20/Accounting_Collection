@@ -12,6 +12,10 @@ export interface ListClient {
   phone: string;
   collection_amount: number;
   overdue_total?: number;
+  current_total?: number;
+  credit_terms?: string;
+  credit_limit?: number | null;
+  ar_owner?: string;
   due_date: string;
   invoice_numbers: string;
   sales_person?: string;
@@ -210,7 +214,7 @@ export function statusOptions(
     .map((k) => [k, STATUS_LABEL[k], count.get(k) ?? 0]);
 }
 
-export type SortKey = "aging" | "amount" | "client" | "last";
+export type SortKey = "aging" | "amount" | "overdue" | "client" | "last";
 const lastContact = (c: ListClient) =>
   Math.max(Date.parse(c.last_text_at || "") || 0, Date.parse(c.last_call_at || "") || 0);
 const owed = (c: ListClient) => Number(c.collection_amount || 0);
@@ -226,11 +230,38 @@ export function sortClients<T extends ListClient>(
     // most days overdue = earliest due date; ties by amount, biggest first
     aging: (a, b) => sign * (due(b) - due(a)) || owed(b) - owed(a),
     amount: (a, b) => sign * (owed(a) - owed(b)),
+    overdue: (a, b) => sign * (Number(a.overdue_total || 0) - Number(b.overdue_total || 0)),
     client: (a, b) =>
       sign * a.client_name.localeCompare(b.client_name, "en", { sensitivity: "base" }),
     last: (a, b) => sign * (lastContact(a) - lastContact(b)),
   };
   return [...list].sort(cmp[key]);
+}
+
+/** How many invoices are open. */
+export const invoiceCount = (c: Pick<ListClient, "invoice_numbers">): number =>
+  c.invoice_numbers.split(/[,\s]+/).filter(Boolean).length;
+
+/** The credit limit and how much of it the balance uses (null when the client has no limit). */
+export function creditUsed(
+  c: Pick<ListClient, "collection_amount" | "credit_limit">,
+): { limit: number; pct: number } | null {
+  const limit = Number(c.credit_limit || 0);
+  if (!(limit > 0)) return null;
+  return { limit, pct: Math.round((Number(c.collection_amount || 0) / limit) * 100) };
+}
+
+/** "Terms: Net 30 · Sales: Maria · AR: Ana", leaving out what is empty. */
+export function detailLine(
+  c: Pick<ListClient, "credit_terms" | "sales_person" | "ar_owner">,
+): string {
+  return [
+    c.credit_terms?.trim() && `Terms: ${c.credit_terms.trim()}`,
+    c.sales_person?.trim() && `Sales: ${c.sales_person.trim()}`,
+    c.ar_owner?.trim() && `AR: ${c.ar_owner.trim()}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const reachable = (c: ListClient) => channelOptions(c).some((o) => o.available);
