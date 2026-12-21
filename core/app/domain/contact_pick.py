@@ -105,4 +105,11 @@ def directory_entry(
         "ar_owner": (account or {}).get("owner_name") or "",
         "collection_schedule": ", ".join(str(x) for x in ((account or {}).get("collection_schedule") or [])),
         "crm_linked": bool(best or linked or account),
+        # "Bill to parent" ticked on the account, with a real parent (Zoho often fills Parent Account with itself).
+        "bill_to_parent": bool(
+            account
+            and account.get("bill_to_parent") is True
+            and account.get("parent_account_id")
+            and account.get("parent_account_id") != account.get("zoho_id")
+        ),
     }

@@ -71,7 +71,7 @@ def build_branch(entry: dict[str, Any], invoices: list[dict[str, Any]], today: s
         "invoice_numbers": ", ".join(d["invoice_number"] for d in details if d["invoice_number"]),
         "due_date": min((d["due_date"] for d in details if d["due_date"]), default=None),
         "credit_terms": entry.get("credit_terms") or "", "credit_limit": entry.get("credit_limit"),
-        "segment": entry.get("segment") or "", "collection_schedule": entry.get("collection_schedule") or "", "ar_owner": entry.get("ar_owner") or "", "sales_person": sales,
+        "segment": entry.get("segment") or "", "bill_to_parent": entry.get("bill_to_parent") is True, "collection_schedule": entry.get("collection_schedule") or "", "ar_owner": entry.get("ar_owner") or "", "sales_person": sales,
     }  # fmt: skip
 
 
@@ -93,6 +93,7 @@ def group_clients(branches: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "email": b["email"] if channel == "EMAIL" else "", "phone": phone or "" if channel != "NONE" else "",
                 "contact_person": "" if channel == "NONE" else b["contact_person"], "collection_amount": 0.0,
                 "overdue_total": 0.0, "current_total": 0.0, "due_date": None, "branches": [], "branch_customer_ids": [],
+                "bill_to_parent_ids": [],
                 "credit_terms": "", "credit_limit": None, "segment": "", "ar_owner": "", "collection_schedule": "", "sales_persons": [],
                 "internal_account": False,
             }  # fmt: skip
@@ -116,6 +117,8 @@ def group_clients(branches: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for k in ("collection_amount", "overdue_total", "current_total"):
             g[k] = round(g[k] + b[k], 2)
         g["branch_customer_ids"].append(b["customer_id"])
+        if b.get("bill_to_parent"):
+            g["bill_to_parent_ids"].append(b["customer_id"])
         g["branches"].append({k: b[k] for k in ("branch_name", "collection_amount", "overdue_total", "current_total",
                                                 "invoice_numbers", "details", "sales_person")})  # fmt: skip
     out = []

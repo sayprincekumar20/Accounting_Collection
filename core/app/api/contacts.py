@@ -166,9 +166,11 @@ def build_directory(session: Session, settings: Settings) -> dict[str, Any]:
             by_account.setdefault(c.account_id, []).append(d)
     accounts = {a.zoho_id: a for a in session.scalars(select(CrmAccount))}
     acols = (
+        "zoho_id",
         "name",
         "parent_account",
         "parent_account_id",
+        "bill_to_parent",
         "credit_terms",
         "credit_limit",
         "industry",

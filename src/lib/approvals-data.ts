@@ -1,6 +1,7 @@
 // Shared loader for the Collection Approvals list: every active client with unpaid invoices, its contact, amounts,
 // invoices and the Accounting team's approval for the current cycle. Used by /api/contact-approvals and the AI
 // assistant (home screen, contact lists), so both always show the same numbers and use the same rules.
+import { branchCounts, MIN_BRANCHES } from "@/lib/branch-count";
 import { approvalCounts } from "@/lib/cycle";
 import { fetchAllDataTableRows } from "@/lib/tables";
 import { isEmployeeOwner, isJacksonLim, parseEmployeeOwners } from "@/lib/account-class";
@@ -55,24 +56,9 @@ export async function loadApprovalItems() {
   const activityFor = buildActivity(...activityTables);
   const ms = (v: unknown) => new Date(s(v)).getTime() || 0;
   const byCompany = new Map(approvals.map((a) => [s(a["company_key"]), a]));
-  // 5+ branch rule (same as /call and the weekly run): count the distinct branches of each parent company
-  // across all its active rows; such accounts are never texted or called (AR handles them manually).
-  const MIN_BRANCHES = 5;
-  const parentKey = (c: Row) =>
-    s(c["parent_name"] || c["client_name"])
-      .trim()
-      .toLowerCase();
-  const branchesByParent = new Map<string, Set<string>>();
-  for (const c of clients) {
-    if (s(c["status"]).toUpperCase() === "INACTIVE") continue;
-    const set = branchesByParent.get(parentKey(c)) ?? new Set<string>();
-    for (const id of s(c["branch_customer_ids"])
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean))
-      set.add(id);
-    branchesByParent.set(parentKey(c), set);
-  }
+  // 5+ branches: by parent when "Bill to parent" is ticked, else per contact (lib/branch-count.ts). Such accounts are
+  // never texted or called unless Accounting unlocks one (AR handles them).
+  const branchesOf = branchCounts(clients);
   const items = clients
     .filter(
       (c) => s(c["status"]).toUpperCase() !== "INACTIVE" && Number(c["collection_amount"] || 0) > 0,
@@ -179,8 +165,8 @@ export async function loadApprovalItems() {
           c["credit_limit"] != null && s(c["credit_limit"]) !== ""
             ? Number(c["credit_limit"])
             : null,
-        branch_count: branchesByParent.get(parentKey(c))?.size ?? 0,
-        multibranch: (branchesByParent.get(parentKey(c))?.size ?? 0) >= MIN_BRANCHES,
+        branch_count: branchesOf.get(s(c["client_id"])) ?? 0,
+        multibranch: (branchesOf.get(s(c["client_id"])) ?? 0) >= MIN_BRANCHES,
       };
     })
     .sort(

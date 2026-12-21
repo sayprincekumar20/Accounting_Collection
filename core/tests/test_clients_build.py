@@ -79,3 +79,30 @@ def test_a_no_contact_client_keeps_its_account_owner():
     e["ar_owner"] = "MARK YAP"
     out = group_clients([build_branch(e, [inv("I3", 300, "2026-11-15")], TODAY)])
     assert out[0]["client_id"].endswith("___NOCONTACT") and out[0]["ar_owner"] == "MARK YAP"
+
+
+def test_a_branch_billed_to_its_parent_is_listed_on_the_client_row():
+    e1 = entry("1", "Resto A", "Resto Group", "ap@x.ph") | {"bill_to_parent": True}
+    e2 = entry("2", "Resto B", "Resto Group", "ap@x.ph")
+    a = build_branch(e1, [inv("I1", 500, "2026-11-15")], TODAY)
+    b = build_branch(e2, [inv("I2", 300, "2026-11-15")], TODAY)
+    (g,) = group_clients([a, b])
+    assert g["bill_to_parent_ids"] == ["1"]
+
+
+def test_bill_to_parent_needs_a_real_parent_account():
+    from app.domain.contact_pick import directory_entry
+
+    def acct(**over):
+        return {"zoho_id": "A1", "name": "Resto A", "parent_account": "Resto Group", "parent_account_id": "P1",
+                "bill_to_parent": True} | over  # fmt: skip
+
+    def billed(account):
+        return directory_entry("1", "Resto A", {}, [], None, account)["bill_to_parent"]
+
+    assert billed(acct()) is True
+    assert billed(acct(bill_to_parent=False)) is False
+    assert billed(acct(bill_to_parent=None)) is False
+    assert billed(acct(parent_account_id="A1")) is False  # Zoho fills Parent Account with the account itself
+    assert billed(acct(parent_account_id=None)) is False
+    assert billed(None) is False
