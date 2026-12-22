@@ -66,6 +66,38 @@ export function waitingApproval(items: HomeClient[], now = Date.now()): number {
   ).length;
 }
 
+/** The overdue numbers of the home screen, with amounts (all from the Collection Approvals items). */
+export function overdueSummary(
+  items: HomeClient[],
+  now = Date.now(),
+): {
+  /** Overdue clients reminders can reach (Sales Team, not internal). */
+  reachable: number;
+  reachable_amount: number;
+  /** Every client with an overdue amount. */
+  all: number;
+  /** Clients approved for this week. */
+  approved: number;
+  /** Overdue clients that approval would unlock. */
+  waiting: number;
+  waiting_amount: number;
+} {
+  const reach = items.filter((i) => i.overdue > 0 && !i.internal_account && i.sales_team !== false);
+  const sum = (l: HomeClient[]) => Math.round(l.reduce((t, i) => t + i.overdue, 0) * 100) / 100;
+  const waitingIds = new Set(
+    items.filter((i) => waitingApproval([i], now) === 1).map((i) => i.client_id),
+  );
+  const waiting = items.filter((i) => waitingIds.has(i.client_id));
+  return {
+    reachable: reach.length,
+    reachable_amount: sum(reach),
+    all: items.filter((i) => i.overdue > 0).length,
+    approved: items.filter((i) => i.approved).length,
+    waiting: waiting.length,
+    waiting_amount: sum(waiting),
+  };
+}
+
 /**
  * Promises (latest per company) that are due today, or whose date has passed while the company still owes
  * money (missed). `balanceByCompany` holds the companies that still have an unpaid balance.
@@ -74,7 +106,9 @@ export function promisesDue(
   promises: Row[],
   owing: Set<string>,
   today: string,
-): { dueToday: number; missed: number } {
+  /** Unpaid balance per company: when given, `owed` adds up what the due or missed companies still owe. */
+  balances?: Map<string, number>,
+): { dueToday: number; missed: number; owed: number } {
   const latest = new Map<string, Row>();
   const at = (r: Row) => ms(r["timestamp"]) || ms(r["createdAt"]);
   for (const p of promises) {
@@ -85,13 +119,16 @@ export function promisesDue(
   }
   let dueToday = 0;
   let missed = 0;
+  let owed = 0;
   for (const [k, p] of latest) {
     const d = s(p["promise_date"]).slice(0, 10);
     if (!d) continue;
     if (d === today) dueToday++;
     else if (d < today && owing.has(k)) missed++;
+    else continue;
+    owed += balances?.get(k) ?? 0;
   }
-  return { dueToday, missed };
+  return { dueToday, missed, owed: Math.round(owed * 100) / 100 };
 }
 
 export interface HealthEventRow {
@@ -176,6 +213,8 @@ export function buildPriorities(input: {
   escalations: { count: number; byType: Record<string, number> };
   promises: { dueToday: number; missed: number };
   waitingApproval: number;
+  /** Clients approved for this week (when known): 0 means nothing goes out. */
+  approvedThisWeek?: number | undefined;
   health: { urgent: number; warning: number; total: number; events: { title: string }[] };
 }): HomePriority[] {
   const out: HomePriority[] = [];
@@ -191,6 +230,17 @@ export function buildPriorities(input: {
       badge: plural(h.urgent, "urgent", "urgent"),
       tone: "danger",
       prompt: "Check the workflows and tell me what needs attention and what to do.",
+    });
+  const noneApproved = input.approvedThisWeek === 0 && input.waitingApproval > 0;
+  if (noneApproved)
+    out.push({
+      id: "none_approved",
+      title: "No client is approved this week",
+      detail:
+        "Until Accounting approves clients, no texts or calls go out this week (Monday to Sunday).",
+      badge: `${input.waitingApproval} waiting`,
+      tone: "warning",
+      prompt: "Show the clients waiting for approval this week, biggest overdue first.",
     });
   if (e.count > 0)
     out.push({
@@ -216,7 +266,7 @@ export function buildPriorities(input: {
       tone: "warning",
       prompt: "Show the promises that are due today or missed, with the balance still owed.",
     });
-  if (input.waitingApproval > 0)
+  if (input.waitingApproval > 0 && !noneApproved)
     out.push({
       id: "approvals",
       title: "Approvals waiting",

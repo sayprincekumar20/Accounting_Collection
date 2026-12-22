@@ -21,12 +21,23 @@ import type { MorningBrief } from "@/lib/assistant/brief";
 
 export interface HomeData {
   today: string;
+  /** When the server worked the numbers out (ISO). */
+  generated_at?: string;
   /** The morning brief: only while the reminder engine runs on the backend. */
   brief?: MorningBrief | null;
   stats: {
+    /** Overdue clients reminders can reach (Sales Team, not internal accounts). */
     overdue_accounts: number | null;
+    /** Every client with an overdue amount (as on the Clients page). */
+    overdue_all?: number | null;
+    /** Overdue amount of the clients reminders can reach. */
+    overdue_amount?: number | null;
+    approved_this_week?: number | null;
+    waiting_amount?: number | null;
     open_escalations: number | null;
     promises_due: number | null;
+    /** What the companies with a due or missed promise still owe. */
+    promises_owed?: number | null;
     workflow_issues: number | null;
   };
   detail: { health: { urgent: number; warning: number } };

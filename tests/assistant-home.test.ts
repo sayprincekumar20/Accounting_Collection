@@ -6,6 +6,7 @@ import {
   openEscalations,
   openHealth,
   overdueAccounts,
+  overdueSummary,
   promisesDue,
   waitingApproval,
   type HomeClient,
@@ -71,6 +72,16 @@ describe("overdue accounts and approvals waiting", () => {
   it("counts the collection list, not internal or non-sales-team accounts, nor zero balances", () => {
     expect(overdueAccounts(items)).toBe(6); // A, E, F, G, H, I
   });
+  it("summary: how many can be reminded, how many overdue in all, amounts, approved this week", () => {
+    expect(overdueSummary(items, Date.UTC(2026, 10, 12))).toEqual({
+      reachable: 6,
+      reachable_amount: 6000,
+      all: 8,
+      approved: 1,
+      waiting: 2,
+      waiting_amount: 2000,
+    });
+  });
   it("counts only clients that approval would actually unlock", () => {
     // A, I (expired promise) are waiting; approved, multibranch, promise, hand-off, internal, non-sales are not.
     expect(waitingApproval(items, Date.UTC(2026, 10, 12))).toBe(2);
@@ -88,7 +99,14 @@ describe("promises", () => {
   ];
   it("uses the latest promise per company; missed only when still owing", () => {
     // ACME latest = Nov 12 (due today); BETA missed (owes); GAMMA passed but paid; DELTA upcoming.
-    expect(promisesDue(rows, owing, "2026-11-12")).toEqual({ dueToday: 1, missed: 1 });
+    expect(promisesDue(rows, owing, "2026-11-12")).toEqual({ dueToday: 1, missed: 1, owed: 0 });
+  });
+  it("adds up what the companies with a due or missed promise still owe", () => {
+    const bal = new Map([
+      ["acme", 500],
+      ["beta", 250.5],
+    ]);
+    expect(promisesDue(rows, owing, "2026-11-12", bal).owed).toBe(750.5);
   });
 });
 
@@ -137,6 +155,20 @@ describe("priorities", () => {
     });
     expect(p).toHaveLength(1);
     expect(p[0]!.tone).toBe("ok");
+  });
+  it("says plainly when nobody is approved this week, so nothing goes out", () => {
+    const p = buildPriorities({
+      escalations: { count: 0, byType: {} },
+      promises: { dueToday: 0, missed: 0 },
+      waitingApproval: 152,
+      approvedThisWeek: 0,
+      health: none,
+    });
+    expect(p[0]!.id).toBe("none_approved");
+    expect(p[0]!.title).toBe("No client is approved this week");
+    expect(p[0]!.detail).toMatch(/no texts or calls go out/i);
+    expect(p[0]!.badge).toBe("152 waiting");
+    expect(p.some((x) => x.id === "approvals")).toBe(false); // one card, not two
   });
   it("puts urgent workflow problems first, then escalations and promises", () => {
     const p = buildPriorities({

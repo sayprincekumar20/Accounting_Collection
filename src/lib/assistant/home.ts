@@ -10,6 +10,7 @@ import {
   openEscalations,
   openHealth,
   overdueAccounts,
+  overdueSummary,
   promisesDue,
   waitingApproval,
   type HomeClient,
@@ -81,9 +82,17 @@ export async function loadAssistantHome() {
   }));
   const today = manilaDay(new Date());
   const owing = new Set(items.map((i) => companyKey(i.client_id)));
+  // Unpaid balance per company, for "PHP X still owed" on promises.
+  const balances = new Map<string, number>();
+  for (const i of aprV?.items ?? [])
+    balances.set(
+      companyKey(i.client_id),
+      (balances.get(companyKey(i.client_id)) ?? 0) + (Number(i.total) || 0),
+    );
+  const overdue = overdueSummary(items);
 
   const escalations = openEscalations(escV ?? []);
-  const promises = promisesDue(promV ?? [], owing, today);
+  const promises = promisesDue(promV ?? [], owing, today, balances);
   const wf = openHealth(healthV ?? []);
   const waiting = waitingApproval(items);
   const brief = await loadBrief(escV).catch(() => null);
@@ -94,6 +103,11 @@ export async function loadAssistantHome() {
     brief,
     stats: {
       overdue_accounts: aprV ? overdueAccounts(items) : null,
+      overdue_all: aprV ? overdue.all : null,
+      overdue_amount: aprV ? overdue.reachable_amount : null,
+      approved_this_week: aprV ? overdue.approved : null,
+      waiting_amount: aprV ? overdue.waiting_amount : null,
+      promises_owed: promV && aprV ? promises.owed : null,
       open_escalations: escV ? escalations.count : null,
       promises_due: promV && aprV ? promises.dueToday + promises.missed : null,
       workflow_issues: healthV ? wf.total : null,
@@ -108,6 +122,7 @@ export async function loadAssistantHome() {
       escalations,
       promises,
       waitingApproval: waiting,
+      approvedThisWeek: aprV ? overdue.approved : undefined,
       health: wf,
     }),
     health_events: wf.events.slice(0, 8),

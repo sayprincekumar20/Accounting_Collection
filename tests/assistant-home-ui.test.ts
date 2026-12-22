@@ -6,7 +6,16 @@ import type { HomeData } from "../src/components/assistant/home-data";
 
 const data: HomeData = {
   today: "2026-11-12",
-  stats: { overdue_accounts: 142, open_escalations: 12, promises_due: 8, workflow_issues: 2 },
+  generated_at: "2026-11-12T01:44:00Z",
+  stats: {
+    overdue_accounts: 142,
+    overdue_all: 232,
+    overdue_amount: 41782027.07,
+    open_escalations: 12,
+    promises_due: 8,
+    promises_owed: 125000,
+    workflow_issues: 2,
+  },
   detail: { health: { urgent: 1, warning: 1 } },
   priorities: [
     {
@@ -56,7 +65,7 @@ describe("AssistantHome", () => {
     const html = render({});
     expect(html).toMatch(/Good (morning|afternoon|evening), AR Team!/);
     for (const [num, label] of [
-      ["142", "Overdue accounts"],
+      ["142", "Overdue, can be reminded"],
       ["12", "Open escalations"],
       ["8", "Promises due"],
       ["2", "Workflow issues"],
@@ -68,6 +77,16 @@ describe("AssistantHome", () => {
     expect(html).toContain("3 pending");
     expect(html).toContain("Review cases"); // link to the Escalations page
     expect(html).toContain("What would you like me to do?");
+  });
+
+  it("explains each number: of how many overdue, the amounts, and when it was loaded", () => {
+    const html = render({ onRefresh: () => {} });
+    expect(html).toContain("of 232 overdue");
+    expect(html).toContain("PHP 41,782,027.07");
+    expect(html).toContain("PHP 125,000.00 still owed");
+    expect(html).toContain("Updated 9:44 AM");
+    expect(html).toContain('aria-label="Refresh the numbers"');
+    expect(html).toContain("Sales Team clients that are not internal accounts"); // the explanation
   });
 
   it("shows dashes instead of numbers while loading or when a source failed", () => {
