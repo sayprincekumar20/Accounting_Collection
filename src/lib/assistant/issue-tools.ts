@@ -2,7 +2,7 @@
 // returned apart (never one mixed list); the assistant can analyse both, recommend, run permitted recovery
 // actions after the user confirms, and record diagnosis, actions and resolution in the issue's history.
 import { z } from "zod";
-import { registerAction } from "./registry";
+import { registerAction, toolDefinitions } from "./registry";
 import { fetchAllDataTableRows } from "@/lib/tables";
 import { isNotReachedReason, isSystemRow } from "@/lib/escalation-alerts";
 import { escalationType } from "@/lib/escalation-type";
@@ -13,10 +13,27 @@ import { callNow, logIssueEvent, runRecoveryAction, updateIssueStatus } from "@/
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const at = (r: Row) => new Date(s(r["timestamp"]) || s(r["createdAt"])).getTime() || 0;
-const rows = (id: string) => fetchAllDataTableRows<Row>(id).catch(() => [] as Row[]);
+// A table that cannot be read fails the tool (never an empty list that reads as "no issues").
+const rows = (id: string) => fetchAllDataTableRows<Row>(id);
 const statusOf = (r: Row) => (s(r["status"]) || "OPEN").toUpperCase();
 const isFailure = (r: Row) =>
   /SYSTEM_ERROR/i.test(s(r["channel"])) || /^workflow failed/i.test(s(r["reason"]).trim());
+
+/** What the assistant can do to recover, naming only the actions it really offers right now. */
+export async function recoveryNote(): Promise<string> {
+  const offered = new Set((await toolDefinitions()).map((d) => d.function.name));
+  const parts = [
+    [
+      "run_recovery",
+      "run_recovery (regenerate_statement_pdf, refresh_client_from_zoho, call_again)",
+    ],
+    ["prepare_reminder", "prepare_reminder (send a reminder)"],
+    ["update_issue", "update_issue (status, note, resolution)"],
+  ]
+    .filter(([id]) => offered.has(id!))
+    .map(([, text]) => text);
+  return `Recovery actions only run after the user confirms: ${parts.join(", ")}.`;
+}
 
 registerAction({
   id: "list_issues",
@@ -101,8 +118,7 @@ registerAction({
         ok: true,
         ...d,
         recorded_in_history: recorded,
-        recovery_note:
-          "Recovery actions only run after the user confirms: run_recovery (regenerate_statement_pdf, refresh_client_from_zoho, call_again), prepare_reminder (send a reminder), update_issue (status, note, resolution).",
+        recovery_note: await recoveryNote(),
       },
       summary: `diagnose_issue: ${d.kind} ${d.ref || d.issue_id}`,
     };

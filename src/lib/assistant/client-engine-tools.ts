@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { coreFetch } from "@/lib/core-client";
 import { registerAction } from "./registry";
-import { findClient, loadCore } from "./tools";
+import { findClient, loadCore, queueRowsOf } from "./tools";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -129,13 +129,14 @@ registerAction({
         },
         summary: `why_not_contacted: ${name} never`,
       };
-    const mine = queue.filter((q) => s(q["client_id"]) === id);
+    const mine = queueRowsOf(queue, id);
     const text = mine.find((q) => s(q["kind"]).toUpperCase() !== "CALL");
     const call = mine.find((q) => s(q["kind"]).toUpperCase() === "CALL");
     const status = await core<{ blocked?: boolean; blocked_by?: string[] }>(
       "/v1/engine/status",
     ).catch(() => null);
-    const locked = status?.blocked_by?.includes("OUTBOUND_LOCKED") === true;
+    // Unknown when the engine could not be asked: never report "not locked" without checking.
+    const locked = status ? status.blocked_by?.includes("OUTBOUND_LOCKED") === true : null;
     return {
       data: {
         client: name,
@@ -143,11 +144,14 @@ registerAction({
         call: explain(call, "call"),
         contact,
         sending_locked: locked,
-        note: locked
-          ? "Sending is locked (OUTBOUND_ENABLED=false): nothing goes out until it is unlocked."
-          : !contact.phone && !contact.email
-            ? "The client has no phone and no email in Zoho: fix it on Contacts to fix."
-            : undefined,
+        note:
+          locked === null
+            ? "Could not check whether sending is locked (the reminder engine did not answer)."
+            : locked
+              ? "Sending is locked (OUTBOUND_ENABLED=false): nothing goes out until it is unlocked."
+              : !contact.phone && !contact.email
+                ? "The client has no phone and no email in Zoho: fix it on Contacts to fix."
+                : undefined,
       },
       summary: `why_not_contacted: ${name}`,
     };

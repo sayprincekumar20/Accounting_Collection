@@ -15,6 +15,7 @@ import {
   sessionTeam,
   teamAllows,
   teamHome,
+  type Team,
 } from "./auth";
 
 export const PUBLIC_PATHS = new Set([
@@ -42,9 +43,9 @@ function isProviderMediaFetch(request: Request, path: string) {
   );
 }
 
-export async function handleAuth(request: Request): Promise<Response | null> {
+async function loadAuthConfig() {
   // Read the login settings the same way as every other secret (getEnv: the server environment).
-  const cfg = authConfig({
+  return authConfig({
     DASHBOARD_USER: await getEnv("DASHBOARD_USER"),
     DASHBOARD_PASSWORD: await getEnv("DASHBOARD_PASSWORD"),
     DASHBOARD_SESSION_SECRET: await getEnv("DASHBOARD_SESSION_SECRET"),
@@ -53,6 +54,16 @@ export async function handleAuth(request: Request): Promise<Response | null> {
     DASHBOARD_SALES_USER: await getEnv("DASHBOARD_SALES_USER"),
     DASHBOARD_SALES_PASSWORD: await getEnv("DASHBOARD_SALES_PASSWORD"),
   });
+}
+
+/** The team of the signed-in request (admin / ar / sales), or null. For records such as the audit log. */
+export async function requestTeam(request: Request): Promise<Team | null> {
+  const cfg = await loadAuthConfig();
+  return cfg ? sessionTeam(readCookie(request, SESSION_COOKIE), cfg) : null;
+}
+
+export async function handleAuth(request: Request): Promise<Response | null> {
+  const cfg = await loadAuthConfig();
   const url = new URL(request.url);
   const path = url.pathname;
   if (cfg && isProviderMediaFetch(request, path)) return null;

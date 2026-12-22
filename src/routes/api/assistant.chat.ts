@@ -3,10 +3,15 @@ import { getEnv } from "@/lib/env";
 import { runAction, toolDefinitions, type ActionContext } from "@/lib/assistant/registry";
 import { loadCore } from "@/lib/assistant/tools";
 import { runChatLoop, type Msg, type ToolCall } from "@/lib/assistant/chat-loop";
+import { requestTeam } from "@/lib/auth-gate";
+import { userFacingError } from "@/lib/assistant/errors";
 
 // AI assistant chat endpoint: OpenAI chat completions with the Action Registry as tools, streamed to the
 // dashboard as server-sent events. Events: text, tool, working_set, ui, confirm, done, error.
 const MAX_STEPS = 6;
+// One model turn may take this long (streaming included); a stuck request ends with a clear message.
+const MODEL_TIMEOUT_MS = 120_000;
+const TEAM_LABEL = { admin: "admin login", ar: "AR login", sales: "Sales login" } as const;
 
 function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): string {
   const now = new Date(Date.now() + 8 * 3600000).toISOString().replace("T", " ").slice(0, 16);
@@ -45,6 +50,7 @@ async function* openaiStream(
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       messages,
@@ -115,6 +121,9 @@ export const Route = createFileRoute("/api/assistant/chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        // JSON only: a plain form post from another page cannot start an action.
+        if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json"))
+          return new Response(JSON.stringify({ error: "send JSON" }), { status: 415 });
         let body: {
           messages?: { role: string; content: string }[];
           context?: {
@@ -138,8 +147,12 @@ export const Route = createFileRoute("/api/assistant/chat")({
           });
         const model = (await getEnv("OPENAI_MODEL")) || "gpt-4.1";
         const ws = body.context?.workingSet ?? {};
+        // The typed name is only a label: the signed-in team comes from the session, so the audit log and the
+        // approvals made in the chat show which login did it.
+        const team = await requestTeam(request);
+        const typed = String(body.user_name || "dashboard user").slice(0, 60);
         const ctx: ActionContext = {
-          userName: String(body.user_name || "dashboard user").slice(0, 80),
+          userName: team ? `${typed} (${TEAM_LABEL[team]})` : typed,
           sessionId: String(body.session_id || "").slice(0, 80),
           page: String(body.context?.page || "/").slice(0, 200),
           workingSet: (ws.ids ?? []).map(String).slice(0, 2000),
@@ -208,7 +221,8 @@ export const Route = createFileRoute("/api/assistant/chat")({
             });
             await send({ type: "done" });
           } catch (e) {
-            await send({ type: "error", message: e instanceof Error ? e.message : String(e) });
+            console.error("[assistant] chat failed:", e);
+            await send({ type: "error", message: userFacingError(e) });
           } finally {
             await writer.close();
           }
