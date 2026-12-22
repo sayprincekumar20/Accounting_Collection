@@ -274,11 +274,23 @@ describe("Zoho Books webhooks for Purchases", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("only POST, and no dashboard login needed", async () => {
-    const res = await forwardWebhook(
-      new Request("https://accounting.example/v1/webhooks/zoho-books", { method: "GET" }),
-    );
-    expect(res.status).toBe(405);
+  it("answers Zoho's GET/HEAD check of the URL with OK, forwards only POST, and needs no dashboard login", async () => {
+    const url = "https://accounting.example/v1/webhooks/zoho-books?module=vendors";
+    for (const method of ["GET", "HEAD"]) {
+      const res = await forwardWebhook(new Request(url, { method }));
+      expect(res.status).toBe(200);
+      expect(await handleAuth(new Request(url, { method }))).toBeNull();
+    }
+    expect(calls).toHaveLength(0);
+    const put = await forwardWebhook(new Request(url, { method: "PUT", body: "{}" }));
+    expect(put.status).toBe(405);
     expect(await handleAuth(post("/v1/webhooks/zoho-books"))).toBeNull();
+  });
+
+  it("forwards a large Default Payload (a bill with many lines)", async () => {
+    const big = JSON.stringify({ bill: { bill_id: "B1", note: "x".repeat(500_000) } });
+    const res = await forwardWebhook(post("/v1/webhooks/zoho-books?module=bills", big));
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
   });
 });

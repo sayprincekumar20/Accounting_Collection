@@ -314,3 +314,16 @@ def test_bank_numbers_in_a_webhook_are_masked_before_they_are_stored(hook, db):
     assert hook.post(URL + "?module=vendors", json=vendor, headers=HDR).status_code == 200
     stored = json.dumps(db.scalar(select(Event.payload)))
     assert "001234567890" not in stored and "010530667" not in stored and "7890" in stored
+
+
+def test_zohos_check_when_a_webhook_is_saved_is_answered_ok_and_stores_nothing(hook, db):
+    for headers in (HDR, {}):  # with or without the token
+        for sample in ({}, {"contact": {"contact_name": "Sample"}}):
+            r = hook.post(URL + "?module=vendors", json=sample, headers=headers)
+            assert r.status_code == 200 and r.json() == {"accepted": False, "test": True}
+    assert db.scalar(text("select count(*) from pur_events")) == 0
+
+
+def test_a_real_record_without_the_token_is_still_refused(hook, db):
+    r = hook.post(URL + "?module=vendors", json={"contact": {"contact_id": "V5"}}, headers={})
+    assert r.status_code == 401

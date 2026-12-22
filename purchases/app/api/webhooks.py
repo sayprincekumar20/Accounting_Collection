@@ -96,6 +96,18 @@ def parse(raw: bytes, content_type: str, query: dict[str, str]) -> tuple[dict[st
     return {**query, **body}, {**query, **body}
 
 
+def _carries_an_id(params: dict[str, Any]) -> bool:
+    """Does the body name a record at all (an id at the top, or an object with any *_id)?"""
+    if params.get("id"):
+        return True
+    for k, v in params.items():
+        if k.endswith("_id") and v:
+            return True
+        if isinstance(v, dict) and any(kk.endswith("_id") and vv for kk, vv in v.items()):
+            return True
+    return False
+
+
 @router.post("/zoho-books")
 async def zoho_books(
     request: Request, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
@@ -109,6 +121,10 @@ async def zoho_books(
     if len(raw) > MAX_BODY:
         raise HTTPException(status_code=413, detail="too large")
     params, signed = parse(raw, request.headers.get("content-type", ""), dict(request.query_params))
+    if not _carries_an_id(params):
+        # Zoho checks the URL when a webhook is saved, with a test request that names no record. Answer OK and
+        # store nothing, signed or not: there is nothing to read or queue.
+        return {"accepted": False, "test": True}
     token = request.headers.get("x-purchases-webhook-token", "")
     sig = request.headers.get("x-zoho-webhook-signature", "")
     ok = any(token and hmac.compare_digest(token.encode(), s.encode()) for s in secrets)

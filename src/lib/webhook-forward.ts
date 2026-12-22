@@ -36,11 +36,14 @@ const PURCHASES_TARGET = "/v1/purchases/webhooks/zoho-books";
 const PURCHASES_HEADERS = ["content-type", "x-purchases-webhook-token", "x-zoho-webhook-signature"];
 
 async function forwardToPurchases(request: Request, url: URL): Promise<Response> {
+  // Zoho checks the URL when a webhook is saved; a GET or HEAD check gets a plain OK and reaches nothing.
+  if (request.method === "GET" || request.method === "HEAD") return plain(200, "OK");
   if (request.method !== "POST") return plain(405, "Method not allowed");
   const base = (await getEnv("PURCHASES_URL"))?.trim().replace(/\/+$/, "");
   if (!base) return plain(503, "Purchases not configured");
   const body = await request.arrayBuffer();
-  if (body.byteLength > 64_000) return plain(413, "Too large");
+  // Zoho's Default Payload is the whole record: a bill with many lines is several hundred KB.
+  if (body.byteLength > MAX_BYTES) return plain(413, "Too large");
   const headers = new Headers();
   for (const name of PURCHASES_HEADERS) {
     const value = request.headers.get(name);
