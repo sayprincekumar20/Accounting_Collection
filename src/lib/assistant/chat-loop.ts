@@ -28,6 +28,16 @@ type ToolRun = {
   needsConfirmation?: { id: string; args: unknown; description: string };
 };
 
+const MAX_RESULT = 24000;
+/** A tool result as the model reads it: cut when too long, and then it says so (never a silently partial list). */
+export function forModel(json: string): string {
+  if (json.length <= MAX_RESULT) return json;
+  return (
+    json.slice(0, MAX_RESULT - 300) +
+    ` … [RESULT CUT: only the first ${MAX_RESULT - 300} of ${json.length} characters are shown. Say the list is incomplete and give the totals from the start of the result, or ask the user to narrow the question.]`
+  );
+}
+
 export async function runChatLoop(opts: {
   messages: Msg[];
   tools: unknown[];
@@ -86,7 +96,7 @@ export async function runChatLoop(opts: {
       await send({ type: "working_set", ...r.result.workingSet });
     }
     if (r.ok && r.result?.ui) await send({ type: "ui", ...r.result.ui });
-    return JSON.stringify(r.ok ? r.result?.data : { error: r.error }).slice(0, 24000);
+    return forModel(JSON.stringify(r.ok ? r.result?.data : { error: r.error }) ?? "null");
   };
 
   const turn = async (toolChoice: "auto" | "none") => {
