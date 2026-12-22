@@ -128,7 +128,7 @@ describe("Purchases menu", () => {
     expect(groupFor("/purchases")?.id).toBe("purchases");
   });
 
-  it("lists Zoho's nine pages under Purchases in the side menu, in Zoho's order", () => {
+  it("lists Zoho's nine pages under Purchases in the side menu, in Zoho's order, then Sync status", () => {
     const g = NAV_GROUPS.find((x) => x.id === "purchases")!;
     expect(g.sub?.map((t) => t.label)).toEqual([
       "Vendors",
@@ -140,6 +140,7 @@ describe("Purchases menu", () => {
       "Recurring Bills",
       "Payments Made",
       "Vendor Credits",
+      "Sync status",
     ]);
     expect(g.sub?.[5].to).toBe("/purchases/bills");
     expect(NAV_GROUPS.filter((x) => x.sub).map((x) => x.id)).toEqual(["purchases"]);

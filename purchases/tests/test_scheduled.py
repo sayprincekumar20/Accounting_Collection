@@ -257,3 +257,28 @@ def test_sync_status_lists_stopped_scheduled_runs_for_the_banner(db, client):  #
         ("vendors", "failed", False),
     ]
     assert body["schedule"]["enabled"] is False
+
+
+def test_sync_status_shows_live_counts_checkpoints_and_todays_webhooks(db, client):  # client: the API fixture
+    from app.models import Event
+
+    zoho = FakeZoho()
+    load_all(db, zoho)
+    db.execute(Bill.__table__.update().where(Bill.zoho_id == "B0").values(deleted_in_zoho=True))
+    st = db.get(SyncState, "bills")
+    st.sweep_cursor = {"kind": "nightly", "page": 3}
+    now = dt.datetime.now(dt.UTC)
+    db.add_all([
+        Event(module="bills", zoho_id="B1", zoho_modified="a", status="done", processed_at=now,
+              payload={"source": "webhook"}),
+        Event(module="bills", zoho_id="B2", zoho_modified="b", status="done", processed_at=now,
+              payload={"source": "zoho"}),
+        Event(module="bills", zoho_id="B3", zoho_modified="c", status="received"),
+    ])  # fmt: skip
+    db.commit()
+    body = client.get("/v1/purchases/sync/status").json()
+    bills = next(m for m in body["modules"] if m["module"] == "bills")
+    assert bills["records"] == 2 and bills["deleted_in_zoho"] == 1
+    assert bills["stopped_run"] == {"kind": "nightly", "next_page": 3}
+    w = body["webhooks_today"]
+    assert (w["received"], w["saved_from_webhook"], w["read_from_zoho"], w["waiting"]) == (3, 1, 1, 1)

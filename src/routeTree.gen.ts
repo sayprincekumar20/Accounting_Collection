@@ -90,6 +90,7 @@ import { Route as ClientsInternalRouteImport } from './routes/clients.internal'
 import { Route as ClientsNotSalesTeamRouteImport } from './routes/clients.not-sales-team'
 import { Route as PurchasesIndexRouteImport } from './routes/purchases.index'
 import { Route as PurchasesModuleRouteImport } from './routes/purchases.$module'
+import { Route as PurchasesSyncRouteImport } from './routes/purchases.sync'
 import { Route as UploadTokenRouteImport } from './routes/upload.$token'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
 import { Route as VerificationReviewIdRouteImport } from './routes/verification.$reviewId'
@@ -531,6 +532,11 @@ const PurchasesModuleRoute = PurchasesModuleRouteImport.update({
   path: '/purchases/$module',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PurchasesSyncRoute = PurchasesSyncRouteImport.update({
+  id: '/purchases/sync',
+  path: '/purchases/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UploadTokenRoute = UploadTokenRouteImport.update({
   id: '/upload/$token',
   path: '/upload/$token',
@@ -799,6 +805,7 @@ export interface FileRoutesByFullPath {
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/purchases/$module': typeof PurchasesModuleRoute
+  '/purchases/sync': typeof PurchasesSyncRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -917,6 +924,7 @@ export interface FileRoutesByTo {
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/purchases/$module': typeof PurchasesModuleRoute
+  '/purchases/sync': typeof PurchasesSyncRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -1036,6 +1044,7 @@ export interface FileRoutesById {
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
   '/purchases/$module': typeof PurchasesModuleRoute
+  '/purchases/sync': typeof PurchasesSyncRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
@@ -1156,6 +1165,7 @@ export interface FileRouteTypes {
     | '/clients/internal'
     | '/clients/not-sales-team'
     | '/purchases/$module'
+    | '/purchases/sync'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1274,6 +1284,7 @@ export interface FileRouteTypes {
     | '/clients/internal'
     | '/clients/not-sales-team'
     | '/purchases/$module'
+    | '/purchases/sync'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1392,6 +1403,7 @@ export interface FileRouteTypes {
     | '/clients/internal'
     | '/clients/not-sales-team'
     | '/purchases/$module'
+    | '/purchases/sync'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
@@ -1511,6 +1523,7 @@ export interface RootRouteChildren {
   ClientsInternalRoute: typeof ClientsInternalRoute
   ClientsNotSalesTeamRoute: typeof ClientsNotSalesTeamRoute
   PurchasesModuleRoute: typeof PurchasesModuleRoute
+  PurchasesSyncRoute: typeof PurchasesSyncRoute
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
   VerificationExpiryRoute: typeof VerificationExpiryRoute
@@ -2107,6 +2120,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PurchasesModuleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/purchases/sync': {
+      id: '/purchases/sync'
+      path: '/purchases/sync'
+      fullPath: '/purchases/sync'
+      preLoaderRoute: typeof PurchasesSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/upload/$token': {
       id: '/upload/$token'
       path: '/upload/$token'
@@ -2549,6 +2569,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsInternalRoute: ClientsInternalRoute,
   ClientsNotSalesTeamRoute: ClientsNotSalesTeamRoute,
   PurchasesModuleRoute: PurchasesModuleRoute,
+  PurchasesSyncRoute: PurchasesSyncRoute,
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
   VerificationExpiryRoute: VerificationExpiryRoute,

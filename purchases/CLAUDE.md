@@ -4,7 +4,7 @@ Read this before working on Purchases. It records what is built, what is left an
 Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
 (spec v4) is the project doc `claude/purchases-module-design.md`.
 
-Last updated: 22 Dec 2026 (after PR #170).
+Last updated: 22 Dec 2026 (after PR #171).
 
 ## Goal
 
@@ -71,7 +71,8 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 - **Dashboard:**
   - `src/routes/purchases.$module.tsx` has the Zoho-style list, split view, document card and vendor
     Overview/Transactions.
-  - The left menu nests the nine pages under Purchases. The arrow opens and closes the list, and the menu
+  - `src/routes/purchases.sync.tsx` is the Sync status page (same data as `python -m app.tools.sync status`, and more).
+  - The left menu nests the nine pages under Purchases, then Sync status. The arrow opens and closes the list, and the menu
     collapses to icons with the Purchases pages on hover.
 
 ## Done
@@ -90,6 +91,7 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 | #168 | Nightly catch-up and weekly deletion check (`app/sync/scheduled.py`, off until `SCHEDULE_ENABLED=true`); tables fit a 1366 px laptop screen |
 | #169 | Scheduled runs keep a 150-call reserve (imports stop before it), resume from their own checkpoint (`sweep_cursor`, migration 0003), confirm each record before marking it deleted; banner on the Purchases pages when a run stopped |
 | #170 | Webhooks with Zoho's Default Payload (the whole record) are saved with no API call; webhook bodies up to 2 MB (was 64 KB) |
+| #171 | Purchases > Sync status page in the Finance Hub: records per module, import progress, today's Zoho calls per service, webhooks saved vs read, nightly/weekly runs, recent runs |
 
 Live data so far (21 Dec):
 
@@ -140,7 +142,7 @@ Live data so far (21 Dec):
 
 ## Checks before every commit
 
-- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 96 tests).
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 97 tests).
 - Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
 - Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
   (`purchases-<n>-<topic>`).

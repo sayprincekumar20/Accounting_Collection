@@ -366,7 +366,7 @@ const OTHER_LABELS: Record<string, string> = {
   currencies: "Currencies",
 };
 
-function moduleName(id: string): string {
+export function moduleName(id: string): string {
   return PURCHASE_MODULES.find((m) => m.id === id)?.label ?? OTHER_LABELS[id] ?? id;
 }
 
