@@ -78,11 +78,11 @@ export const Route = createFileRoute("/api/contact-approvals")({
           if (!items.length || !s(b.approved_by).trim())
             return json({ error: "approved_by and at least one client are required" }, 400);
           const who = s(b.approved_by).trim();
-          const { saved, handledBy, warnings } = await saveApprovals(items, who);
+          const { saved, handledBy, warnings, queue } = await saveApprovals(items, who);
           clearDataTableCache(APPROVALS);
           // An invoice selection changes the clients' rows (n8n 28): show them fresh.
           clearDataTableCache("rJpqXxmxhqJnlLrJ");
-          return json({ ok: true, saved, ...(warnings.length ? { warnings } : {}) }, 200, {
+          return json({ ok: true, saved, queue, ...(warnings.length ? { warnings } : {}) }, 200, {
             "X-Handled-By": handledBy,
           });
         } catch (err) {

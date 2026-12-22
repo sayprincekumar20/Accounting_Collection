@@ -7,7 +7,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.engine.composer import compose, statement_filename
 from app.engine.control import ControlUnreadable, kill_state, set_control
 from app.engine.delivery import apply_receipt
 from app.engine.queue_builder import build_cycle
+from app.engine.queue_refresh import refresh_after_approval
 from app.engine.readiness import check_readiness
 from app.engine.voice import ProviderCaller, apply_call_report, call_again
 from app.engine.weekly import COLUMNS, weekly_rows
@@ -113,7 +114,21 @@ def build(
     mode = _mode(session)
     if not body.dry_run and mode not in ("shadow", "core"):
         raise HTTPException(status_code=409, detail=f"engine is in '{mode}' mode: only a dry run is allowed")
-    return build_cycle(session, settings, datetime.now(UTC), shadow=mode != "core", dry_run=body.dry_run)
+    out = build_cycle(session, settings, datetime.now(UTC), shadow=mode != "core", dry_run=body.dry_run)
+    out.pop("companies")
+    return out
+
+
+class RefreshBody(BaseModel):
+    client_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+@router.post("/queue/refresh")
+def refresh_queue(
+    body: RefreshBody, session: Session = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """Called right after an approval is saved: the queue is brought up to date now. Never sends."""
+    return refresh_after_approval(session, settings, body.client_ids)
 
 
 @router.get("/queue")

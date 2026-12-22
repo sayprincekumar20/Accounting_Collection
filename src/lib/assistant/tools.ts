@@ -8,6 +8,7 @@ import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib
 import { onCoreEngine, registerAction, type ActionContext } from "./registry";
 import { engineHealth } from "./engine-tools";
 import { approveClients, contactClients } from "@/lib/actions";
+import { approvalMessage } from "@/lib/queue-after-approval";
 import { isOpenEscalation } from "./home-calc";
 import { isNotReachedReason } from "@/lib/escalation-alerts";
 import { isSystemRow } from "@/lib/escalation-alerts";
@@ -899,6 +900,7 @@ registerAction({
       data: {
         saved: r.saved,
         approve: a.approve,
+        result: approvalMessage(a.approve, r.saved, r.queue ?? null),
         clients: eligible.map((c) => s(c["client_name"])),
         missing,
         not_sales_team: blocked,

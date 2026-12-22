@@ -1,5 +1,6 @@
 import { Lock } from "lucide-react";
 import { approvalWeek } from "@/lib/cycle";
+import { approvalMessage, type QueueRefresh } from "@/lib/queue-after-approval";
 import { SectionsCard } from "@/components/collections/SectionsCard";
 import { nextAttemptLabel } from "@/lib/retry-schedule";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -305,6 +306,7 @@ function ApprovalsPage() {
         const b = (await r.json().catch(() => ({}))) as { detail?: string; error?: string };
         throw new Error(b.detail || b.error || "Save failed");
       }
+      const out = (await r.json().catch(() => ({}))) as { queue?: QueueRefresh | null };
       setSelected(new Set());
       setUnticked((prev) => {
         const n = { ...prev };
@@ -316,8 +318,11 @@ function ApprovalsPage() {
         for (const i of list) delete n[i.client_id];
         return n;
       });
-      setMsg(`${approve ? "Approved" : "Approval removed for"} ${list.length} client(s).`);
-      await qc.invalidateQueries({ queryKey: ["contact-approvals"] });
+      setMsg(approvalMessage(approve, list.length, out.queue ?? null));
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["contact-approvals"] }),
+        qc.invalidateQueries({ queryKey: ["reminder-queue-list"] }),
+      ]);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -674,7 +679,11 @@ function ApprovalsPage() {
               Export CSV
             </button>
           </div>
-          {msg ? <p className="mt-2 text-sm">{msg}</p> : null}
+          {msg ? (
+            <p className="mt-2 text-sm" role="status">
+              {msg}
+            </p>
+          ) : null}
 
           <div className="mt-5">
             <div className="mb-3 flex gap-2">

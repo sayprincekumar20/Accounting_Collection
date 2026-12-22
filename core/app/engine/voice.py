@@ -341,6 +341,8 @@ def call_again(
     row.status, row.reason_code, row.reason = "PENDING", None, None
     session.commit()
     if not claim_for_send(session, row, settings, local.date()):
+        if row.status != "WAITING_QUOTA":  # another run took the row in between: leave it to that run
+            return "BLOCKED"
         row.status, row.reason_code = "CALL_NOT_REACHED", "DAILY_LIMIT"
         session.commit()
         return "WAITING_QUOTA"
