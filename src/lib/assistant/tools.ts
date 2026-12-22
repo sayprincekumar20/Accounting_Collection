@@ -3,7 +3,7 @@
 import { approvalCounts } from "@/lib/cycle";
 import { branchCounts, MIN_BRANCHES } from "@/lib/branch-count";
 import { z } from "zod";
-import { fetchAllDataTableRows } from "@/lib/tables";
+import { clearDataTableCache, fetchAllDataTableRows } from "@/lib/tables";
 import { buildActivity, companyKey, cycleStart, loadActivityTables } from "@/lib/client-activity";
 import { onCoreEngine, registerAction, type ActionContext } from "./registry";
 import { engineHealth } from "./engine-tools";
@@ -846,8 +846,18 @@ registerAction({
         ? `${verb} ${eligible.length} client${eligible.length === 1 ? "" : "s"}: ${names(eligible)}`
         : `Nothing to ${a.approve ? "approve" : "change"}.`,
     ];
-    if (a.approve && a.allow_multibranch)
-      lines.push("5+ branch accounts: text and call unlocked this week.");
+    const { branchCount } = await loadCore();
+    const big = eligible.filter((c) => branchCount(c) >= MIN_BRANCHES);
+    if (a.approve && big.length)
+      lines.push(
+        a.allow_multibranch
+          ? `Unlocks text and call for this week (5+ branches): ${names(big)}`
+          : `Stays PDF statement only (5+ branches): ${names(big)}`,
+      );
+    if (a.approve && eligible.length)
+      lines.push(
+        "Approved clients are also texted and called by the weekly run on their planned day.",
+      );
     if (blocked.length) lines.push(`Owner not in the Sales Team, not approved: ${names(blocked)}`);
     if (missing.length) lines.push(`Not found: ${missing.join(", ")}`);
     // Confirm runs on these exact clients, whatever the working set is by then.
@@ -884,6 +894,7 @@ registerAction({
       })),
       { source: "assistant", note: "Approved in the AI assistant chat" },
     );
+    clearDataTableCache(T.approvals); // the next step (e.g. a call after an unlock) must see it
     return {
       data: {
         saved: r.saved,
@@ -901,3 +912,4 @@ registerAction({
 // Escalations + system notifications: diagnose, recover, record (kept as two separate kinds).
 import "./issue-tools";
 import "./client-engine-tools";
+import "./contact-tool";

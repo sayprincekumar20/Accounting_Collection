@@ -30,6 +30,7 @@ export interface HomeData {
     overdue_accounts: number | null;
     /** Every client with an overdue amount (as on the Clients page). */
     overdue_all?: number | null;
+    overdue_all_amount?: number | null;
     /** Overdue amount of the clients reminders can reach. */
     overdue_amount?: number | null;
     approved_this_week?: number | null;

@@ -1,6 +1,6 @@
 // The assistant's conversation loop: model turns, tool calls, and the events the dashboard receives.
 import { describe, expect, it, vi } from "vitest";
-import { runChatLoop, type Completion } from "../src/lib/assistant/chat-loop";
+import { runChatLoop, type Completion, type Msg } from "../src/lib/assistant/chat-loop";
 
 type Call = { id: string; type: "function"; function: { name: string; arguments: string } };
 const call = (id: string, name: string, args: Record<string, unknown> = {}): Call => ({
@@ -37,6 +37,28 @@ const base = (complete: Completion, run: (id: string, args: unknown) => Promise<
 }; // prettier-ignore
 
 describe("assistant chat loop", () => {
+  it("one confirmation card per answer: the second waits, so no card hides another", async () => {
+    const m = model([
+      { calls: [call("c1", "contact", { client: "A" }), call("c2", "contact", { client: "B" })] },
+      { text: "Confirm A first." },
+    ]);
+    const events: Record<string, unknown>[] = [];
+    const messages: Msg[] = [{ role: "user", content: "call A and B" }];
+    await runChatLoop({
+      messages,
+      tools: [],
+      complete: m.complete,
+      maxSteps: 3,
+      runTool: async (id, args) => ({
+        ok: false,
+        needsConfirmation: { id, args, description: "d" },
+      }),
+      send: async (e) => void events.push(e),
+    });
+    expect(events.filter((e) => e["type"] === "confirm")).toHaveLength(1);
+    expect(String(messages.filter((x) => x.role === "tool")[1]!.content)).toMatch(/one at a time/i);
+  });
+
   it("a result too long for the model is cut with a note saying so, never silently", async () => {
     let seen = "";
     const m = model([

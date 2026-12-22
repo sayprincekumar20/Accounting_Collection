@@ -76,6 +76,7 @@ export function overdueSummary(
   reachable_amount: number;
   /** Every client with an overdue amount. */
   all: number;
+  all_amount: number;
   /** Clients approved for this week. */
   approved: number;
   /** Overdue clients that approval would unlock. */
@@ -92,6 +93,7 @@ export function overdueSummary(
     reachable: reach.length,
     reachable_amount: sum(reach),
     all: items.filter((i) => i.overdue > 0).length,
+    all_amount: sum(items.filter((i) => i.overdue > 0)),
     approved: items.filter((i) => i.approved).length,
     waiting: waiting.length,
     waiting_amount: sum(waiting),

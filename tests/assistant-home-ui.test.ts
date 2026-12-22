@@ -10,7 +10,8 @@ const data: HomeData = {
   stats: {
     overdue_accounts: 142,
     overdue_all: 232,
-    overdue_amount: 41782027.07,
+    overdue_all_amount: 41782027.07,
+    overdue_amount: 36033685.39,
     open_escalations: 12,
     promises_due: 8,
     promises_owed: 125000,
@@ -65,7 +66,7 @@ describe("AssistantHome", () => {
     const html = render({});
     expect(html).toMatch(/Good (morning|afternoon|evening), AR Team!/);
     for (const [num, label] of [
-      ["142", "Overdue, can be reminded"],
+      ["232", "Overdue clients"],
       ["12", "Open escalations"],
       ["8", "Promises due"],
       ["2", "Workflow issues"],
@@ -81,7 +82,7 @@ describe("AssistantHome", () => {
 
   it("explains each number: of how many overdue, the amounts, and when it was loaded", () => {
     const html = render({ onRefresh: () => {} });
-    expect(html).toContain("of 232 overdue");
+    expect(html).toContain("142 can be reminded");
     expect(html).toContain("PHP 41,782,027.07");
     expect(html).toContain("PHP 125,000.00 still owed");
     expect(html).toContain("Updated 9:44 AM");

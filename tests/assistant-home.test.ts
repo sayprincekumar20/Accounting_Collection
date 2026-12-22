@@ -77,6 +77,7 @@ describe("overdue accounts and approvals waiting", () => {
       reachable: 6,
       reachable_amount: 6000,
       all: 8,
+      all_amount: 8000,
       approved: 1,
       waiting: 2,
       waiting_amount: 2000,

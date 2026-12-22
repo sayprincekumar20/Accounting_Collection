@@ -104,6 +104,7 @@ export async function loadAssistantHome() {
     stats: {
       overdue_accounts: aprV ? overdueAccounts(items) : null,
       overdue_all: aprV ? overdue.all : null,
+      overdue_all_amount: aprV ? overdue.all_amount : null,
       overdue_amount: aprV ? overdue.reachable_amount : null,
       approved_this_week: aprV ? overdue.approved : null,
       waiting_amount: aprV ? overdue.waiting_amount : null,
