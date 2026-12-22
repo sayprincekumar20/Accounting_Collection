@@ -8,7 +8,7 @@ from app.models import Base, Event, Vendor
 
 APPROVED = {
     "pur_vendors", "pur_vendor_contacts", "pur_vendor_addresses", "pur_vendor_bank_accounts", "pur_items",
-    "pur_accounts", "pur_taxes", "pur_payment_terms", "pur_currencies", "pur_purchase_orders", "pur_bills",
+    "pur_accounts", "pur_taxes", "pur_payment_terms", "pur_currencies", "pur_purchase_orders", "pur_purchase_receives", "pur_bills",
     "pur_bill_purchase_orders", "pur_expenses", "pur_recurring_expenses", "pur_recurring_bills",
     "pur_vendor_payments", "pur_vendor_credits", "pur_line_items", "pur_payment_bills", "pur_credit_bills",
     "pur_attachments", "pur_sync_state", "pur_events", "pur_sync_runs", "pur_audit_log",

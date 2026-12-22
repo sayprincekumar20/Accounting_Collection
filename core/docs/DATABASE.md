@@ -54,6 +54,7 @@ field names so Phase 2 (entry in the app) needs no redesign. Money is `numeric(1
 | Table | Columns (besides the common ones) | Indexes |
 | --- | --- | --- |
 | `pur_purchase_orders`* | purchaseorder_number, vendor_id, date, delivery_date, reference_number, status, billed_status, received_status, currency_code, exchange_rate, sub_total, tax_total, total, delivery_address (jsonb), notes, terms | vendor_id, date, status, purchaseorder_number |
+| `pur_purchase_receives`* | purchasereceive_number, purchaseorder_id → pur_purchase_orders, purchaseorder_number, vendor_id, date, status, billed_status, quantity_total, notes. Lines in `pur_line_items` (parent_type purchase_receive). Added 21 Dec 2026 (Prince: the menu matches Zoho, which has Purchase Receives) | date, purchaseorder_id |
 | `pur_bills`* | bill_number, vendor_id, date, due_date, reference_number, status, currency_code, exchange_rate, sub_total, tax_total, adjustment, total, balance, notes, terms | vendor_id, date, due_date, status, bill_number |
 | `pur_bill_purchase_orders` | bill_id → pur_bills, purchaseorder_id → pur_purchase_orders | unique (bill_id, purchaseorder_id) |
 | `pur_expenses`* | date, account_id, paid_through_account_id, vendor_id (nullable), amount, sub_total, tax_id, tax_amount, total, is_billable, customer_name, reference_number, description, status | date, vendor_id, account_id |

@@ -67,6 +67,7 @@ import { Route as ApiPeriodReportRouteImport } from './routes/api/period-report'
 import { Route as ApiPromiseCancelRouteImport } from './routes/api/promise-cancel'
 import { Route as ApiPromiseHistoryRouteImport } from './routes/api/promise-history'
 import { Route as ApiPromisesBoardRouteImport } from './routes/api/promises-board'
+import { Route as ApiPurchasesRouteImport } from './routes/api/purchases'
 import { Route as ApiReminderQueueListRouteImport } from './routes/api/reminder-queue-list'
 import { Route as ApiReplyMediaRouteImport } from './routes/api/reply-media'
 import { Route as ApiSalesRouteImport } from './routes/api/sales'
@@ -86,6 +87,8 @@ import { Route as ClientsIndexRouteImport } from './routes/clients.index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients.$clientId'
 import { Route as ClientsInternalRouteImport } from './routes/clients.internal'
 import { Route as ClientsNotSalesTeamRouteImport } from './routes/clients.not-sales-team'
+import { Route as PurchasesIndexRouteImport } from './routes/purchases.index'
+import { Route as PurchasesModuleRouteImport } from './routes/purchases.$module'
 import { Route as UploadTokenRouteImport } from './routes/upload.$token'
 import { Route as VerificationIndexRouteImport } from './routes/verification.index'
 import { Route as VerificationReviewIdRouteImport } from './routes/verification.$reviewId'
@@ -405,6 +408,11 @@ const ApiPromisesBoardRoute = ApiPromisesBoardRouteImport.update({
   path: '/api/promises-board',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPurchasesRoute = ApiPurchasesRouteImport.update({
+  id: '/api/purchases',
+  path: '/api/purchases',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiReminderQueueListRoute = ApiReminderQueueListRouteImport.update({
   id: '/api/reminder-queue-list',
   path: '/api/reminder-queue-list',
@@ -498,6 +506,16 @@ const ClientsInternalRoute = ClientsInternalRouteImport.update({
 const ClientsNotSalesTeamRoute = ClientsNotSalesTeamRouteImport.update({
   id: '/clients/not-sales-team',
   path: '/clients/not-sales-team',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchasesIndexRoute = PurchasesIndexRouteImport.update({
+  id: '/purchases/',
+  path: '/purchases/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchasesModuleRoute = PurchasesModuleRouteImport.update({
+  id: '/purchases/$module',
+  path: '/purchases/$module',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UploadTokenRoute = UploadTokenRouteImport.update({
@@ -706,6 +724,7 @@ export interface FileRoutesByFullPath {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
+  '/api/purchases': typeof ApiPurchasesRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -724,12 +743,14 @@ export interface FileRoutesByFullPath {
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
+  '/purchases/$module': typeof PurchasesModuleRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
   '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients/': typeof ClientsIndexRoute
+  '/purchases/': typeof PurchasesIndexRoute
   '/verification/': typeof VerificationIndexRoute
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
@@ -813,6 +834,7 @@ export interface FileRoutesByTo {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
+  '/api/purchases': typeof ApiPurchasesRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -831,12 +853,14 @@ export interface FileRoutesByTo {
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
+  '/purchases/$module': typeof PurchasesModuleRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
   '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients': typeof ClientsIndexRoute
+  '/purchases': typeof PurchasesIndexRoute
   '/verification': typeof VerificationIndexRoute
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
@@ -921,6 +945,7 @@ export interface FileRoutesById {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
+  '/api/purchases': typeof ApiPurchasesRoute
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -939,12 +964,14 @@ export interface FileRoutesById {
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/clients/internal': typeof ClientsInternalRoute
   '/clients/not-sales-team': typeof ClientsNotSalesTeamRoute
+  '/purchases/$module': typeof PurchasesModuleRoute
   '/upload/$token': typeof UploadTokenRoute
   '/verification/$reviewId': typeof VerificationReviewIdRoute
   '/verification/expiry': typeof VerificationExpiryRoute
   '/verification/logs': typeof VerificationLogsRoute
   '/verification/requests': typeof VerificationRequestsRoute
   '/clients/': typeof ClientsIndexRoute
+  '/purchases/': typeof PurchasesIndexRoute
   '/verification/': typeof VerificationIndexRoute
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
@@ -1030,6 +1057,7 @@ export interface FileRouteTypes {
     | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
+    | '/api/purchases'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
     | '/api/sales'
@@ -1048,12 +1076,14 @@ export interface FileRouteTypes {
     | '/clients/$clientId'
     | '/clients/internal'
     | '/clients/not-sales-team'
+    | '/purchases/$module'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
     | '/verification/logs'
     | '/verification/requests'
     | '/clients/'
+    | '/purchases/'
     | '/verification/'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
@@ -1137,6 +1167,7 @@ export interface FileRouteTypes {
     | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
+    | '/api/purchases'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
     | '/api/sales'
@@ -1155,12 +1186,14 @@ export interface FileRouteTypes {
     | '/clients/$clientId'
     | '/clients/internal'
     | '/clients/not-sales-team'
+    | '/purchases/$module'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
     | '/verification/logs'
     | '/verification/requests'
     | '/clients'
+    | '/purchases'
     | '/verification'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
@@ -1244,6 +1277,7 @@ export interface FileRouteTypes {
     | '/api/promise-cancel'
     | '/api/promise-history'
     | '/api/promises-board'
+    | '/api/purchases'
     | '/api/reminder-queue-list'
     | '/api/reply-media'
     | '/api/sales'
@@ -1262,12 +1296,14 @@ export interface FileRouteTypes {
     | '/clients/$clientId'
     | '/clients/internal'
     | '/clients/not-sales-team'
+    | '/purchases/$module'
     | '/upload/$token'
     | '/verification/$reviewId'
     | '/verification/expiry'
     | '/verification/logs'
     | '/verification/requests'
     | '/clients/'
+    | '/purchases/'
     | '/verification/'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
@@ -1352,6 +1388,7 @@ export interface RootRouteChildren {
   ApiPromiseCancelRoute: typeof ApiPromiseCancelRoute
   ApiPromiseHistoryRoute: typeof ApiPromiseHistoryRoute
   ApiPromisesBoardRoute: typeof ApiPromisesBoardRoute
+  ApiPurchasesRoute: typeof ApiPurchasesRoute
   ApiReminderQueueListRoute: typeof ApiReminderQueueListRoute
   ApiReplyMediaRoute: typeof ApiReplyMediaRoute
   ApiSalesRoute: typeof ApiSalesRoute
@@ -1370,12 +1407,14 @@ export interface RootRouteChildren {
   ClientsClientIdRoute: typeof ClientsClientIdRoute
   ClientsInternalRoute: typeof ClientsInternalRoute
   ClientsNotSalesTeamRoute: typeof ClientsNotSalesTeamRoute
+  PurchasesModuleRoute: typeof PurchasesModuleRoute
   UploadTokenRoute: typeof UploadTokenRoute
   VerificationReviewIdRoute: typeof VerificationReviewIdRoute
   VerificationExpiryRoute: typeof VerificationExpiryRoute
   VerificationLogsRoute: typeof VerificationLogsRoute
   VerificationRequestsRoute: typeof VerificationRequestsRoute
   ClientsIndexRoute: typeof ClientsIndexRoute
+  PurchasesIndexRoute: typeof PurchasesIndexRoute
   VerificationIndexRoute: typeof VerificationIndexRoute
   ApiAssistantChatRoute: typeof ApiAssistantChatRoute
   ApiAssistantClientErrorRoute: typeof ApiAssistantClientErrorRoute
@@ -1801,6 +1840,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPromisesBoardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/purchases': {
+      id: '/api/purchases'
+      path: '/api/purchases'
+      fullPath: '/api/purchases'
+      preLoaderRoute: typeof ApiPurchasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/reminder-queue-list': {
       id: '/api/reminder-queue-list'
       path: '/api/reminder-queue-list'
@@ -1932,6 +1978,20 @@ declare module '@tanstack/react-router' {
       path: '/clients/not-sales-team'
       fullPath: '/clients/not-sales-team'
       preLoaderRoute: typeof ClientsNotSalesTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchases/': {
+      id: '/purchases/'
+      path: '/purchases'
+      fullPath: '/purchases/'
+      preLoaderRoute: typeof PurchasesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchases/$module': {
+      id: '/purchases/$module'
+      path: '/purchases/$module'
+      fullPath: '/purchases/$module'
+      preLoaderRoute: typeof PurchasesModuleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/upload/$token': {
@@ -2247,6 +2307,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPromiseCancelRoute: ApiPromiseCancelRoute,
   ApiPromiseHistoryRoute: ApiPromiseHistoryRoute,
   ApiPromisesBoardRoute: ApiPromisesBoardRoute,
+  ApiPurchasesRoute: ApiPurchasesRoute,
   ApiReminderQueueListRoute: ApiReminderQueueListRoute,
   ApiReplyMediaRoute: ApiReplyMediaRoute,
   ApiSalesRoute: ApiSalesRoute,
@@ -2265,12 +2326,14 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsClientIdRoute: ClientsClientIdRoute,
   ClientsInternalRoute: ClientsInternalRoute,
   ClientsNotSalesTeamRoute: ClientsNotSalesTeamRoute,
+  PurchasesModuleRoute: PurchasesModuleRoute,
   UploadTokenRoute: UploadTokenRoute,
   VerificationReviewIdRoute: VerificationReviewIdRoute,
   VerificationExpiryRoute: VerificationExpiryRoute,
   VerificationLogsRoute: VerificationLogsRoute,
   VerificationRequestsRoute: VerificationRequestsRoute,
   ClientsIndexRoute: ClientsIndexRoute,
+  PurchasesIndexRoute: PurchasesIndexRoute,
   VerificationIndexRoute: VerificationIndexRoute,
   ApiAssistantChatRoute: ApiAssistantChatRoute,
   ApiAssistantClientErrorRoute: ApiAssistantClientErrorRoute,

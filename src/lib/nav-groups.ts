@@ -90,6 +90,15 @@ export const NAV_GROUPS: NavGroup[] = [
     tabs: [],
     has: exact("/sales-orders"),
   },
+  {
+    // Zoho Books' Purchases, in Zoho's own order (Prince, 21 Dec): a read-only copy for the accounts team.
+    id: "purchases",
+    label: "Purchases",
+    to: "/purchases/vendors",
+    // No tabs under the title: the page has Zoho's own left submenu (PURCHASE_MODULES), as in Zoho.
+    tabs: [],
+    has: (p) => p === "/purchases" || p === "/purchases/" || p.startsWith("/purchases/"),
+  },
 ];
 
 export function groupFor(path: string): NavGroup | undefined {

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, activeTab, groupFor } from "../src/lib/nav-groups";
 
 describe("nav groups", () => {
-  it("has five entries and puts every old page in one", () => {
-    expect(NAV_GROUPS).toHaveLength(5);
+  it("has six entries (Purchases added 21 Dec) and puts every old page in one", () => {
+    expect(NAV_GROUPS).toHaveLength(6);
     const old = [
       "/",
       "/clients",
@@ -116,5 +116,15 @@ describe("menu by team (Prince, 18 Dec)", () => {
     const { menuFor } = await import("../src/lib/nav-groups");
     for (const team of ["admin", undefined] as const)
       expect(menuFor(team)).toEqual({ groups: NAV_GROUPS, verification: true });
+  });
+});
+
+describe("Purchases menu", () => {
+  it("is one entry, and every /purchases page belongs to it", () => {
+    const g = NAV_GROUPS.find((x) => x.id === "purchases")!;
+    expect(g.to).toBe("/purchases/vendors");
+    expect(g.tabs).toEqual([]); // the page draws Zoho's own submenu instead
+    expect(groupFor("/purchases/bills")?.id).toBe("purchases");
+    expect(groupFor("/purchases")?.id).toBe("purchases");
   });
 });

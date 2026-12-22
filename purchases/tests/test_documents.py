@@ -37,6 +37,11 @@ DOCS = {
          "status": "billed", "billed_status": "billed", "total": 224, "last_modified_time": T,
          "line_items": [line(1, amount=200)]},
     ]),
+    "purchasereceives": ("purchasereceive", "receive_id", [
+        {"receive_id": "R1", "receive_number": "PR-00016", "purchaseorder_id": "PO1", "purchaseorder_number": "PO-0001",
+         "vendor_id": "V1", "date": "2026-12-03", "status": "received", "billed_status": "billed",
+         "last_modified_time": T, "line_items": [{**line(9, amount=0), "quantity": 358.1}]},
+    ]),
     "bills": ("bill", "bill_id", [
         {"bill_id": "B2", "bill_number": "BILL-2", "vendor_id": "V1", "date": "2026-12-05", "due_date": "2027-01-04",
          "status": "open", "total": 500, "balance": 500, "last_modified_time": T, "line_items": [line(2, amount=500)]},
@@ -93,7 +98,14 @@ class FakeZoho:
             if zid:
                 return ok({detail_key: next(d for d in docs if d[id_field] == zid)})
             page = int(req.url.params.get("page", 1))
-            if head in ("bills", "purchaseorders", "vendorpayments", "vendorcredits", "expenses"):
+            if head in (
+                "bills",
+                "purchaseorders",
+                "purchasereceives",
+                "vendorpayments",
+                "vendorcredits",
+                "expenses",
+            ):
                 assert req.url.params["sort_column"] == "date" and req.url.params["sort_order"] == "D"
             rows = sorted(docs, key=lambda d: d.get("date", ""), reverse=True)
             chunk = rows[(page - 1) * self.per_page : page * self.per_page]
@@ -151,7 +163,7 @@ def load_reference(db, zoho):
 
 def load_all(db, zoho):
     load_reference(db, zoho)
-    for m in ("purchase_orders", "bills", "vendor_payments", "vendor_credits", "expenses", "recurring_expenses",
+    for m in ("purchase_orders", "purchase_receives", "bills", "vendor_payments", "vendor_credits", "expenses", "recurring_expenses",
               "recurring_bills"):  # fmt: skip
         r = run(db, zoho, m)
         assert r["status"] == "done", r
@@ -191,7 +203,9 @@ def test_lines_are_stored_and_linked_to_items_accounts_and_taxes(db, zoho):
         and str(li.item_total) == "200.00"
         and str(li.quantity) == "2.000000"
     )
-    assert db.scalar(text("select count(*) from pur_line_items")) == 5  # PO, 2 bills, credit, recurring bill
+    assert (
+        db.scalar(text("select count(*) from pur_line_items")) == 6
+    )  # PO, receive, 2 bills, credit, recurring bill
 
 
 def test_bills_link_to_their_purchase_order_and_payments_and_credits_to_their_bills(db, zoho):
@@ -259,3 +273,12 @@ def test_payments_imported_before_their_bills_are_linked_by_remap_without_zoho_c
         select(Bill.id).where(Bill.bill_number == "BILL-1")
     )
     assert db.scalar(text("select count(*) from pur_payment_bills")) == 1
+
+
+def test_purchase_receives_import_linked_to_their_po_with_the_quantity(db, zoho):
+    from app.models import PurchaseReceive
+
+    load_all(db, zoho)
+    r = db.scalar(select(PurchaseReceive))
+    assert r.purchasereceive_number == "PR-00016" and r.billed_status == "billed"
+    assert r.purchaseorder_id == db.scalar(select(PurchaseOrder.id)) and str(r.quantity_total) == "358.100000"

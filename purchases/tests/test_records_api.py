@@ -111,3 +111,67 @@ def test_vendor_transactions_and_open_balance(client, data):
 
 def test_sync_status_still_works_next_to_the_record_routes(client, data):
     assert client.get("/v1/purchases/sync/status").status_code == 200
+
+
+def test_lists_carry_account_names_and_the_vendor_number(client, db, data):
+    from app.models import Account, Expense
+
+    db.execute(
+        __import__("sqlalchemy").text(
+            "update pur_vendors set raw = '{\"contact_number\": \"RGFV-00640\"}' where zoho_id = 'V1'"
+        )
+    )
+    a = Account(zoho_org_id=ORG, zoho_id="A1", account_name="Fuel/Mileage Expenses")
+    db.add(a)
+    db.flush()
+    db.add(
+        Expense(
+            zoho_org_id=ORG, zoho_id="E1", date=dt.date(2026, 12, 8), account_id=a.id, total=Decimal("99")
+        )
+    )
+    db.commit()
+    v = client.get("/v1/purchases/vendors", params={"q": "acme"}).json()["items"][0]
+    assert v["vendor_number"] == "RGFV-00640"
+    e = client.get("/v1/purchases/expenses").json()["items"][0]
+    assert e["account_name"] == "Fuel/Mileage Expenses"
+
+
+def test_bills_summary_like_zohos_bar(client, db, data):
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+    db.add_all([
+        Bill(zoho_org_id=ORG, zoho_id="S1", bill_number="S-1", status="open", balance=Decimal("100"), due_date=today),
+        Bill(zoho_org_id=ORG, zoho_id="S2", bill_number="S-2", status="overdue", balance=Decimal("50"),
+             due_date=today - dt.timedelta(days=6)),
+        Bill(zoho_org_id=ORG, zoho_id="S3", bill_number="S-3", status="open", balance=Decimal("25"),
+             due_date=today + dt.timedelta(days=10)),
+        Bill(zoho_org_id=ORG, zoho_id="S4", bill_number="S-4", status="paid", balance=Decimal("0"), due_date=today),
+    ])  # fmt: skip
+    db.commit()
+    s = client.get("/v1/purchases/summary/bills").json()
+    assert s["due_today"] == "100.00" and s["overdue"] == "50.00" and s["due_within_30_days"] == "25.00"
+    assert s["total_outstanding"] == "699.50"  # 24 + 500.50 from the fixture + 175
+    b = next(x for x in client.get("/v1/purchases/bills", params={"q": "S-2"}).json()["items"])
+    assert b["overdue_days"] == 6
+
+
+def test_details_show_branch_approval_custom_fields_and_line_warehouse(client, db, data):
+    po = db.get(PurchaseOrder, data["po"])
+    po.raw = {
+        "branch_name": "Rare Global Food Trading Corp.",
+        "submitted_by_name": "EUNICE", "approver_name": "JOHN",
+        "custom_fields": [{"label": "Check Issued", "value": "true"}, {"label": "Empty", "value": ""}],
+        "delivery_address": {"address": "Governors Drive", "city": "Carmona", "country": "Philippines"},
+        "line_items": [{"line_item_id": "L1", "sku": "RGF-B062", "warehouse_name": "Mets Cold Storage"}],
+    }  # fmt: skip
+    db.add(
+        LineItem(
+            parent_type="purchase_order", parent_id=po.id, zoho_line_item_id="L1", name="BEEF", item_order=0
+        )
+    )
+    db.commit()
+    body = client.get(f"/v1/purchases/purchase_orders/{po.id}").json()
+    r = body["record"]
+    assert r["branch_name"] == "Rare Global Food Trading Corp." and r["submitted_by"] == "EUNICE"
+    assert r["custom_fields"] == [{"label": "Check Issued", "value": "true"}]
+    assert r["delivery_address"] == ["Governors Drive", "Carmona", "Philippines"]
+    assert body["lines"][0]["sku"] == "RGF-B062" and body["lines"][0]["warehouse_name"] == "Mets Cold Storage"
