@@ -10,7 +10,9 @@ export type IssueCode =
   | "FAKE_EMAIL"
   | "INTERNAL_EMAIL"
   | "INVALID_EMAIL"
-  | "WRONG_PERSON";
+  | "WRONG_PERSON"
+  /** Found by the reminder engine in the Zoho data (no Accounting / Primary contact, a parent loop...). */
+  | "ZOHO_SETUP";
 
 export interface ContactIssue {
   code: IssueCode;
@@ -24,6 +26,11 @@ export const ISSUE_INFO: Record<
   IssueCode,
   { label: string; fix: string; field: "email" | "phone" | "person" | "all" }
 > = {
+  ZOHO_SETUP: {
+    label: "Not in the reminder list",
+    fix: "Fix it in Zoho CRM as described; the client joins the reminder list the next Monday.",
+    field: "all",
+  },
   NO_CONTACT: {
     label: "No phone or email",
     fix: "Add an Accounting contact with a mobile number and an email in Zoho CRM (Contacts, Contact of = Accounting).",

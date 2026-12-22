@@ -47,6 +47,7 @@ const clients = [
     collection_amount: 500,
     overdue_total: 500,
     due_date: daysAgo(400),
+    invoice_numbers: "INV-77",
     contact_person: "Rosa Cruz",
     sales_person: "DAN WILSON",
     credit_terms: "Net 30",
@@ -78,6 +79,19 @@ beforeEach(() => {
       const u = String(url);
       if (u.startsWith("/api/clients-list")) return Response.json({ clients });
       if (u.startsWith("/api/reminder-queue-list")) return Response.json({ queue });
+      if (u.startsWith("/api/engine-fix"))
+        return Response.json({
+          items: [
+            {
+              code: "NO_CONTACT",
+              label: "No Accounting or Primary contact",
+              how_to_fix: "Tag a contact as Accounting in Zoho CRM.",
+              chain: "",
+              payer_name: "SMALL LATE",
+              detail: "INV-77",
+            },
+          ],
+        });
       return Response.json({ mode: "n8n" });
     }),
   );
@@ -157,6 +171,22 @@ describe("Clients list", () => {
     expect(within(big).getByText("SMS")).toBeTruthy();
     const none = screen.getAllByTestId("client-row")[1]!;
     expect(within(none).getByText("No contact channel")).toBeTruthy();
+  });
+  it("a client the engine cannot reach says why, from the engine's own check of Zoho", async () => {
+    show();
+    await screen.findAllByText("Small Late");
+    const row = screen.getAllByTestId("client-row")[0]!;
+    await waitFor(() => expect(within(row).getByText("Missing contact details")).toBeTruthy());
+    expect(row.textContent).toContain(
+      "No Accounting or Primary contact. Tag a contact as Accounting in Zoho CRM.",
+    );
+    const select = screen.getByLabelText("Reminder status") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.text)).toEqual([
+      "Any reminder status",
+      "Pending approval (1)",
+      "Missing contact details (2)",
+      "Not contacted (by rule) (1)",
+    ]);
   });
   it("clicking a row opens the client", async () => {
     show();
