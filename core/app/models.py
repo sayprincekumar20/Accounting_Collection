@@ -5,6 +5,7 @@ data of the n8n tables is landed as-is in `n8n_rows` (one JSON document per row)
 before anything depends on it.
 """
 
+import uuid
 from datetime import date, datetime
 from typing import Any
 
@@ -25,7 +26,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -728,3 +729,94 @@ class SalesWebhookDelivery(Base):
     delivery_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     event: Mapped[str] = mapped_column(String(40), default="")
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantConversation(Base):
+    """An AI assistant conversation. Phase 1 owner = the team login (owner_type 'team', owner_id 'ar' / 'admin');
+    employee logins later use owner_type 'employee' without changing the table. Every read filters by owner."""
+
+    __tablename__ = "assistant_conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    owner_type: Mapped[str] = mapped_column(String(12))
+    owner_id: Mapped[str] = mapped_column(String(80))
+    team_id: Mapped[str] = mapped_column(String(40), default="")
+    department_id: Mapped[str | None] = mapped_column(String(40))
+    employee_id: Mapped[str | None] = mapped_column(String(80))
+    visibility: Mapped[str] = mapped_column(String(12), default="owner")
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    title: Mapped[str] = mapped_column(String(200), default="New conversation")
+    status: Mapped[str] = mapped_column(String(12), default="active")
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantMessage(Base):
+    """One message of a conversation (user or assistant text; `meta` holds what the chat window shows with it)."""
+
+    __tablename__ = "assistant_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assistant_conversations.id", ondelete="CASCADE")
+    )
+    seq: Mapped[int] = mapped_column(Integer)
+    role: Mapped[str] = mapped_column(String(12))
+    content: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("conversation_id", "seq", name="uq_assistant_messages_seq"),)
+
+
+class AssistantContextState(Base):
+    """Short-term memory of a conversation: the client being discussed, the working set, filters, last tools."""
+
+    __tablename__ = "assistant_context_state"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assistant_conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    focus_client: Mapped[str] = mapped_column(String(200), default="")
+    working_set: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    filters: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    last_tools: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantMemory(Base):
+    """Scope 'summary': the rolling summary of one conversation (deleted with it). Scope 'business': shared business
+    memory (policies, terms, approved workflows), changed by the admin login only, never touched by history deletion."""
+
+    __tablename__ = "assistant_memory"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(12))
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assistant_conversations.id", ondelete="CASCADE")
+    )
+    title: Mapped[str] = mapped_column(String(200), default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    covers_through_seq: Mapped[int] = mapped_column(Integer, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[str] = mapped_column(String(80), default="")
+    updated_by: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssistantMemoryEvent(Base):
+    """What happened to conversations and memory (created, renamed, deleted, cleared, reset...). Never message text."""
+
+    __tablename__ = "assistant_memory_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[str] = mapped_column(String(80), default="")
+    owner_type: Mapped[str] = mapped_column(String(12), default="")
+    owner_id: Mapped[str] = mapped_column(String(80), default="")
+    event: Mapped[str] = mapped_column(String(40))
+    conversation_id: Mapped[str | None] = mapped_column(String(36))
+    memory_id: Mapped[int | None] = mapped_column(BigInteger)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

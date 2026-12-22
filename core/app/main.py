@@ -10,6 +10,7 @@ from app.api import (
     accounts,
     agent,
     approvals,
+    assistant_memory,
     audit,
     compat,
     contacts,
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
     app.include_router(whatsapp_api.router)
     app.include_router(manual_contact.router)
+    app.include_router(assistant_memory.router)
     return app
 
 
