@@ -52,6 +52,7 @@ import { Route as ApiDvProgressRouteImport } from './routes/api/dv-progress'
 import { Route as ApiDvRequestsRouteImport } from './routes/api/dv-requests'
 import { Route as ApiDvReviewsRouteImport } from './routes/api/dv-reviews'
 import { Route as ApiEngineRouteImport } from './routes/api/engine'
+import { Route as ApiEngineFixRouteImport } from './routes/api/engine-fix'
 import { Route as ApiEscalationsRouteImport } from './routes/api/escalations'
 import { Route as ApiFollowupDoneRouteImport } from './routes/api/followup-done'
 import { Route as ApiGmailAttachmentRouteImport } from './routes/api/gmail-attachment'
@@ -338,6 +339,11 @@ const ApiDvReviewsRoute = ApiDvReviewsRouteImport.update({
 const ApiEngineRoute = ApiEngineRouteImport.update({
   id: '/api/engine',
   path: '/api/engine',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEngineFixRoute = ApiEngineFixRouteImport.update({
+  id: '/api/engine-fix',
+  path: '/api/engine-fix',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiEscalationsRoute = ApiEscalationsRouteImport.update({
@@ -757,6 +763,7 @@ export interface FileRoutesByFullPath {
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
+  '/api/engine-fix': typeof ApiEngineFixRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
@@ -874,6 +881,7 @@ export interface FileRoutesByTo {
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
+  '/api/engine-fix': typeof ApiEngineFixRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
@@ -992,6 +1000,7 @@ export interface FileRoutesById {
   '/api/dv-requests': typeof ApiDvRequestsRouteWithChildren
   '/api/dv-reviews': typeof ApiDvReviewsRouteWithChildren
   '/api/engine': typeof ApiEngineRoute
+  '/api/engine-fix': typeof ApiEngineFixRoute
   '/api/escalations': typeof ApiEscalationsRoute
   '/api/followup-done': typeof ApiFollowupDoneRoute
   '/api/gmail-attachment': typeof ApiGmailAttachmentRoute
@@ -1111,6 +1120,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/engine'
+    | '/api/engine-fix'
     | '/api/escalations'
     | '/api/followup-done'
     | '/api/gmail-attachment'
@@ -1228,6 +1238,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/engine'
+    | '/api/engine-fix'
     | '/api/escalations'
     | '/api/followup-done'
     | '/api/gmail-attachment'
@@ -1345,6 +1356,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests'
     | '/api/dv-reviews'
     | '/api/engine'
+    | '/api/engine-fix'
     | '/api/escalations'
     | '/api/followup-done'
     | '/api/gmail-attachment'
@@ -1463,6 +1475,7 @@ export interface RootRouteChildren {
   ApiDvRequestsRoute: typeof ApiDvRequestsRouteWithChildren
   ApiDvReviewsRoute: typeof ApiDvReviewsRouteWithChildren
   ApiEngineRoute: typeof ApiEngineRoute
+  ApiEngineFixRoute: typeof ApiEngineFixRoute
   ApiEscalationsRoute: typeof ApiEscalationsRoute
   ApiFollowupDoneRoute: typeof ApiFollowupDoneRoute
   ApiGmailAttachmentRoute: typeof ApiGmailAttachmentRoute
@@ -1826,6 +1839,13 @@ declare module '@tanstack/react-router' {
       path: '/api/engine'
       fullPath: '/api/engine'
       preLoaderRoute: typeof ApiEngineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/engine-fix': {
+      id: '/api/engine-fix'
+      path: '/api/engine-fix'
+      fullPath: '/api/engine-fix'
+      preLoaderRoute: typeof ApiEngineFixRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/escalations': {
@@ -2493,6 +2513,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDvRequestsRoute: ApiDvRequestsRouteWithChildren,
   ApiDvReviewsRoute: ApiDvReviewsRouteWithChildren,
   ApiEngineRoute: ApiEngineRoute,
+  ApiEngineFixRoute: ApiEngineFixRoute,
   ApiEscalationsRoute: ApiEscalationsRoute,
   ApiFollowupDoneRoute: ApiFollowupDoneRoute,
   ApiGmailAttachmentRoute: ApiGmailAttachmentRoute,

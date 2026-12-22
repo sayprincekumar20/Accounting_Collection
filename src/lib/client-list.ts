@@ -27,6 +27,8 @@ export interface ListClient {
 export interface QueueLite {
   queue_status: string;
   reason?: string;
+  /** Day the engine planned the text / call (YYYY-MM-DD). */
+  planned_day?: string;
 }
 
 /**
@@ -92,123 +94,131 @@ export function dayDate(v: string | null | undefined): string {
   }).format(d);
 }
 
-export type StatusKey =
-  | "escalated"
-  | "promise"
-  | "failed"
-  | "awaiting"
-  | "scheduled"
-  | "not_reached"
-  | "reminded"
-  | "paused"
-  | "skipped"
-  | "none";
+/**
+ * Where a client stands in this week's reminders, in four statuses (Prince, 22 Dec 2026). The engine builds the
+ * week's list on Monday 00:00 (Manila); a client is either approved and on its way, waiting for approval, missing
+ * contact details in Zoho (the engine could not build a reminder), or not contacted by a rule.
+ */
+export type StatusKey = "approved" | "awaiting" | "missing" | "skipped";
 export const STATUS_LABEL: Record<StatusKey, string> = {
-  escalated: "Escalated to AR",
-  promise: "On hold: promised to pay",
-  failed: "Failed to send",
+  approved: "Approved for this week",
   awaiting: "Pending approval",
-  scheduled: "Scheduled to send",
-  not_reached: "Call not reached",
-  reminded: "Reminder sent",
-  paused: "On hold",
+  missing: "Missing contact details",
   skipped: "Not contacted (by rule)",
-  none: "Not in this week's queue",
 };
-/** One plain sentence per status, shown when hovering the status. */
 const STATUS_HINT: Record<StatusKey, string> = {
-  escalated: "The client raised an issue and AR is handling it. No reminders are sent meanwhile.",
-  promise: "The client promised to pay. Reminders are on hold until that date.",
-  failed: "A message or call could not be sent. Open the client to try again.",
-  awaiting: "Not approved yet for this week. Nothing is sent until Accounting approves.",
-  scheduled: "Approved. The reminder goes out on its planned day.",
-  not_reached: "The call was not answered or did not connect.",
-  reminded: "A reminder was sent this week.",
-  paused: "On hold because of a payment promise or an escalation.",
-  skipped: "This client is never contacted by the reminder rules (for example internal accounts).",
-  none: "No reminder is planned for this client this week. If the client is in Contacts to fix, add a contact there.",
+  approved: "Approved by Accounting: texted and called on its planned day this week.",
+  awaiting: "In this week's list but not approved yet. Nothing is sent until Accounting approves.",
+  missing:
+    "No phone and no email in Zoho. Fix it on Contacts to fix; it is checked again next Monday.",
+  skipped: "Not in this week's reminder list (made Monday 00:00). It is checked again next Monday.",
 };
 export const STATUS_TONE: Record<StatusKey, string> = {
-  escalated: "bg-danger-soft text-danger-strong",
-  promise: "bg-success/12 text-success",
-  failed: "bg-danger-soft text-danger-strong",
+  approved: "bg-success/12 text-success",
   awaiting: "bg-warning-soft text-warning-strong",
-  scheduled: "bg-muted text-foreground",
-  not_reached: "bg-muted text-foreground",
-  reminded: "bg-success/12 text-success",
-  paused: "bg-muted text-muted-foreground",
+  missing: "bg-danger-soft text-danger-strong",
   skipped: "bg-muted text-muted-foreground",
-  none: "bg-muted text-muted-foreground",
 };
-const QUEUE_KEY: Record<string, StatusKey> = {
-  FAILED: "failed",
-  CALL_START_FAILED: "failed",
-  WAITING_APPROVAL: "awaiting",
-  PENDING: "scheduled",
-  WAITING_SCHEDULE: "scheduled",
-  PROCESSING: "scheduled",
-  CALLING: "scheduled",
-  CALL_STARTED: "scheduled",
-  CALL_NOT_REACHED: "not_reached",
-  SENT: "reminded",
-  DELIVERED: "reminded",
-  DRY_RUN_SENT: "reminded",
-  CALL_CONNECTED: "reminded",
-  SUPPRESSED: "paused",
-  SKIPPED: "skipped",
-};
-// When a client has a text row and a call row, the one AR must act on first wins.
-const PRIORITY: StatusKey[] = [
-  "failed",
-  "awaiting",
-  "scheduled",
-  "not_reached",
-  "reminded",
-  "paused",
-  "skipped",
+
+/** A problem the reminder engine found in Zoho for a paying account (from /v1/engine/contacts-to-fix). */
+export interface EngineFix {
+  code: string;
+  label: string;
+  how_to_fix: string;
+  /** The accounts involved, for a parent problem: "A > B". */
+  chain: string;
+  payer_name: string;
+  /** The invoice numbers it affects, comma separated. */
+  detail: string;
+}
+
+/** Engine problems by invoice number, so a Clients-list row finds its own. */
+export function fixByInvoice(items: EngineFix[]): Map<string, EngineFix> {
+  const out = new Map<string, EngineFix>();
+  for (const f of items)
+    for (const n of String(f.detail ?? "").split(/,\s*/))
+      if (n.trim() && !out.has(n.trim())) out.set(n.trim(), f);
+  return out;
+}
+export function fixFor(
+  c: Pick<ListClient, "invoice_numbers">,
+  byInvoice: Map<string, EngineFix>,
+): EngineFix | undefined {
+  for (const n of String(c.invoice_numbers ?? "").split(/\s*,\s*/))
+    if (byInvoice.has(n)) return byInvoice.get(n);
+  return undefined;
+}
+
+// An approved client's progress, the one AR must act on first.
+const PROGRESS: [string[], string][] = [
+  [["FAILED", "CALL_START_FAILED"], "Failed to send"],
+  [["CALL_NOT_REACHED"], "Call not reached"],
+  [["WAITING_QUOTA"], "Waiting: daily limit reached"],
+  [["PENDING", "WAITING_SCHEDULE", "PROCESSING", "CALLING", "CALL_STARTED"], "Scheduled"],
+  [["SENT", "DELIVERED", "DRY_RUN_SENT", "CALL_CONNECTED", "LOCKED"], "Reminder sent"],
 ];
+const APPROVED = new Set(PROGRESS.flatMap(([s]) => s));
 
-const activeUntil = (v: string | undefined, today: string) => !!v && v.slice(0, 10) >= today;
-
-/** Where the client stands in this week's reminders, in one plain label. */
+/** Where the client stands in this week's reminders: one of four statuses, why, and (approved) how far it got. */
 export function reminderStatus(
   c: ListClient,
   rows: QueueLite[],
-  today = manilaToday(),
-): { key: StatusKey; label: string; tone: string; hint: string } {
-  const out = (key: StatusKey, hint = STATUS_HINT[key]) => ({
+  _today = manilaToday(),
+  fix?: EngineFix,
+): { key: StatusKey; label: string; tone: string; hint: string; detail: string } {
+  const out = (key: StatusKey, hint = STATUS_HINT[key], detail = "") => ({
     key,
     label: STATUS_LABEL[key],
     tone: STATUS_TONE[key],
     hint,
+    detail,
   });
-  if (activeUntil(c.ar_handoff_until, today)) return out("escalated");
-  if (activeUntil(c.promise_suppressed_until, today)) return out("promise");
-  const keys = new Set(
-    rows.map((r) => QUEUE_KEY[String(r.queue_status).toUpperCase()]).filter(Boolean),
-  );
-  const key = PRIORITY.find((k) => keys.has(k)) ?? "none";
-  // A client that is never contacted: say why, in the engine's own words.
-  const why =
-    key === "skipped"
-      ? rows.find((r) => String(r.queue_status).toUpperCase() === "SKIPPED")?.reason
-      : "";
-  return out(key, why || STATUS_HINT[key]);
+  const st = (r: QueueLite) => String(r.queue_status).toUpperCase();
+  const approved = rows.filter((r) => APPROVED.has(st(r)));
+  if (approved.length) {
+    for (const [codes, text] of PROGRESS) {
+      const r = approved.find((x) => codes.includes(st(x)));
+      if (!r) continue;
+      const day = text === "Scheduled" && r.planned_day ? dayDate(r.planned_day) : "";
+      return out("approved", STATUS_HINT.approved, day ? `Scheduled: ${day}` : text);
+    }
+  }
+  if (rows.some((r) => st(r) === "WAITING_APPROVAL")) return out("awaiting");
+  const blocked = rows.find((r) => ["SKIPPED", "SUPPRESSED", "STALE"].includes(st(r)));
+  if (blocked) {
+    const why = String(blocked.reason ?? "").trim();
+    if (st(blocked) === "SUPPRESSED")
+      return out("skipped", `Paused: ${why || "a payment promise or an AR escalation"}`);
+    if (st(blocked) === "STALE")
+      return out("skipped", "Paid or changed since Monday's list: no reminder this week.");
+    return out("skipped", why || "Never contacted by the reminder rules.");
+  }
+  // Not in this week's list: say why.
+  if (fix)
+    return out(
+      "missing",
+      `${fix.label}${fix.chain ? ` (${fix.chain})` : ""}. ${fix.how_to_fix}`.trim(),
+    );
+  if (!String(c.phone ?? "").trim() && !String(c.email ?? "").trim()) return out("missing");
+  if (!(Number(c.overdue_total || 0) > 0))
+    return out("skipped", "Nothing overdue: only invoices not yet due, so no reminder this week.");
+  return out("skipped");
 }
 
-/** The reminder-status dropdown: only the statuses some client has, with how many (the picked one always stays). */
+/** The reminder-status dropdown: the four statuses some client has, with how many (the picked one always stays). */
 export function statusOptions(
   list: ListClient[],
   queue: Map<string, QueueLite[]>,
   today: string,
   selected: string,
+  fixOf: (c: ListClient) => EngineFix | undefined = () => undefined,
 ): [StatusKey, string, number][] {
   const count = new Map<StatusKey, number>();
   for (const c of list) {
-    const k = reminderStatus(c, queue.get(c.client_id) ?? [], today).key;
+    const k = reminderStatus(c, queue.get(c.client_id) ?? [], today, fixOf(c)).key;
     count.set(k, (count.get(k) ?? 0) + 1);
   }
-  const order: StatusKey[] = ["escalated", "promise", ...PRIORITY, "none"];
+  const order: StatusKey[] = ["approved", "awaiting", "missing", "skipped"];
   return order
     .filter((k) => count.has(k) || k === selected)
     .map((k) => [k, STATUS_LABEL[k], count.get(k) ?? 0]);
@@ -240,7 +250,7 @@ export function sortClients<T extends ListClient>(
 
 /** How many invoices are open. */
 export const invoiceCount = (c: Pick<ListClient, "invoice_numbers">): number =>
-  c.invoice_numbers.split(/[,\s]+/).filter(Boolean).length;
+  c.invoice_numbers.split(/\s*,\s*/).filter(Boolean).length;
 
 const reachable = (c: ListClient) => channelOptions(c).some((o) => o.available);
 

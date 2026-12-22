@@ -11,6 +11,7 @@ import {
   dayDate,
   reminderStatus,
   sortClients,
+  type EngineFix,
   type ListClient,
 } from "../src/lib/client-list";
 
@@ -57,43 +58,83 @@ describe("formatting", () => {
   });
 });
 
-describe("reminderStatus", () => {
-  it("one plain word for where the client stands this week", () => {
-    const k = (rows: { queue_status: string }[], extra: Partial<ListClient> = {}) =>
-      reminderStatus(c(extra), rows, TODAY).label;
-    expect(k([])).toBe("Not in this week's queue");
-    expect(k([{ queue_status: "WAITING_APPROVAL" }, { queue_status: "WAITING_APPROVAL" }])).toBe(
-      "Pending approval",
-    );
-    expect(k([{ queue_status: "PENDING" }])).toBe("Scheduled to send");
-    expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_NOT_REACHED" }])).toBe(
+describe("reminderStatus: four statuses", () => {
+  const st = (
+    rows: { queue_status: string; reason?: string; planned_day?: string }[],
+    extra: Partial<ListClient> = {},
+    fix?: EngineFix,
+  ) =>
+    reminderStatus(c({ overdue_total: 1000, phone: "639171234567", ...extra }), rows, TODAY, fix);
+
+  it("approved for this week, with how far it got", () => {
+    const s = st([{ queue_status: "PENDING", planned_day: "2026-12-16" }]);
+    expect(s.label).toBe("Approved for this week");
+    expect(s.detail).toBe("Scheduled: 16 Dec 2026");
+    expect(st([{ queue_status: "SENT" }, { queue_status: "CALL_NOT_REACHED" }]).detail).toBe(
       "Call not reached",
     );
-    expect(k([{ queue_status: "SENT" }, { queue_status: "CALL_CONNECTED" }])).toBe("Reminder sent");
-    expect(k([{ queue_status: "FAILED" }, { queue_status: "SENT" }])).toBe("Failed to send");
-    expect(k([{ queue_status: "SKIPPED" }])).toBe("Not contacted (by rule)");
-    expect(k([{ queue_status: "SENT" }], { ar_handoff_until: "2026-12-14" })).toBe(
-      "Escalated to AR",
+    expect(st([{ queue_status: "SENT" }, { queue_status: "CALL_CONNECTED" }]).detail).toBe(
+      "Reminder sent",
     );
-    expect(k([{ queue_status: "SUPPRESSED" }], { promise_suppressed_until: "2026-12-20" })).toBe(
-      "On hold: promised to pay",
+    expect(st([{ queue_status: "FAILED" }, { queue_status: "SENT" }]).detail).toBe(
+      "Failed to send",
     );
+    expect(st([{ queue_status: "WAITING_QUOTA" }]).detail).toBe("Waiting: daily limit reached");
   });
-});
 
-describe("reminderStatus hint", () => {
-  const hint = (rows: { queue_status: string; reason?: string }[]) =>
-    reminderStatus(c({}), rows, TODAY).hint;
-  it("explains each status in a sentence a non-technical person can read", () => {
-    expect(hint([{ queue_status: "WAITING_APPROVAL" }])).toMatch(/not approved/i);
-    expect(hint([])).toMatch(/no reminder is planned/i);
+  it("pending approval while Accounting has not approved", () => {
+    const s = st([{ queue_status: "WAITING_APPROVAL" }, { queue_status: "WAITING_APPROVAL" }]);
+    expect(s.label).toBe("Pending approval");
+    expect(s.detail).toBe("");
+    expect(s.hint).toMatch(/not approved/i);
   });
-  it("tells why a client is never contacted, in the engine's own words", () => {
-    expect(
-      hint([
-        { queue_status: "SKIPPED", reason: "6 branches: statement PDF only, never contacted" },
-      ]),
-    ).toBe("6 branches: statement PDF only, never contacted");
+
+  it("not contacted by rule, with the engine's reason", () => {
+    const s = st([
+      { queue_status: "SKIPPED", reason: "6 branches: statement PDF only, never contacted" },
+    ]);
+    expect(s.label).toBe("Not contacted (by rule)");
+    expect(s.hint).toBe("6 branches: statement PDF only, never contacted");
+    expect(st([{ queue_status: "SUPPRESSED", reason: "open payment promise" }]).hint).toBe(
+      "Paused: open payment promise",
+    );
+    expect(st([{ queue_status: "STALE" }]).hint).toMatch(/paid or changed/i);
+    expect(st([], { overdue_total: 0 }).hint).toMatch(/nothing overdue/i);
+  });
+
+  it("missing contact details when the engine could not build a reminder from Zoho", () => {
+    const fix: EngineFix = {
+      code: "NO_CONTACT",
+      label: "No Accounting or Primary contact",
+      how_to_fix: "Tag a contact as Accounting in Zoho CRM.",
+      chain: "",
+      payer_name: "GOOD EATS",
+      detail: "32142",
+    };
+    const s = st([], {}, fix);
+    expect(s.label).toBe("Missing contact details");
+    expect(s.hint).toBe(
+      "No Accounting or Primary contact. Tag a contact as Accounting in Zoho CRM.",
+    );
+    const loop = st(
+      [],
+      {},
+      {
+        ...fix,
+        code: "LOOP",
+        label: "Parent loop",
+        how_to_fix: "Remove one parent.",
+        chain: "A > B",
+      },
+    );
+    expect(loop.hint).toBe("Parent loop (A > B). Remove one parent.");
+    expect(st([], { phone: "", email: "" }).label).toBe("Missing contact details");
+  });
+
+  it("a client simply not in this week's list is said plainly, not hidden", () => {
+    const s = st([]);
+    expect(s.label).toBe("Not contacted (by rule)");
+    expect(s.hint).toMatch(/not in this week's reminder list/i);
   });
 });
 
@@ -101,6 +142,7 @@ describe("balance and client details", () => {
   it("counts the open invoices", () => {
     expect(invoiceCount(c({ invoice_numbers: "29092, 30001,30002" }))).toBe(3);
     expect(invoiceCount(c({ invoice_numbers: "" }))).toBe(0);
+    expect(invoiceCount(c({ invoice_numbers: "MS 20072, MS 20092" }))).toBe(2); // numbers with a space
   });
   it("sorts by the overdue amount", () => {
     const l = [
@@ -176,27 +218,27 @@ describe("queueIndex", () => {
 
 describe("statusOptions", () => {
   const rows = [
-    c({ client_id: "a" }),
-    c({ client_id: "b" }),
-    c({ client_id: "d" }),
-    c({ client_id: "e" }),
+    c({ client_id: "a", overdue_total: 5, phone: "639171234567" }),
+    c({ client_id: "b", overdue_total: 5, phone: "639171234567" }),
+    c({ client_id: "d", overdue_total: 5, phone: "639171234567" }),
+    c({ client_id: "e", overdue_total: 5 }),
   ];
   const queue = new Map([
     ["a", [{ queue_status: "WAITING_APPROVAL" }]],
     ["b", [{ queue_status: "SENT" }]],
     ["d", [{ queue_status: "SENT" }]],
   ]);
-  it("lists only the statuses that clients have, with how many", () => {
+  it("the four statuses, in order, with how many (only those some client has)", () => {
     expect(statusOptions(rows, queue, TODAY, "")).toEqual([
+      ["approved", "Approved for this week", 2],
       ["awaiting", "Pending approval", 1],
-      ["reminded", "Reminder sent", 2],
-      ["none", "Not in this week's queue", 1],
+      ["missing", "Missing contact details", 1],
     ]);
   });
   it("keeps the picked status even when no client has it", () => {
-    expect(statusOptions(rows, queue, TODAY, "escalated")).toContainEqual([
-      "escalated",
-      "Escalated to AR",
+    expect(statusOptions(rows, queue, TODAY, "skipped")).toContainEqual([
+      "skipped",
+      "Not contacted (by rule)",
       0,
     ]);
   });

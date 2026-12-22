@@ -21,7 +21,10 @@ import {
   money,
   invoiceCount,
   queueIndex,
+  fixByInvoice,
+  fixFor,
   reminderStatus,
+  type EngineFix,
   statusOptions,
   sortClients,
   STATUS_LABEL,
@@ -61,6 +64,7 @@ interface QueueRow {
   old_client_id?: string;
   reason?: string;
   queue_status: string;
+  planned_day?: string;
   trigger_source?: string;
 }
 
@@ -194,6 +198,21 @@ function ClientsPage() {
     },
     refetchInterval: 14400000,
   });
+  // Why a client is not in this week's reminder list, from the engine's own checks of the Zoho data.
+  const { data: engineFix } = useQuery({
+    queryKey: ["engine-fix"],
+    queryFn: async () => {
+      const r = await fetch("/api/engine-fix");
+      if (!r.ok) return [] as EngineFix[];
+      return ((await r.json()).items ?? []) as EngineFix[];
+    },
+    staleTime: 300_000,
+  });
+  const byInvoice = useMemo(() => fixByInvoice(engineFix ?? []), [engineFix]);
+  const fixOf = useCallback(
+    (c: Pick<ClientRow, "invoice_numbers">) => fixFor(c, byInvoice),
+    [byInvoice],
+  );
   const account = useAccountFilter(data ?? [], {
     value: view.acct,
     onChange: (acct) => update({ acct }),
@@ -217,7 +236,7 @@ function ClientsPage() {
       }
       if (
         view.status &&
-        reminderStatus(c, queueBy.get(c.client_id) ?? [], today).key !== view.status
+        reminderStatus(c, queueBy.get(c.client_id) ?? [], today, fixOf(c)).key !== view.status
       )
         return false;
       if (view.age) {
@@ -230,7 +249,7 @@ function ClientsPage() {
       return true;
     });
     return sortClients(list, view.sort, view.dir);
-  }, [inScope, view, queueBy, today]);
+  }, [inScope, view, queueBy, today, fixOf]);
   const summary = useMemo(
     () => clientSummary(filtered, queueBy, today),
     [filtered, queueBy, today],
@@ -347,7 +366,7 @@ function ClientsPage() {
               onChange={(v) => update({ status: v as View["status"] })}
               options={[
                 ["", "Any reminder status"],
-                ...statusOptions(inScope, queueBy, today, view.status).map(
+                ...statusOptions(inScope, queueBy, today, view.status, fixOf).map(
                   ([k, label, n]) => [k, `${label} (${n})`] as [string, string],
                 ),
               ]}
@@ -472,7 +491,7 @@ function ClientsPage() {
                 {isLoading ? <LoadingRows /> : null}
                 {paged.map((c) => {
                   const a = aging(c.due_date, today);
-                  const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today);
+                  const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today, fixOf(c));
                   const why = matchReason(c, view.q);
                   return (
                     <tr
@@ -521,6 +540,7 @@ function ClientsPage() {
                         >
                           {st.label}
                         </span>
+                        <StatusDetail st={st} />
                       </td>
                       <td className="px-4 py-3 text-[13px]">
                         <LastContact c={c} />
@@ -555,7 +575,7 @@ function ClientsPage() {
           {isLoading ? <p className="text-sm text-muted-foreground">Loading clients…</p> : null}
           {paged.map((c) => {
             const a = aging(c.due_date, today);
-            const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today);
+            const st = reminderStatus(c, queueBy.get(c.client_id) ?? [], today, fixOf(c));
             return (
               <article key={c.client_id} data-testid="client-card" className="surface-card p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -584,6 +604,7 @@ function ClientsPage() {
                     {st.label}
                   </span>
                 </div>
+                <StatusDetail st={st} />
                 <div className="mt-2 text-xs text-muted-foreground">
                   <LastContact c={c} compact />
                 </div>
@@ -751,6 +772,20 @@ function SortHead({
         </span>
       ) : null}
     </th>
+  );
+}
+
+/** Under the status: how far an approved reminder got, or why the client is not contacted (also on hover). */
+function StatusDetail({ st }: { st: ReturnType<typeof reminderStatus> }) {
+  const text = st.key === "approved" ? st.detail : st.key === "awaiting" ? "" : st.hint;
+  if (!text) return null;
+  const alert = st.detail === "Failed to send" || st.detail === "Call not reached";
+  return (
+    <p
+      className={`mt-1 max-w-[16rem] text-[11px] leading-snug ${alert ? "font-semibold text-danger-strong" : "text-muted-foreground"}`}
+    >
+      {text}
+    </p>
   );
 }
 
