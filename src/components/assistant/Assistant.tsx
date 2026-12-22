@@ -119,6 +119,8 @@ const fromSaved = (m: SavedMessage): Msg => {
 
 const TOOL_LABEL: Record<string, string> = {
   get_overview: "Reading the overview",
+  contact_client_now: "Contacting the client",
+  approve_clients: "Saving the approval",
   prepare_reminder: "Opening the reminder composer",
   list_issues: "Reading escalations and system notifications",
   diagnose_issue: "Diagnosing the issue",

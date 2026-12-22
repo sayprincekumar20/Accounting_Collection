@@ -53,6 +53,8 @@ export async function runChatLoop(opts: {
   const { messages, send } = opts;
   // The same tool with the same arguments is run once per question: the model sometimes asks again.
   const done = new Map<string, Promise<ToolRun>>();
+  // One confirmation card per answer: a second one would hide the first.
+  let asked = false;
 
   const runOne = async (call: ToolCall): Promise<string> => {
     let args: unknown = {};
@@ -78,6 +80,19 @@ export async function runChatLoop(opts: {
     const r = await done.get(key)!;
     if (!repeat) opts.onToolResult?.(name, args, r);
     if (r.needsConfirmation) {
+      if (!repeat && asked) {
+        await send({
+          type: "tool",
+          id: name,
+          status: "done",
+          summary: "waits for the first confirmation",
+        });
+        return JSON.stringify({
+          status: "not_asked_yet",
+          note: "Confirmations go one at a time and another one is already on screen. Tell the user this one comes next; call it again after they decide.",
+        });
+      }
+      asked = true;
       if (!repeat) await send({ type: "confirm", ...r.needsConfirmation });
       return JSON.stringify({
         status: "awaiting_user_confirmation",

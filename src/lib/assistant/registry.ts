@@ -6,6 +6,11 @@
 import { z } from "zod";
 import { saveDashboardLog } from "@/lib/logs-engine";
 
+/** Refused by a rule: the message is written for the user and shown as it is. */
+export class ActionRefused extends Error {}
+/** Description of a parameter only the server fills in (on a confirmation card): the model never sees it. */
+export const SERVER_FIELD = "server only";
+
 export type ActionKind = "read" | "write" | "ui";
 export type Permission = "viewer" | "ar" | "admin";
 
@@ -93,6 +98,7 @@ export function toJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
     const properties: Record<string, unknown> = {};
     const required: string[] = [];
     for (const [k, v] of Object.entries(shape)) {
+      if ((v as z.ZodTypeAny).description === SERVER_FIELD) continue;
       properties[k] = toJsonSchema(v as z.ZodTypeAny);
       const tn = (v as z.ZodTypeAny)._def.typeName;
       if (tn !== "ZodOptional" && tn !== "ZodDefault") required.push(k);
@@ -196,6 +202,10 @@ export async function runAction(
       preview = def.preview ? await def.preview(parsed.data, ctx) : undefined;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      if (e instanceof ActionRefused) {
+        await audit(ctx, id, def.kind, parsed.data, "REFUSED", msg);
+        return { ok: false, error: msg };
+      }
       await audit(ctx, id, def.kind, parsed.data, "ERROR", `preview: ${msg}`);
       return { ok: false, error: `Could not prepare the confirmation: ${msg}` };
     }
@@ -220,7 +230,14 @@ export async function runAction(
     return { ok: true, result };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    await audit(ctx, id, def.kind, parsed.data, "ERROR", msg);
+    await audit(
+      ctx,
+      id,
+      def.kind,
+      parsed.data,
+      e instanceof ActionRefused ? "REFUSED" : "ERROR",
+      msg,
+    );
     return { ok: false, error: msg };
   }
 }

@@ -69,16 +69,16 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate, onRefr
   }[] = [
     {
       key: "overdue",
-      value: s?.overdue_accounts,
-      label: "Overdue, can be reminded",
+      value: s?.overdue_all,
+      label: "Overdue clients",
       sub: [
-        s?.overdue_all != null ? `of ${num(s.overdue_all)} overdue` : "",
-        s?.overdue_amount != null ? peso(s.overdue_amount) : "",
+        s?.overdue_all_amount != null ? peso(s.overdue_all_amount) : "",
+        s?.overdue_accounts != null ? `${num(s.overdue_accounts)} can be reminded` : "",
       ]
         .filter(Boolean)
         .join(" · "),
       explain:
-        "Overdue Sales Team clients that are not internal accounts: the ones reminders can reach. The Clients page counts every overdue client.",
+        "Every client with an overdue amount, as on the Clients page. Can be reminded: Sales Team clients that are not internal accounts.",
       tone: "text-destructive",
       onClick: () => onNavigate("/clients"),
     },
