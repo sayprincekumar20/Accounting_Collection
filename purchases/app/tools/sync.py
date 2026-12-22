@@ -4,6 +4,8 @@
     python -m app.tools.sync import vendors --by "Prince" --max-pages 1  # a small first try
     python -m app.tools.sync import bills --by "Prince" --since 2026-01-01   # newest first, stop at 2026
     python -m app.tools.sync remap items --by "Prince"                # rebuild links from stored data, no Zoho calls
+    python -m app.tools.sync nightly --by "Prince"                    # the nightly catch-up, now (all or --module)
+    python -m app.tools.sync weekly --by "Prince" --module bills       # the weekly check (marks deleted records)
     python -m app.tools.sync status
 
 Reads Zoho Books only (never writes). Every call counts against the shared Zoho gate as `routine`.
@@ -39,6 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     rm = sub.add_parser("remap", help="rebuild columns and links from stored Zoho data (no Zoho calls)")
     rm.add_argument("module", choices=list(SPECS))
     rm.add_argument("--by", required=True)
+    for name, text_ in (
+        ("nightly", "nightly catch-up now"),
+        ("weekly", "weekly check now (marks deleted records)"),
+    ):
+        sp = sub.add_parser(name, help=text_)
+        sp.add_argument("--by", required=True)
+        sp.add_argument("--module", choices=list(SPECS), default=None, help="one module (default: all)")
     sub.add_parser("events", help="process the due webhook events once (same as the worker)")
     sub.add_parser("status")
     a = p.parse_args(argv)
@@ -63,6 +72,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(run_once()))
         return 0
     client = ZohoBooksClient(s, get_gate())
+    if a.cmd in ("nightly", "weekly"):
+        from app.sync import scheduled
+
+        fn = scheduled.nightly if a.cmd == "nightly" else scheduled.weekly
+        days = s.catchup_days if a.cmd == "nightly" else s.deletion_check_days
+        kw = {"modules": (a.module,)} if a.module else {}
+        with _session_factory()() as session:
+            results = fn(session, client, s.zoho_org_id, f"cli:{a.by}", days, **kw)
+        for r in results:
+            print(json.dumps(r, default=str))
+        return 0 if all(r["status"] in ("done", "paused") for r in results) else 1
     modules = {"reference": REFERENCE_ORDER, "documents": DOCUMENT_ORDER}.get(a.module, (a.module,))
     ok = True
     with _session_factory()() as session:
