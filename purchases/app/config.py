@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     # Background worker that turns queued webhook events into fresh reads from Zoho. Off until the owner turns it on.
     events_worker_enabled: bool = False
     events_worker_seconds: int = 30
+    # Nightly catch-up and weekly deletion check (app/sync/scheduled.py). Off until turned on in Dokploy.
+    schedule_enabled: bool = False
+    nightly_hour: int = 2  # Manila hour the night window starts (runs only start between this hour and +4 h)
+    weekly_day: int = 6  # Manila weekday of the weekly check: 0 = Monday ... 6 = Sunday
+    catchup_days: int = 45  # nightly: dated documents back to this many days
+    deletion_check_days: int = 365  # weekly: dated documents checked for deletion back to this many days
 
 
 @lru_cache

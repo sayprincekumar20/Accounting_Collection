@@ -64,6 +64,22 @@ recurring_expenses, recurring_bills. The body may be Zoho's Default Payload or `
 Each webhook carries the header `x-purchases-webhook-token: <secret>` (or Zoho's own signature with the same secret).
 `python -m app.tools.sync events` processes the queue once by hand; `GET /v1/purchases/sync/status` shows it.
 
+## Scheduled runs (nightly catch-up, weekly check)
+
+Turn on with `SCHEDULE_ENABLED=true` (the api container looks every 5 minutes; runs only start between
+`NIGHTLY_HOUR` and `NIGHTLY_HOUR` + 4 h, Manila time). Both read Zoho only and use the routine budget; a used-up
+budget stops the night and the next night continues. Neither touches the import checkpoint.
+
+- **Nightly** (default 02:00): vendors and recurring profiles (whole list) and the dated documents back to
+  `CATCHUP_DAYS` (45). Only changed records get a detail call, so a quiet night costs a few list calls per module.
+- **Weekly** (`WEEKLY_DAY`, default 6 = Sunday): every module, the reference lists too. Also marks records that are
+  no longer in Zoho as deleted (dated documents back to `DELETION_CHECK_DAYS`, 365). Nothing is marked unless the
+  whole list was read, and nothing when more than 10% (at least 20) would go at once: that is reported instead.
+
+By hand: `python -m app.tools.sync nightly --by NAME [--module bills]` and
+`python -m app.tools.sync weekly --by NAME [--module bills]`. Results: `GET /v1/purchases/sync/status`
+(`last_pull_at`, `last_weekly_check_at`, recent runs with `deleted`).
+
 ## Checks
 
 `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs PostgreSQL with a

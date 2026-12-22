@@ -288,7 +288,7 @@ function ModuleView({ def }: { def: ModuleDef }) {
               {def.cols.map((c) => (
                 <th
                   key={c.key}
-                  className={`whitespace-nowrap px-3 py-2.5 ${c.kind === "money" || c.kind === "number" ? "text-right" : ""} ${c.kind === "dot" ? "text-center" : ""}`}
+                  className={`px-2.5 py-2.5 align-bottom leading-tight ${c.label.length > 14 ? "min-w-[88px]" : "whitespace-nowrap"} ${c.kind === "money" || c.kind === "number" ? "text-right" : ""} ${c.kind === "dot" ? "text-center" : ""}`}
                 >
                   {c.sortable ? (
                     <button
@@ -316,7 +316,7 @@ function ModuleView({ def }: { def: ModuleDef }) {
                 className="cursor-pointer hover:bg-muted/40"
               >
                 {def.cols.map((c) => (
-                  <td key={c.key} className={`px-3 py-2.5 align-top ${cellWidth(c)}`}>
+                  <td key={c.key} className={`px-2.5 py-2.5 align-top ${cellWidth(c)}`}>
                     <Cell col={c} row={r} />
                   </td>
                 ))}
@@ -341,11 +341,13 @@ function ModuleView({ def }: { def: ModuleDef }) {
 /** Zoho's column widths: dates, numbers and amounts on one line; names wrap at about two lines. */
 function cellWidth(c: Col): string {
   if (c.kind === "money" || c.kind === "number") return "whitespace-nowrap text-right";
-  if (c.kind === "date" || c.kind === "status") return "whitespace-nowrap";
+  if (c.kind === "date") return "whitespace-nowrap";
+  // Long statuses ("PENDING APPROVAL", "OVERDUE BY 7 DAYS") may take two lines on a laptop screen.
+  if (c.kind === "status") return "min-w-[84px] max-w-[130px]";
   if (c.kind === "dot") return "text-center";
-  if (c.key === "branch_name") return "min-w-[150px] max-w-[190px]";
-  if (c.kind === "link") return "min-w-[110px] max-w-[220px] break-words";
-  return "min-w-[120px] max-w-[240px] break-words";
+  if (c.key === "branch_name") return "min-w-[108px] max-w-[160px]";
+  if (c.kind === "link") return "min-w-[76px] max-w-[170px] break-words";
+  return "min-w-[92px] max-w-[190px] break-words";
 }
 
 function SummaryBar({ s }: { s: BillsSummary }) {

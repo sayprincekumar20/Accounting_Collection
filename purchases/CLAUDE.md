@@ -4,7 +4,7 @@ Read this before working on Purchases. It records what is built, what is left an
 Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
 (spec v4) is the project doc `claude/purchases-module-design.md`.
 
-Last updated: 22 Dec 2026 (after PR #166).
+Last updated: 22 Dec 2026 (after PR #168).
 
 ## Goal
 
@@ -85,6 +85,8 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 | #155 | Zoho Workflow Rule webhooks through the Finance Hub proxy |
 | #156 | Zoho-style pages for all modules, Purchase Receives |
 | #164-#166 | Purchases pages in the left menu, collapsible menu, arrow opens/closes the list |
+| #167 | This file |
+| #168 | Nightly catch-up and weekly deletion check (`app/sync/scheduled.py`, off until `SCHEDULE_ENABLED=true`); tables fit a 1366 px laptop screen |
 
 Live data so far (21 Dec):
 
@@ -113,14 +115,13 @@ Live data so far (21 Dec):
    `claude/purchases-zoho-workflow-rules-checklist.md`.
 6. **Purchase Receives scope.** If `purchasereceives` returns 401/403, add the read-only
    `ZohoInventory.purchasereceives.READ` scope (or the Books equivalent) to the refresh token.
-7. **Scheduled runs (not built yet).**
-   - Nightly catch-up: one `--since <yesterday>` pass per module, at night Manila time, as routine budget.
-   - Weekly deletion check: compare ids to mark `deleted_in_zoho`.
-   - `pur_sync_state.last_weekly_check_at` already exists.
-   - Run both as a Dokploy scheduled job or a worker loop, never more often.
+7. **Turn on the scheduled runs** (built in #168). After the documents are imported, set `SCHEDULE_ENABLED=true` on
+   rgf-purchases. Defaults: nightly at 02:00 Manila (vendors, recurring profiles, dated documents back 45 days);
+   weekly check on Sunday (all modules; marks records gone from Zoho, documents back 365 days). Try once by hand
+   first: `python -m app.tools.sync nightly --by prince --module bills`.
 8. **Backups** for `rgf-purchases-db` (Dokploy backups to S3, or a nightly `pg_dump`). There are none yet.
-9. **UI polish.** Wide tables (Bills) cut off the last column on laptop screens: tighten the columns or let the
-   table scroll sideways. Compare each page with the Zoho screenshots once real documents are imported.
+9. **UI polish.** Tables now fit a 1366 px screen (#168). Compare each page with the Zoho screenshots once real
+   documents are imported.
 10. **Accounts team check.** Walk through each page with the team against Zoho and fix the differences.
 
 ## Plan after Phase 1 (needs Prince's go-ahead)
@@ -135,7 +136,7 @@ Live data so far (21 Dec):
 
 ## Checks before every commit
 
-- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 80 tests).
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 88 tests).
 - Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
 - Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
   (`purchases-<n>-<topic>`).

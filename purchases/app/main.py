@@ -28,6 +28,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         from app.sync import worker
 
         worker.start(stop)
+    if get_settings().schedule_enabled:
+        from app.sync import worker
+
+        worker.start_schedule(stop)
     yield
     stop.set()
 

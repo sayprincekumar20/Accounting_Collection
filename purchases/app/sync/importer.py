@@ -11,7 +11,7 @@
 import datetime as dt
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -44,6 +44,60 @@ def _links(session: Session, org: str) -> dict[str, dict[str, int]]:
     for name in LINK_TARGETS:
         out[name] = id_map(session, SPECS[name].model, org)
     return out
+
+
+def save_page(
+    session: Session,
+    client: ZohoBooksClient,
+    spec: Spec,
+    records: list[dict[str, Any]],
+    org: str,
+    now: dt.datetime,
+    priority: str,
+    counts: dict[str, int],
+    errors: list[dict[str, Any]],
+    page: int,
+    st: SyncState,
+) -> list[str]:
+    """Save one listed page. A record already stored at the same or a newer version gets no detail call.
+    Returns the Zoho ids on the page (for the weekly deletion check). The caller commits."""
+    ctx = Ctx(session=session, org=org, now=now, links=_links(session, org))
+    ids: list[str] = []
+    for rec in records:
+        zid = spec.id_of(rec) if spec.id_of else str(rec.get(spec.id_field) or "")
+        if not zid:
+            errors.append({"page": page, "error": f"record without {spec.id_field}"})
+            continue
+        ids.append(zid)
+        listed = ts(rec.get("last_modified_time"))
+        if spec.detail_key and listed is not None:
+            # Already stored at the same or a newer version: no detail call (saves Zoho calls on re-runs).
+            stored = session.execute(
+                select(spec.model.zoho_last_modified, spec.model.deleted_in_zoho).where(
+                    spec.model.zoho_org_id == org, spec.model.zoho_id == zid
+                )
+            ).first()
+            if stored is not None and stored[0] is not None and stored[0] >= listed:
+                if stored[1]:  # listed again in Zoho: not deleted after all
+                    session.execute(
+                        update(spec.model)
+                        .where(spec.model.zoho_org_id == org, spec.model.zoho_id == zid)
+                        .values(deleted_in_zoho=False)
+                    )
+                counts["unchanged"] += 1
+                continue
+        full = rec
+        if spec.detail_key:
+            detail = client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {})
+            full = {**rec, **detail}
+        modified = ts(full.get("last_modified_time"))
+        state, row = upsert(session, spec.model, org, zid, modified, spec.fields(full, ctx), full, now)
+        counts[state] += 1
+        if spec.children and state != "unchanged":
+            spec.children(ctx, row, full)
+        if modified and (st.last_modified_seen is None or modified > st.last_modified_seen):
+            st.last_modified_seen = modified
+    return ids
 
 
 def import_module(
@@ -82,37 +136,8 @@ def import_module(
         else:
             pages = iter([(1, records_at(client.get(spec.path, params, priority), spec.list_key))])
         for page, records in pages:
-            ctx = Ctx(session=session, org=org, now=now, links=_links(session, org))
             st = _state(session, module)
-            for rec in records:
-                zid = spec.id_of(rec) if spec.id_of else str(rec.get(spec.id_field) or "")
-                if not zid:
-                    errors.append({"page": page, "error": f"record without {spec.id_field}"})
-                    continue
-                listed = ts(rec.get("last_modified_time"))
-                if spec.detail_key and listed is not None:
-                    # Already stored at the same or a newer version: no detail call (saves Zoho calls on re-runs).
-                    stored = session.scalar(
-                        select(spec.model.zoho_last_modified).where(
-                            spec.model.zoho_org_id == org, spec.model.zoho_id == zid
-                        )
-                    )
-                    if stored is not None and stored >= listed:
-                        counts["unchanged"] += 1
-                        continue
-                full = rec
-                if spec.detail_key:
-                    detail = client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {})
-                    full = {**rec, **detail}
-                modified = ts(full.get("last_modified_time"))
-                state, row = upsert(
-                    session, spec.model, org, zid, modified, spec.fields(full, ctx), full, now
-                )
-                counts[state] += 1
-                if spec.children and state != "unchanged":
-                    spec.children(ctx, row, full)
-                if modified and (st.last_modified_seen is None or modified > st.last_modified_seen):
-                    st.last_modified_seen = modified
+            save_page(session, client, spec, records, org, now, priority, counts, errors, page, st)
             st.import_cursor = {"page": page + 1}
             session.commit()  # this page's records and its checkpoint, together
             pages_done += 1
