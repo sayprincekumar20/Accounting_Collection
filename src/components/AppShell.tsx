@@ -95,6 +95,7 @@ export function AppShell({
   });
   const menu = menuFor(me.data?.team);
   const [narrow, toggleNarrow] = useNarrowMenu();
+  const [openSub, setOpenSub] = useState<Record<string, boolean>>({});
   const loc = useRouterState({ select: (st) => st.location });
   const group = groupFor(loc.pathname);
   const tab = group
@@ -161,22 +162,36 @@ export function AppShell({
                 </div>
               );
             }
+            // The arrow opens or closes the group's pages without leaving the page, as in Zoho Books; by default the
+            // group is open while one of its pages is showing.
+            const open = g.sub ? (openSub[g.id] ?? here) : false;
             return (
               <div key={g.id}>
-                <Link
-                  to={g.to as "/"}
-                  className={`${linkBase} ${here ? (g.sub ? "bg-white/10 text-ink-foreground" : "bg-primary text-primary-foreground hover:bg-primary") : ""}`}
-                >
-                  {GROUP_ICON[g.id]}
-                  {g.label}
+                <div className="relative">
+                  <Link
+                    to={g.to as "/"}
+                    className={`${linkBase} ${g.sub ? "pr-10" : ""} ${here ? (g.sub ? "bg-white/10 text-ink-foreground" : "bg-primary text-primary-foreground hover:bg-primary") : ""}`}
+                  >
+                    {GROUP_ICON[g.id]}
+                    {g.label}
+                    {g.id === "todo" ? <OpenEscalationsBadge /> : null}
+                  </Link>
                   {g.sub ? (
-                    <ChevronDown
-                      className={`ml-auto h-3.5 w-3.5 transition-transform ${here ? "" : "-rotate-90"}`}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setOpenSub((o) => ({ ...o, [g.id]: !open }))}
+                      aria-expanded={open}
+                      aria-label={`${open ? "Hide" : "Show"} ${g.label} pages`}
+                      title={`${open ? "Hide" : "Show"} ${g.label} pages`}
+                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted hover:bg-white/10 hover:text-ink-foreground"
+                    >
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${open ? "" : "-rotate-90"}`}
+                      />
+                    </button>
                   ) : null}
-                  {g.id === "todo" ? <OpenEscalationsBadge /> : null}
-                </Link>
-                {g.sub && here ? (
+                </div>
+                {g.sub && open ? (
                   // Nested pages, as in Zoho Books' side menu (Purchases > Vendors, Expenses, ...).
                   <div className="mt-1 space-y-0.5 pl-7">
                     {g.sub.map((t) => (
