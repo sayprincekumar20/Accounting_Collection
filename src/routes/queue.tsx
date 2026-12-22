@@ -119,7 +119,9 @@ function useQueue() {
       const d = await r.json();
       return (d.queue ?? []) as QueueRow[];
     },
-    refetchInterval: 14400000, // 4 hours -- see hard-refresh button for on-demand updates
+    // Approvals enter the queue at once: fresh when the page opens, and every minute for approvals by a colleague.
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
   });
 }
 

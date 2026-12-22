@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -34,6 +34,8 @@ from app.models import (
 MIN_BRANCHES = 5
 ALL = {"pdf": True, "text": True, "call": True}
 REBUILDABLE = {"PENDING", "WAITING_APPROVAL", "WAITING_SCHEDULE", "SUPPRESSED", "SKIPPED", "STALE"}
+# One build at a time: the scheduled one and the one made right after an approval. Held until the build commits.
+BUILD_LOCK = text("select pg_advisory_xact_lock(hashtext('reminder_queue_build'))")
 
 
 def _approved(
@@ -188,6 +190,9 @@ def build_cycle(
     local = now.astimezone(ZoneInfo("Asia/Manila"))
     today = local.date().isoformat()
     start = cycle_start(now)
+    # Taken before anything is read, so a build never writes from approvals that changed meanwhile.
+    if not dry_run:
+        session.execute(BUILD_LOCK)
     invoices, accounts, contacts = load_inputs(session, settings, today)
     result = build_groups(invoices, accounts, contacts, today)
     bounced = bounced_addresses(session)
@@ -197,7 +202,9 @@ def build_cycle(
                 FixItem(g.payer_id, g.payer_name, "BOUNCED", f"{g.email}: {bounced[g.email.strip().lower()]}")
             )
             g.email = ""
-    approvals = {a.company_key: a for a in session.scalars(select(Approval))}
+    approvals = {
+        a.company_key: a for a in session.scalars(select(Approval).execution_options(populate_existing=True))
+    }
     members = {m.name_key for m in session.scalars(select(SalesTeamMember))}
     promises = {
         p.company_key
@@ -229,18 +236,16 @@ def build_cycle(
         cycle = EngineCycle(start_at=start, end_at=start + timedelta(days=7), status="open", built_at=now)
         session.add(cycle)
         session.flush()
-    existing = (
-        {
-            (r.group_key, r.kind): r
-            for r in session.scalars(
-                select(ReminderQueue).where(
-                    ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False)
-                )
-            )
-        }
-        if cycle
-        else {}
-    )
+    existing: dict[tuple[str, str], ReminderQueue] = {}
+    if cycle:
+        mine = select(ReminderQueue).where(
+            ReminderQueue.cycle_id == cycle.id, ReminderQueue.manual.is_(False)
+        )
+        if (
+            not dry_run
+        ):  # locked and re-read: a row the sender has just claimed is seen as claimed, and left alone
+            mine = mine.order_by(ReminderQueue.id).with_for_update().execution_options(populate_existing=True)
+        existing = {(r.group_key, r.kind): r for r in session.scalars(mine)}
     # The payer's credit limit and terms from Zoho CRM, for Grace (Prince, 15 Dec).
     credit = {
         a.zoho_id: (float(a.credit_limit) if a.credit_limit is not None else None, a.credit_terms or "")
@@ -343,10 +348,15 @@ def build_cycle(
             row.status, row.reason_code, row.reason = "STALE", "GROUP_GONE", "no longer in the open invoices"
     if not dry_run:
         session.commit()
+    companies: dict[str, list[str]] = {}
+    for g in result.groups:
+        for company in {i.old_company_key for i in g.invoices}:
+            companies.setdefault(company, []).append(g.key)
     return {
         "dry_run": dry_run, "cycle_id": cycle.id if cycle else None, "groups": len(result.groups),
         "rows_created": created, "rows_updated": updated, "frozen": frozen,
         "by_status": {k: v for k, v in by_status.items() if v},
+        "companies": companies,  # which queue groups hold each company's invoices (approvals are per company)
         "fix": [
             {"payer_id": f.payer_id, "payer_name": f.payer_name, "code": f.code, "detail": f.detail,
              "chain": f.chain, "label": help_for(f.code)[0], "how_to_fix": help_for(f.code)[1]}

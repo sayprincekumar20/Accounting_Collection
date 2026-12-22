@@ -38,11 +38,20 @@ def used_today(session: Session, day: date, *, shadow: bool) -> dict[str, int]:
 
 
 def claim_for_send(session: Session, row: ReminderQueue, settings: Settings, day: date) -> bool:
-    """Takes a slot for a PENDING row and marks it PROCESSING; over the limit it waits (WAITING_QUOTA) instead."""
+    """Takes a slot for a PENDING row and marks it PROCESSING; over the limit it waits (WAITING_QUOTA) instead.
+
+    The row is read again before and after: the queue is also rebuilt when AR approves or removes an approval, so what
+    this session remembers may be old. A row that changed is left for the next run."""
+    session.refresh(row)
     if row.status != "PENDING":
         return False
-    channel = row.channel or ""
-    if not take_slot(session, channel, day, settings.engine_daily_limit, shadow=row.shadow):
+    channel, shadow = row.channel or "", row.shadow
+    got = take_slot(session, channel, day, settings.engine_daily_limit, shadow=shadow)
+    session.refresh(row, with_for_update=True)
+    if row.status != "PENDING" or (row.channel or "") != channel or row.shadow != shadow:
+        session.commit()  # frees the row
+        return False
+    if not got:
         row.status, row.reason_code, row.reason = (
             "WAITING_QUOTA",
             "DAILY_LIMIT",

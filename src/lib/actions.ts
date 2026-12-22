@@ -5,6 +5,7 @@
 import { saveApprovals, type ApprovalItems, type ApprovalOrigin } from "@/lib/approvals-engine";
 import { saveIssueEvent, saveIssueStatus, type IssueEventIn } from "@/lib/issues-engine";
 import { coreFetch } from "@/lib/core-client";
+import type { QueueRefresh } from "@/lib/queue-after-approval";
 
 export interface ApprovalItem {
   client_id: string;
@@ -18,13 +19,13 @@ export async function approveClients(
   approvedBy: string,
   items: ApprovalItem[],
   origin: ApprovalOrigin = { source: "assistant" },
-): Promise<{ ok: boolean; saved: number }> {
+): Promise<{ ok: boolean; saved: number; queue: QueueRefresh | null }> {
   const out = await saveApprovals(
     items.slice(0, 500) as unknown as ApprovalItems,
     approvedBy.slice(0, 80),
     origin,
   );
-  return { ok: true, saved: out.saved };
+  return { ok: true, saved: out.saved, queue: out.queue };
 }
 
 /**
