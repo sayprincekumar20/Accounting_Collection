@@ -7,7 +7,7 @@ being built and is **not deployed yet**:
 | --- | --- | --- | --- |
 | `/` (src, plugins, tests) | Collections dashboard, https://accounting.rareglobalfood.com | TanStack Start + Nitro (Node 22) | Dokploy **Application**, root `Dockerfile` |
 | `engine/` | Document verification engine, https://accounting.rareglobalfood.com/dv-engine | FastAPI + Celery + Postgres + Redis (Python 3.12) | Dokploy **Compose**, `engine/docker-compose.dokploy.yml` |
-| `purchases/` | Purchases service: read-only copy of Zoho Books Purchases (see `purchases/README.md`) | FastAPI + PostgreSQL (Python 3.12) | Dokploy **Compose**, `purchases/docker-compose.production.yml` (private) |
+| `purchases/` | Purchases service: read-only copy of Zoho Books Purchases (see `purchases/README.md`; status and plan in `purchases/CLAUDE.md`) | FastAPI + PostgreSQL (Python 3.12) | Dokploy **Compose**, `purchases/docker-compose.production.yml` (private) |
 | `core/` | New backend that replaces the n8n workflows wave by wave (see `core/README.md`) | FastAPI + PostgreSQL (Python 3.12) | **Not deployed.** Nothing goes live without the owner's explicit permission |
 
 The dashboard's Document Verification tab (`src/routes/verification.*`, `src/routes/api/dv-reviews*`,
