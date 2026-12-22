@@ -2,11 +2,16 @@
 
 import datetime as dt
 
+import httpx
 from sqlalchemy import select
 
+from app.config import Settings
 from app.models import Bill, SyncRun, SyncState, Vendor
 from app.sync import scheduled
-from tests.test_documents import ORG, FakeZoho, client, load_all
+from app.sync.importer import RESERVED, import_module
+from app.zoho_books import ZohoBooksClient
+from app.zoho_gate import ZohoBudgetExhausted
+from tests.test_documents import DOCS, ORG, FakeZoho, client, load_all, load_reference
 
 # Window back to 1 Nov 2026: the fake's December documents are inside it, bill B0 (June 2025) is not.
 DAYS = (dt.datetime.now(scheduled.MANILA).date() - dt.date(2026, 11, 1)).days
@@ -158,3 +163,97 @@ def test_due_only_in_the_night_window_and_once_a_night(db):
                      last_pull_at=dt.datetime(2026, 12, 28, 2, 10, tzinfo=manila)))  # fmt: skip
     db.commit()
     assert "bills" not in scheduled.due(db, monday_3am, 2, 6)[1]
+
+
+class LimitedGate:
+    def __init__(self, allow):
+        self.allow, self.used = allow, 0
+
+    def wait(self, priority="essential"):
+        if self.used >= self.allow:
+            raise ZohoBudgetExhausted("routine Zoho calls paused")
+        self.used += 1
+
+    def sleep(self, s):
+        pass
+
+
+def limited(zoho, allow):
+    ZohoBooksClient._token.clear()
+    s = Settings(zoho_client_id="a", zoho_client_secret="b", zoho_refresh_token="r-limited")
+    return ZohoBooksClient(s, LimitedGate(allow), httpx.Client(transport=httpx.MockTransport(zoho.handler)))
+
+
+def test_a_run_stopped_by_the_budget_continues_from_its_page_next_time(db):
+    zoho = FakeZoho(per_page=1)
+    load_all(db, zoho)
+    changed = []
+    for d in DOCS["bills"][2]:
+        changed.append(dict(d))
+        d["last_modified_time"] = "2026-12-21T09:00:00+0800"  # all three changed: each needs a detail call
+    try:
+        # token + list p1 + detail B2 + list p2, then refused at B1's detail
+        r = scheduled.sweep(
+            db, limited(zoho, 4), "bills", ORG, "test", "nightly", dt.date(2026, 11, 1), False
+        )
+        assert r["status"] == "paused" and r["updated"] == 1
+        cur = db.get(SyncState, "bills").sweep_cursor
+        assert cur["kind"] == "nightly" and cur["page"] == 2
+        assert db.get(SyncState, "bills").import_cursor == {}  # the import's checkpoint is not touched
+        zoho.seen = []
+        r = scheduled.sweep(db, client(zoho), "bills", ORG, "test", "nightly", dt.date(2026, 11, 1), False)
+        assert r["status"] == "done" and r["resumed"] is True
+        assert "bills/B2" not in zoho.seen and "bills/B1" in zoho.seen  # page 1 was not read again
+        assert db.get(SyncState, "bills").sweep_cursor == {}
+    finally:
+        for d, old in zip(DOCS["bills"][2], changed, strict=True):
+            d.clear()
+            d.update(old)
+
+
+def test_a_record_only_missing_from_the_list_is_read_before_it_is_marked(db, monkeypatch):
+    zoho = FakeZoho()
+    load_all(db, zoho)
+    real = zoho.handler
+
+    def list_without_b1(req):  # B1 slipped between pages, but Zoho still has it
+        res = real(req)
+        if req.url.path.endswith("/bills"):
+            body = res.json()
+            body["bills"] = [b for b in body["bills"] if b["bill_id"] != "B1"]
+            return httpx.Response(200, json=body)
+        return res
+
+    zoho.handler = list_without_b1
+    r = weekly(db, zoho, ("bills",))[0]
+    assert r["status"] == "done" and r["deleted"] == 0
+    assert "bills/B1" in zoho.seen
+    db.expire_all()
+    assert db.scalar(select(Bill.deleted_in_zoho).where(Bill.zoho_id == "B1")) is False
+
+
+def test_imports_by_hand_leave_the_reserve_for_the_nightly_catch_up(db):
+    zoho = FakeZoho()
+    load_reference(db, zoho)
+    c = client(zoho)
+    r = import_module(db, c, "bills", ORG, "test", call_cap_fn=lambda cl: cl.calls)  # no calls left
+    assert r["status"] == "paused" and RESERVED in r["errors"][-1]["error"]
+    assert r["created"] == 0  # the page was not half saved: the import continues from it later
+    assert import_module(db, client(zoho), "bills", ORG, "test")["created"] == 3
+
+
+def test_sync_status_lists_stopped_scheduled_runs_for_the_banner(db, client):  # client: the API fixture here
+    db.add_all([
+        SyncRun(kind="nightly", module="bills", status="paused",
+                errors=[{"error": "Zoho budget: routine Zoho calls paused", "budget": True}]),
+        SyncRun(kind="nightly", module="vendors", status="failed", errors=[{"error": "Zoho answered 500 for contacts"}]),
+        SyncRun(kind="weekly", module="items", status="done"),
+    ])  # fmt: skip
+    db.commit()
+    body = client.get("/v1/purchases/sync/status").json()
+    att = body["schedule"]["attention"]
+    assert [(a["module"], a["status"], a["budget"]) for a in att] == [
+        ("bills", "paused", True),
+        ("vendors", "failed", False),
+    ]
+    assert body["schedule"]["enabled"] is False

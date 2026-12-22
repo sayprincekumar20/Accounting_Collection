@@ -76,6 +76,12 @@ budget stops the night and the next night continues. Neither touches the import 
   no longer in Zoho as deleted (dated documents back to `DELETION_CHECK_DAYS`, 365). Nothing is marked unless the
   whole list was read, and nothing when more than 10% (at least 20) would go at once: that is reported instead.
 
+If a run is stopped by the daily budget, it keeps its own checkpoint (`sweep_cursor`) and the next night continues
+from that page. Before the weekly check marks a record deleted, it reads that record on its own: only "does not
+exist" marks it. Imports by hand stop when only `SCHEDULE_RESERVE` (150) of today's Purchases calls
+(`ZOHO_GATE_DAY_LIMIT`) are left, so the catch-up always has budget. A stopped run shows as a banner on the
+Finance Hub's Purchases pages (`schedule.attention` in the sync status).
+
 By hand: `python -m app.tools.sync nightly --by NAME [--module bills]` and
 `python -m app.tools.sync weekly --by NAME [--module bills]`. Results: `GET /v1/purchases/sync/status`
 (`last_pull_at`, `last_weekly_check_at`, recent runs with `deleted`).

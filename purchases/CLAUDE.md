@@ -4,7 +4,7 @@ Read this before working on Purchases. It records what is built, what is left an
 Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
 (spec v4) is the project doc `claude/purchases-module-design.md`.
 
-Last updated: 22 Dec 2026 (after PR #168).
+Last updated: 22 Dec 2026 (after PR #169).
 
 ## Goal
 
@@ -87,6 +87,7 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 | #164-#166 | Purchases pages in the left menu, collapsible menu, arrow opens/closes the list |
 | #167 | This file |
 | #168 | Nightly catch-up and weekly deletion check (`app/sync/scheduled.py`, off until `SCHEDULE_ENABLED=true`); tables fit a 1366 px laptop screen |
+| #169 | Scheduled runs keep a 150-call reserve (imports stop before it), resume from their own checkpoint (`sweep_cursor`, migration 0003), confirm each record before marking it deleted; banner on the Purchases pages when a run stopped |
 
 Live data so far (21 Dec):
 
@@ -118,7 +119,8 @@ Live data so far (21 Dec):
 7. **Turn on the scheduled runs** (built in #168). After the documents are imported, set `SCHEDULE_ENABLED=true` on
    rgf-purchases. Defaults: nightly at 02:00 Manila (vendors, recurring profiles, dated documents back 45 days);
    weekly check on Sunday (all modules; marks records gone from Zoho, documents back 365 days). Try once by hand
-   first: `python -m app.tools.sync nightly --by prince --module bills`.
+   first: `python -m app.tools.sync nightly --by prince --module bills`. Also set `ZOHO_GATE_DAY_LIMIT=800` so the
+   150-call reserve for the catch-up applies (`SCHEDULE_RESERVE`).
 8. **Backups** for `rgf-purchases-db` (Dokploy backups to S3, or a nightly `pg_dump`). There are none yet.
 9. **UI polish.** Tables now fit a 1366 px screen (#168). Compare each page with the Zoho screenshots once real
    documents are imported.
@@ -136,7 +138,7 @@ Live data so far (21 Dec):
 
 ## Checks before every commit
 
-- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 88 tests).
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 92 tests).
 - Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
 - Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
   (`purchases-<n>-<topic>`).

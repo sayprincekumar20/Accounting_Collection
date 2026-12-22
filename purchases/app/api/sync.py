@@ -1,5 +1,6 @@
 """Sync status for the Finance Hub's Purchases > Sync status page (read only)."""
 
+import datetime as dt
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -52,6 +53,7 @@ def sync_status(
         except Exception as exc:
             gate.update(reachable=False, error=str(exc)[:200])
     return {
+        "schedule": schedule_status(session, settings),
         "modules": modules,
         "events": events,
         "recent_runs": [
@@ -71,4 +73,35 @@ def sync_status(
             for r in runs
         ],
         "zoho_gate": gate,
+    }
+
+
+def schedule_status(session: Session, settings: Settings) -> dict[str, Any]:
+    """Is the nightly / weekly schedule on, and which modules' latest scheduled run stopped (last 3 days)? The
+    Finance Hub shows the stopped ones as a banner on the Purchases pages."""
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=3)
+    latest: dict[str, SyncRun] = {}
+    for r in session.scalars(
+        select(SyncRun)
+        .where(SyncRun.kind.in_(("nightly", "weekly")), SyncRun.started_at >= since)
+        .order_by(SyncRun.started_at.desc(), SyncRun.id.desc())
+    ):
+        latest.setdefault(r.module or "", r)
+    attention = [
+        {
+            "module": m,
+            "kind": r.kind,
+            "status": r.status,
+            "budget": any(e.get("budget") for e in (r.errors or []) if isinstance(e, dict)),
+            "error": next((e.get("error") for e in reversed(r.errors or []) if isinstance(e, dict)), None),
+            "at": iso(r.started_at),
+        }
+        for m, r in latest.items()
+        if r.status in ("paused", "failed")
+    ]
+    return {
+        "enabled": settings.schedule_enabled,
+        "nightly_hour": settings.nightly_hour,
+        "weekly_day": settings.weekly_day,
+        "attention": sorted(attention, key=lambda a: a["module"]),
     }
