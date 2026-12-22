@@ -33,12 +33,27 @@ const peso = (v: number) =>
 const isActive = (c: Row) => s(c["status"]).toUpperCase() !== "INACTIVE";
 const at = (r: Row) => new Date(s(r["timestamp"]) || s(r["createdAt"])).getTime() || 0;
 const manilaDay = (d: Date) => new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 10);
-const rows = (id: string) => fetchAllDataTableRows<Row>(id).catch(() => [] as Row[]);
+// A table that cannot be read is an error, never an empty list: the tool fails and the assistant says it could
+// not check, instead of answering "no clients" or "0" (audit, 22 Dec 2026).
+const rows = (id: string) => fetchAllDataTableRows<Row>(id);
 // Message logs: the assistant's tools look back at most 90 days.
 const recentLogs = () =>
-  fetchAllDataTableRows<Row>(T.logs, { sinceDays: 90, dateColumn: "timestamp" }).catch(
-    () => [] as Row[],
-  );
+  fetchAllDataTableRows<Row>(T.logs, { sinceDays: 90, dateColumn: "timestamp" });
+
+/**
+ * The client a queue row belongs to. The engine files a row under payer + mobile (client_id) and sends the
+ * Clients-list id as old_client_id; the assistant's clients come from the Clients list.
+ */
+export function queueClientId(q: Row, known?: Set<string>): string {
+  const old = s(q["old_client_id"]);
+  if (old && (!known || known.has(old))) return old;
+  return s(q["client_id"]);
+}
+
+/** This week's queue rows of one client (Clients-list id). */
+export function queueRowsOf(queue: Row[], clientId: string): Row[] {
+  return queue.filter((q) => s(q["old_client_id"]) === clientId || s(q["client_id"]) === clientId);
+}
 
 interface Invoice {
   branch: string;
@@ -96,7 +111,12 @@ export async function loadCore() {
   // 5+ branches: by parent when "Bill to parent" is ticked, else per contact (same as the Approve page).
   const counts = branchCounts(active);
   const branchCount = (c: Row) => counts.get(s(c["client_id"])) ?? 0;
-  const qBy = new Map(queue.map((q) => [s(q["client_id"]), q]));
+  const known = new Set(active.map((c) => s(c["client_id"])));
+  const qBy = new Map<string, Row>();
+  for (const q of queue) {
+    const id = queueClientId(q, known);
+    if (!qBy.has(id)) qBy.set(id, q);
+  }
   return { active, approved, branchCount, qBy, queue, cycle };
 }
 
@@ -222,7 +242,12 @@ registerAction({
       list = list.filter((c) => branchCount(c) >= MIN_BRANCHES === a.multibranch);
     if (a.no_contact != null)
       list = list.filter((c) => (!s(c["phone"]) && !s(c["email"])) === a.no_contact);
-    if (a.has_active_promise != null) {
+    let note: string | undefined;
+    if (a.has_active_promise != null && !active.some((c) => s(c["promise_suppressed_until"]))) {
+      // The backend does not send promise dates with the clients yet: say so instead of answering 0.
+      note =
+        "Promise dates are not available in the client data, so this filter was not applied. Use the promises tool for payment promises.";
+    } else if (a.has_active_promise != null) {
       // Start of today in Manila (the server runs in UTC).
       const today = new Date(`${manilaDay(new Date())}T00:00:00+08:00`);
       list = list.filter(
@@ -280,6 +305,7 @@ registerAction({
         total_outstanding: peso(totalAmt),
         total_overdue: peso(overdueAmt),
         clients: out,
+        ...(note ? { note } : {}),
       },
       workingSet: { ids: list.map((c) => s(c["client_id"])), label: describeFilter(a) },
       summary: `find_clients: ${list.length} matched`,
@@ -307,7 +333,7 @@ registerAction({
     client: z.string().min(2).max(200).describe("client id or (part of) the client / branch name"),
   }),
   execute: async (a) => {
-    const { active, approved, branchCount, qBy } = await loadCore();
+    const { active, approved, branchCount, qBy, queue } = await loadCore();
     const c = findClient(active, a.client);
     if (!c)
       return {
@@ -335,6 +361,10 @@ registerAction({
       approved_this_cycle: approved.has(key),
       approved_by: s(approved.get(key)?.["approved_by"]),
       queue_status: s(qBy.get(s(c["client_id"]))?.["queue_status"]),
+      queue: queueRowsOf(queue, s(c["client_id"])).map((q) => ({
+        kind: s(q["kind"]),
+        status: s(q["queue_status"]),
+      })),
       promise_until: s(c["promise_suppressed_until"]),
       ar_handoff_until: s(c["ar_handoff_until"]),
       last_contact: act,
@@ -593,7 +623,7 @@ registerAction({
     const live = new Set(active.map((c) => s(c["client_id"])));
     const acc: Record<string, { ids: Set<string>; texts: number; calls: number; a: number }> = {};
     for (const q of queue) {
-      const id = s(q["client_id"]);
+      const id = queueClientId(q, live);
       const st = live.has(id) ? s(q["queue_status"]).toUpperCase() || "(none)" : "STALE";
       const e = (acc[st] ??= { ids: new Set(), texts: 0, calls: 0, a: 0 });
       if (s(q["kind"]).toUpperCase() === "CALL") e.calls++;
@@ -792,7 +822,7 @@ registerAction({
   params: z.object({
     clients: z
       .array(z.string().min(2).max(200))
-      .max(200)
+      .max(2000) // a confirmed working set arrives as client ids (up to the working set's 2000)
       .optional()
       .describe("client names or ids"),
     use_working_set: z.boolean().optional(),
@@ -805,6 +835,30 @@ registerAction({
       ),
     note: z.string().max(300).optional(),
   }),
+  preview: async (a, ctx) => {
+    const { list, missing } = await resolveClients(a, ctx);
+    const blocked = list.filter((c) => c["sales_team"] === false || s(c["sales_team"]) === "false");
+    const eligible = list.filter((c) => !blocked.includes(c));
+    const names = (l: Row[]) => l.map((c) => s(c["client_name"])).join(", ");
+    const verb = a.approve ? "Approve" : "Remove the approval of";
+    const lines = [
+      eligible.length
+        ? `${verb} ${eligible.length} client${eligible.length === 1 ? "" : "s"}: ${names(eligible)}`
+        : `Nothing to ${a.approve ? "approve" : "change"}.`,
+    ];
+    if (a.approve && a.allow_multibranch)
+      lines.push("5+ branch accounts: text and call unlocked this week.");
+    if (blocked.length) lines.push(`Owner not in the Sales Team, not approved: ${names(blocked)}`);
+    if (missing.length) lines.push(`Not found: ${missing.join(", ")}`);
+    // Confirm runs on these exact clients, whatever the working set is by then.
+    const args = {
+      clients: list.map((c) => s(c["client_id"])),
+      approve: a.approve,
+      ...(a.allow_multibranch != null ? { allow_multibranch: a.allow_multibranch } : {}),
+      ...(a.note ? { note: a.note } : {}),
+    };
+    return { text: lines.join("\n"), args };
+  },
   execute: async (a, ctx) => {
     const { list, missing } = await resolveClients(a, ctx);
     const eligible = list.filter(

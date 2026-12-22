@@ -77,6 +77,7 @@ const fixture = (n: string) => readFileSync(resolve(process.cwd(), "tests/fixtur
 let calls: { url: string; body: Record<string, unknown> }[] = [];
 let matchFails = false;
 let chatEvents: Record<string, unknown>[] | null = null;
+let hang = false;
 let tamper: ((rows: unknown[]) => unknown[]) | null = null;
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -100,6 +101,7 @@ beforeEach(() => {
   tamper = null;
   matchFails = false;
   chatEvents = null;
+  hang = false;
   window.prompt = () => "Tester";
   vi.spyOn(console, "error").mockImplementation(() => {});
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -116,6 +118,25 @@ beforeEach(() => {
         errors: [],
       });
     if (u.includes("/api/assistant/list-warm")) return json({ ok: true, ms: 5 });
+    if (u.includes("/api/assistant/chat") && hang) {
+      // Never ends by itself: only the user's Stop (abort) ends it.
+      const signal = init?.signal;
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({ type: "text", delta: "Looking" })}\n\n`,
+              ),
+            );
+            signal?.addEventListener("abort", () =>
+              c.error(new DOMException("Aborted", "AbortError")),
+            );
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+    }
     if (u.includes("/api/assistant/chat") && chatEvents)
       return new Response(chatEvents.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), {
         status: 200,
@@ -411,5 +432,45 @@ describe("Assistant: contact list flow", () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["x"], "list.pdf")] } });
     await waitFor(() => expect(container.textContent).toContain("Excel (.xlsx) or CSV"));
+  });
+
+  const askBox = (container: HTMLElement, text: string) => {
+    const box = container.querySelector("textarea") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+
+  it("says so when the answer was cut off (the stream ended without done)", async () => {
+    chatEvents = [{ type: "text", delta: "Total overdue is" }];
+    const { container } = mount();
+    askBox(container, "total overdue?");
+    await waitFor(() => expect(container.textContent).toContain("The answer was cut off"));
+  });
+
+  it("the confirmation card shows what the server will change", async () => {
+    chatEvents = [
+      {
+        type: "confirm",
+        id: "approve_clients",
+        args: { clients: ["Siargao Inn___s@x.co"], approve: true },
+        description: "Approve clients",
+        preview: "Approve 1 client: Siargao Inn\nNot found: Nobody",
+      },
+      { type: "done" },
+    ];
+    const { container } = mount();
+    askBox(container, "approve Inn and Nobody");
+    await waitFor(() => expect(container.textContent).toContain("Approve 1 client: Siargao Inn"));
+    expect(container.textContent).toContain("Not found: Nobody");
+  });
+
+  it("Stop ends a slow answer and frees the box", async () => {
+    hang = true;
+    const { container } = mount();
+    askBox(container, "slow question");
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    fireEvent.click(stop);
+    await waitFor(() => expect(container.textContent).toContain("Stopped."));
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 });

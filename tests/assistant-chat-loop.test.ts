@@ -37,6 +37,25 @@ const base = (complete: Completion, run: (id: string, args: unknown) => Promise<
 }; // prettier-ignore
 
 describe("assistant chat loop", () => {
+  it("a result too long for the model is cut with a note saying so, never silently", async () => {
+    let seen = "";
+    const m = model([
+      { calls: [call("c1", "find_clients")] },
+      (msgs) => {
+        seen = String(
+          (msgs as { role: string; content: string }[]).find((x) => x.role === "tool")?.content,
+        );
+        return { text: "ok" };
+      },
+    ]);
+    const big = {
+      clients: Array.from({ length: 2000 }, (_, i) => ({ client: `Client ${i}`, total: i })),
+    };
+    await base(m.complete, async () => big).go();
+    expect(seen.length).toBeLessThan(25000);
+    expect(seen).toContain("RESULT CUT");
+  });
+
   it("a tool asked twice with the same arguments runs once; the model gets the same result", async () => {
     const run = vi.fn(async () => ({ client: "A" }));
     const m = model([

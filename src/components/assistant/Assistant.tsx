@@ -14,6 +14,7 @@ import {
   X,
   History,
   Loader2,
+  Square,
 } from "lucide-react";
 import { setLogFilters } from "@/lib/log-filters";
 import { AssistantHome } from "./AssistantHome";
@@ -61,6 +62,8 @@ interface ConfirmReq {
   id: string;
   args: unknown;
   description: string;
+  /** What will change, worked out by the server (shown instead of the raw arguments). */
+  preview?: string;
   state?: "pending" | "done" | "cancelled";
 }
 interface Msg {
@@ -151,6 +154,8 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
   const [activeId, setActiveId] = useState<string>("");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  // The answer being streamed: Stop aborts it.
+  const streamRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -288,9 +293,14 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
         ...c,
         messages: c.messages.map((m, i) => (i === c.messages.length - 1 ? fn(m) : m)),
       }));
+    const ctrl = new AbortController();
+    streamRef.current = ctrl;
+    // An answer ends with a "done" or "error" event; a stream that stops without one was cut off.
+    let ended = false;
     try {
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
+        signal: ctrl.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: history,
@@ -317,6 +327,7 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           buf = buf.slice(i + 2);
           if (!chunk.startsWith("data:")) continue;
           const ev = JSON.parse(chunk.slice(5)) as Record<string, unknown>;
+          if (ev["type"] === "done" || ev["type"] === "error") ended = true;
           if (ev["type"] === "text")
             patchLast((m) => ({ ...m, content: m.content + String(ev["delta"] ?? "") }));
           else if (ev["type"] === "tool")
@@ -366,6 +377,7 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
                 id: String(ev["id"]),
                 args: ev["args"],
                 description: String(ev["description"] ?? ""),
+                ...(ev["preview"] ? { preview: String(ev["preview"]) } : {}),
                 state: "pending",
               },
             }));
@@ -376,12 +388,25 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
             }));
         }
       }
+      if (!ended)
+        patchLast((m) => ({
+          ...m,
+          content:
+            m.content +
+            "\n\n_The answer was cut off before it finished. Ask again; nothing was changed without your confirmation._",
+        }));
     } catch (e) {
+      const stopped = ctrl.signal.aborted;
       patchLast((m) => ({
         ...m,
-        content: m.content + `\n\n_${e instanceof Error ? e.message : "Something went wrong"}_`,
+        content:
+          m.content +
+          (stopped
+            ? "\n\n_Stopped._"
+            : `\n\n_${e instanceof Error ? e.message : "Something went wrong"}_`),
       }));
     } finally {
+      streamRef.current = null;
       setBusy(false);
     }
   }
@@ -774,10 +799,19 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
                 {m.confirm ? (
                   <div className="mt-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
                     <p className="text-xs font-semibold">Confirmation needed: {m.confirm.id}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{m.confirm.description}</p>
-                    <pre className="mt-1 max-h-32 overflow-auto text-[11px]">
-                      {JSON.stringify(m.confirm.args, null, 2)}
-                    </pre>
+                    {m.confirm.preview ? (
+                      <p className="mt-1 whitespace-pre-wrap text-xs font-medium">
+                        {m.confirm.preview}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted-foreground">{m.confirm.description}</p>
+                    )}
+                    <details className="mt-1 text-[11px] text-muted-foreground">
+                      <summary className="cursor-pointer">Technical details</summary>
+                      <pre className="max-h-32 overflow-auto">
+                        {JSON.stringify(m.confirm.args, null, 2)}
+                      </pre>
+                    </details>
                     {m.confirm.state === "pending" ? (
                       <div className="mt-2 flex gap-2">
                         <button
@@ -907,14 +941,26 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           placeholder="Ask anything or give a command…"
           className="max-h-32 min-h-[40px] flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
-        <button
-          type="submit"
-          disabled={busy || !input.trim()}
-          aria-label="Send"
-          className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </button>
+        {busy && streamRef.current ? (
+          <button
+            type="button"
+            onClick={() => streamRef.current?.abort()}
+            aria-label="Stop"
+            title="Stop the answer"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-background text-foreground"
+          >
+            <Square className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={busy || !input.trim()}
+            aria-label="Send"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </button>
+        )}
       </form>
     </div>
   );

@@ -51,6 +51,12 @@ export interface ActionDef<S extends z.ZodTypeAny = z.ZodTypeAny> {
   /** Narrower parameters while the reminder engine runs on the backend (some choices went through n8n). */
   paramsOnCore?: z.ZodTypeAny;
   execute: (args: z.infer<S>, ctx: ActionContext) => Promise<ActionResult>;
+  /**
+   * For actions that need confirmation: what will change, in plain words, worked out by the server (the user
+   * confirms this, not the model's arguments), and the arguments to run on Confirm, pinned to exactly that
+   * (e.g. names and a working set resolved to client ids).
+   */
+  preview?: (args: z.infer<S>, ctx: ActionContext) => Promise<{ text: string; args: unknown }>;
 }
 
 /** The reminder engine runs on the backend (n8n is retired). Kept so callers need not change. */
@@ -164,7 +170,7 @@ export async function runAction(
   ok: boolean;
   result?: ActionResult;
   error?: string;
-  needsConfirmation?: { id: string; args: unknown; description: string };
+  needsConfirmation?: { id: string; args: unknown; description: string; preview?: string };
 }> {
   const def = registry.get(id);
   if (!def) return { ok: false, error: `Unknown action: ${id}` };
@@ -185,6 +191,14 @@ export async function runAction(
     return { ok: false, error: `Invalid arguments: ${msg}` };
   }
   if (def.needsConfirmation && !confirmed) {
+    let preview: { text: string; args: unknown } | undefined;
+    try {
+      preview = def.preview ? await def.preview(parsed.data, ctx) : undefined;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await audit(ctx, id, def.kind, parsed.data, "ERROR", `preview: ${msg}`);
+      return { ok: false, error: `Could not prepare the confirmation: ${msg}` };
+    }
     await audit(
       ctx,
       id,
@@ -195,7 +209,9 @@ export async function runAction(
     );
     return {
       ok: false,
-      needsConfirmation: { id, args: parsed.data, description: def.description },
+      needsConfirmation: preview
+        ? { id, args: preview.args, description: def.description, preview: preview.text }
+        : { id, args: parsed.data, description: def.description },
     };
   }
   try {
