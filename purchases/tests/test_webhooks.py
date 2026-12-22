@@ -178,7 +178,8 @@ def test_several_events_for_one_record_become_one_read(db, zoho):
     for m in ("a", "b", "c"):
         queue(db, "bills", "B1", m)
     r = process_due(db, zclient(zoho), ORG, now=later())
-    assert r == {"events": 3, "records": 1, "done": 3, "retry": 0, "failed": 0, "bills_queued": 0}
+    assert r == {"events": 3, "records": 1, "done": 3, "retry": 0, "failed": 0, "bills_queued": 0,
+                 "from_webhook": 0, "from_zoho": 1}  # fmt: skip
     assert zoho.seen == ["bills/B1"]
     assert db.scalar(select(Bill.bill_number)) == "BILL-1"
 
@@ -250,7 +251,9 @@ def test_zohos_default_payload_works_with_the_module_in_the_url(hook, db):
     assert r.status_code == 200
     e = db.scalar(select(Event))
     assert (e.module, e.zoho_id, e.zoho_modified) == ("bills", "B55", "2026-12-21T11:00:00+0800")
-    assert "total" not in json.dumps(e.payload)  # the record itself is not kept from the webhook
+    assert "total" not in json.dumps(
+        e.payload
+    )  # no lines: not the whole record, so it is read from Zoho instead
 
 
 def test_a_default_payload_under_another_key_is_still_understood(hook, db):
@@ -260,3 +263,54 @@ def test_a_default_payload_under_another_key_is_still_understood(hook, db):
         headers=HDR,
     )
     assert r.status_code == 200 and db.scalar(select(Event.zoho_id)) == "P9"
+
+
+def whole_bill(zid="B77", modified="2026-12-22T10:12:41+0800", lines=2, total=3953.51):
+    """Shaped like a real Default Payload from Rare Global Food's Zoho Books (22 Dec 2026), shortened."""
+    return {"bill": {
+        "bill_id": zid, "bill_number": "106647-A", "vendor_id": "V1", "vendor_name": "Redgold Forwarder Inc.",
+        "date": "2026-11-20", "due_date": "2026-12-20", "status": "overdue", "total": total, "balance": total,
+        "branch_name": "Rare Global Food Trading Corp.", "last_modified_time": modified,
+        "line_items": [{"line_item_id": f"L{i}", "account_id": "A1", "description": "Freight " + "x" * 3000,
+                        "quantity": 1, "rate": 100, "item_total": 100} for i in range(lines)],
+    }}  # fmt: skip
+
+
+def test_a_whole_record_from_zoho_is_saved_without_any_zoho_call(hook, db, zoho):
+    assert hook.post(URL + "?module=bills", json=whole_bill(), headers=HDR).status_code == 200
+    e = db.scalar(select(Event))
+    assert e.payload["record"]["bill_number"] == "106647-A"
+    r = process_due(db, zclient(zoho), ORG, now=later())
+    assert r["from_webhook"] == 1 and r["from_zoho"] == 0
+    assert zoho.seen == []  # no Zoho call at all
+    b = db.scalar(select(Bill).where(Bill.zoho_id == "B77"))
+    assert b.bill_number == "106647-A" and b.status == "overdue" and str(b.total) == "3953.51"
+    assert db.scalar(text("select count(*) from pur_line_items")) == 2
+    db.refresh(e)
+    assert e.status == "done" and "record" not in e.payload and e.payload["source"] == "webhook"
+
+
+def test_of_several_whole_records_the_newest_is_saved(hook, db, zoho):
+    hook.post(
+        URL + "?module=bills", json=whole_bill(modified="2026-12-22T10:20:00+0800", total=50), headers=HDR
+    )
+    hook.post(
+        URL + "?module=bills", json=whole_bill(modified="2026-12-22T10:10:00+0800", total=10), headers=HDR
+    )
+    process_due(db, zclient(zoho), ORG, now=later())
+    assert str(db.scalar(select(Bill.total))) == "50.00"
+
+
+def test_a_bill_with_many_lines_is_accepted(hook, db):
+    big = whole_bill(lines=150)  # about 500 KB
+    assert len(json.dumps(big)) > 400_000
+    assert hook.post(URL + "?module=bills", json=big, headers=HDR).status_code == 200
+
+
+def test_bank_numbers_in_a_webhook_are_masked_before_they_are_stored(hook, db):
+    vendor = {"contact": {"contact_id": "V5", "contact_name": "Acme", "last_modified_time": "2026-12-22T10:00:00+0800",
+                          "contact_persons": [],
+                          "bank_accounts": [{"account_number": "001234567890", "routing_number": "010530667"}]}}  # fmt: skip
+    assert hook.post(URL + "?module=vendors", json=vendor, headers=HDR).status_code == 200
+    stored = json.dumps(db.scalar(select(Event.payload)))
+    assert "001234567890" not in stored and "010530667" not in stored and "7890" in stored

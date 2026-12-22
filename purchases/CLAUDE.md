@@ -4,7 +4,7 @@ Read this before working on Purchases. It records what is built, what is left an
 Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
 (spec v4) is the project doc `claude/purchases-module-design.md`.
 
-Last updated: 22 Dec 2026 (after PR #169).
+Last updated: 22 Dec 2026 (after PR #170).
 
 ## Goal
 
@@ -61,7 +61,8 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 - **Webhooks:**
   - A request is accepted if it has the token header or a valid Zoho HMAC signature (`ZOHO_WEBHOOK_SECRETS`).
   - Events are deduplicated.
-  - The worker waits 60 s for changes to settle, then reads each record once.
+  - The worker waits 60 s for changes to settle. A Default Payload (whole record, lines included) is saved as sent,
+    with no API call; otherwise the record is read once from Zoho.
   - Payments and vendor credits also re-read the bills they touch.
   - A 404 from Zoho marks the record `deleted_in_zoho`.
   - Retries back off at 1m/5m/30m/2h/6h, then the event is marked `failed`.
@@ -88,6 +89,7 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 | #167 | This file |
 | #168 | Nightly catch-up and weekly deletion check (`app/sync/scheduled.py`, off until `SCHEDULE_ENABLED=true`); tables fit a 1366 px laptop screen |
 | #169 | Scheduled runs keep a 150-call reserve (imports stop before it), resume from their own checkpoint (`sweep_cursor`, migration 0003), confirm each record before marking it deleted; banner on the Purchases pages when a run stopped |
+| #170 | Webhooks with Zoho's Default Payload (the whole record) are saved with no API call; webhook bodies up to 2 MB (was 64 KB) |
 
 Live data so far (21 Dec):
 
@@ -111,7 +113,7 @@ Live data so far (21 Dec):
 4. **Import the documents.** First run `--max-pages 1` for `purchase_orders` and `bills` and check the field names
    on the pages. Then run `--since 2026-01-01` for each module. Watch the daily budget, since the import resumes the
    next day.
-5. **Workflow Rules in Zoho Books** for the remaining modules. Bills is done. Still needed: vendors, purchase
+5. **Workflow Rules in Zoho Books** for the remaining modules, each with **Default Payload** (saves the API call). Bills is done. Still needed: vendors, purchase
    orders, purchase receives, expenses, recurring expenses, recurring bills, payments made, vendor credits. See
    `claude/purchases-zoho-workflow-rules-checklist.md`.
 6. **Purchase Receives scope.** If `purchasereceives` returns 401/403, add the read-only
@@ -138,7 +140,7 @@ Live data so far (21 Dec):
 
 ## Checks before every commit
 
-- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 92 tests).
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 96 tests).
 - Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
 - Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
   (`purchases-<n>-<topic>`).
