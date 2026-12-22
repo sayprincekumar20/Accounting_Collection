@@ -100,7 +100,11 @@ export const NAV_GROUPS: NavGroup[] = [
     to: "/purchases/vendors",
     tabs: [],
     // Zoho's submenu, nested under Purchases in the side menu itself, as in Zoho (Prince, 22 Dec).
-    sub: PURCHASE_MODULES.map((m) => ({ label: m.label, to: `/purchases/${m.id}` })),
+    // Then Sync status (not in Zoho): what has been copied, and today's Zoho calls (Prince, 22 Dec).
+    sub: [
+      ...PURCHASE_MODULES.map((m) => ({ label: m.label, to: `/purchases/${m.id}` })),
+      { label: "Sync status", to: "/purchases/sync" },
+    ],
     has: (p) => p === "/purchases" || p === "/purchases/" || p.startsWith("/purchases/"),
   },
 ];
