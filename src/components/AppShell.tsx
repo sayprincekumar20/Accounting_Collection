@@ -3,7 +3,7 @@ import { AssistantBoundary } from "@/components/assistant/AssistantBoundary";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { activeTab, groupFor, menuFor } from "@/lib/nav-groups";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -16,6 +16,8 @@ import {
   CalendarClock,
   ChevronDown,
   FileCheck2,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
@@ -29,6 +31,36 @@ const GROUP_ICON: Record<string, ReactNode> = {
   sales: <ShoppingCart className="h-4 w-4" />,
   purchases: <ShoppingBag className="h-4 w-4" />,
 };
+
+const narrowBase =
+  "flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-center text-[10px] font-medium leading-tight text-ink-muted transition-colors hover:bg-ink-hover hover:text-ink-foreground";
+
+const subLink = (on: boolean) =>
+  `block rounded-md px-3 py-1.5 text-[13px] ${on ? "bg-primary font-medium text-primary-foreground" : "text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"}`;
+
+const NARROW_KEY = "finance-hub:menu-narrow";
+
+/** The side menu can shrink to icons (Zoho Books' collapse button); the choice is kept in this browser. */
+function useNarrowMenu(): [boolean, () => void] {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    try {
+      setNarrow(window.localStorage.getItem(NARROW_KEY) === "1");
+    } catch {
+      // storage blocked: the menu just starts wide
+    }
+  }, []);
+  const toggle = () =>
+    setNarrow((n) => {
+      try {
+        window.localStorage.setItem(NARROW_KEY, n ? "0" : "1");
+      } catch {
+        // ignore
+      }
+      return !n;
+    });
+  return [narrow, toggle];
+}
 
 const linkBase =
   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted transition-colors hover:bg-ink-hover hover:text-ink-foreground";
@@ -62,6 +94,7 @@ export function AppShell({
     staleTime: 300000,
   });
   const menu = menuFor(me.data?.team);
+  const [narrow, toggleNarrow] = useNarrowMenu();
   const loc = useRouterState({ select: (st) => st.location });
   const group = groupFor(loc.pathname);
   const tab = group
@@ -69,81 +102,141 @@ export function AppShell({
     : undefined;
   return (
     <div className={`flex bg-background ${fill ? "h-dvh overflow-hidden" : "min-h-screen"}`}>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-ink px-4 py-5 lg:flex">
-        <Link to="/" className="mb-8 flex items-center gap-3 px-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col bg-ink py-5 transition-[width] duration-150 lg:flex ${narrow ? "w-[76px] px-2" : "w-64 px-4"}`}
+      >
+        <Link
+          to="/"
+          className={`mb-8 flex items-center gap-3 ${narrow ? "justify-center" : "px-2"}`}
+          title="Rare Global Food Finance Hub"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
             R
           </span>
-          <span className="leading-tight">
-            <span className="block text-sm font-bold tracking-wide text-ink-foreground">
-              RARE GLOBAL FOOD
+          {narrow ? null : (
+            <span className="leading-tight">
+              <span className="block text-sm font-bold tracking-wide text-ink-foreground">
+                RARE GLOBAL FOOD
+              </span>
+              <span className="block text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+                Finance Hub
+              </span>
             </span>
-            <span className="block text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-              Finance Hub
-            </span>
-          </span>
+          )}
         </Link>
 
         <nav className="space-y-1">
-          {menu.groups.map((g) => (
-            <div key={g.id}>
-              <Link
-                to={g.to as "/"}
-                className={`${linkBase} ${group?.id === g.id ? (g.sub ? "bg-white/10 text-ink-foreground" : "bg-primary text-primary-foreground hover:bg-primary") : ""}`}
-              >
-                {GROUP_ICON[g.id]}
-                {g.label}
-                {g.sub ? (
-                  <ChevronDown
-                    className={`ml-auto h-3.5 w-3.5 transition-transform ${group?.id === g.id ? "" : "-rotate-90"}`}
-                  />
-                ) : null}
-                {g.id === "todo" ? <OpenEscalationsBadge /> : null}
-              </Link>
-              {g.sub && group?.id === g.id ? (
-                // Nested pages, as in Zoho Books' side menu (Purchases > Vendors, Expenses, ...).
-                <div className="mt-1 space-y-0.5 pl-7">
-                  {g.sub.map((t) => (
-                    <Link
-                      key={t.to}
-                      to={t.to as "/"}
-                      className={`block rounded-md px-3 py-1.5 text-[13px] ${loc.pathname === t.to ? "bg-primary font-medium text-primary-foreground" : "text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"}`}
-                    >
-                      {t.label}
-                    </Link>
-                  ))}
+          {menu.groups.map((g) => {
+            const here = group?.id === g.id;
+            if (narrow) {
+              // Shrunk menu, as in Zoho Books: an icon with a short label under it; a group with pages opens them
+              // in a small panel on hover.
+              return (
+                <div key={g.id} className="group/nav relative">
+                  <Link
+                    to={g.to as "/"}
+                    className={`${narrowBase} ${here ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
+                  >
+                    {GROUP_ICON[g.id]}
+                    <span className="w-full truncate">{g.label}</span>
+                  </Link>
+                  {g.sub ? (
+                    <div className="invisible absolute left-full top-0 z-30 pl-2 opacity-0 transition-opacity group-hover/nav:visible group-hover/nav:opacity-100">
+                      <div className="w-52 rounded-lg bg-ink p-2 shadow-xl ring-1 ring-white/10">
+                        <p className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                          {g.label}
+                        </p>
+                        {g.sub.map((t) => (
+                          <Link
+                            key={t.to}
+                            to={t.to as "/"}
+                            className={subLink(loc.pathname === t.to)}
+                          >
+                            {t.label}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          ))}
+              );
+            }
+            return (
+              <div key={g.id}>
+                <Link
+                  to={g.to as "/"}
+                  className={`${linkBase} ${here ? (g.sub ? "bg-white/10 text-ink-foreground" : "bg-primary text-primary-foreground hover:bg-primary") : ""}`}
+                >
+                  {GROUP_ICON[g.id]}
+                  {g.label}
+                  {g.sub ? (
+                    <ChevronDown
+                      className={`ml-auto h-3.5 w-3.5 transition-transform ${here ? "" : "-rotate-90"}`}
+                    />
+                  ) : null}
+                  {g.id === "todo" ? <OpenEscalationsBadge /> : null}
+                </Link>
+                {g.sub && here ? (
+                  // Nested pages, as in Zoho Books' side menu (Purchases > Vendors, Expenses, ...).
+                  <div className="mt-1 space-y-0.5 pl-7">
+                    {g.sub.map((t) => (
+                      <Link key={t.to} to={t.to as "/"} className={subLink(loc.pathname === t.to)}>
+                        {t.label}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
           {menu.verification ? (
             <Link
               to="/verification"
-              className={linkBase}
+              className={narrow ? narrowBase : linkBase}
               activeProps={{ className: "bg-primary text-primary-foreground hover:bg-primary" }}
+              title="Document verification"
             >
               <FileCheck2 className="h-4 w-4" />
-              Document verification
+              {narrow ? (
+                <span className="w-full truncate">Documents</span>
+              ) : (
+                "Document verification"
+              )}
             </Link>
           ) : null}
         </nav>
 
-        <div className="mt-auto rounded-lg bg-ink-hover p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Automation
-          </p>
-          <p className="mt-1 text-xs text-ink-foreground">Reminder engine connected</p>
-          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-success">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            Live
-          </div>
-        </div>
-        <a
-          href="/api/auth/logout"
-          className="mt-3 block rounded-lg px-3 py-2 text-center text-xs font-semibold text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"
+        {narrow ? (
+          <div className="mt-auto" />
+        ) : (
+          <>
+            <div className="mt-auto rounded-lg bg-ink-hover p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Automation
+              </p>
+              <p className="mt-1 text-xs text-ink-foreground">Reminder engine connected</p>
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-success">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                Live
+              </div>
+            </div>
+            <a
+              href="/api/auth/logout"
+              className="mt-3 block rounded-lg px-3 py-2 text-center text-xs font-semibold text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"
+            >
+              Sign out
+            </a>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={toggleNarrow}
+          className={`mt-2 flex items-center rounded-lg p-2 text-ink-muted hover:bg-white/5 hover:text-ink-foreground ${narrow ? "justify-center" : "justify-end"}`}
+          title={narrow ? "Expand menu" : "Collapse menu"}
+          aria-label={narrow ? "Expand menu" : "Collapse menu"}
         >
-          Sign out
-        </a>
+          {narrow ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
       </aside>
 
       <div className={`flex min-w-0 flex-1 flex-col ${fill ? "min-h-0" : ""}`}>
