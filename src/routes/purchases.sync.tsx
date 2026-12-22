@@ -27,11 +27,24 @@ export const Route = createFileRoute("/purchases/sync")({
   component: SyncStatusPage,
 });
 
-async function loadStatus(): Promise<SyncStatus> {
+type Answer = (SyncStatus & { configured?: true }) | { configured: false };
+
+/** The proxy answers {configured: false} while the Finance Hub has no PURCHASES_URL / PURCHASES_API_KEY. */
+async function loadStatus(): Promise<Answer> {
   const r = await fetch("/api/purchases?view=status");
-  const body = (await r.json().catch(() => ({}))) as SyncStatus & { error?: string };
+  const body = (await r.json().catch(() => ({}))) as Partial<SyncStatus> & {
+    error?: string;
+    configured?: boolean;
+  };
   if (!r.ok) throw new Error(body.error || "Purchases sync status could not be read");
-  return body;
+  if (body.configured === false) return { configured: false };
+  // Older or partial answers: every part is optional on this page.
+  return {
+    ...body,
+    modules: body.modules ?? [],
+    recent_runs: body.recent_runs ?? [],
+    zoho_gate: body.zoho_gate ?? { configured: false },
+  };
 }
 
 function SyncStatusPage() {
@@ -41,7 +54,21 @@ function SyncStatusPage() {
     refetchInterval: 60_000,
     retry: false,
   });
-  const d = status.data;
+  const answer = status.data;
+  if (answer && answer.configured === false)
+    return (
+      <AppShell title="Sync status" subtitle="Purchases: what has been copied from Zoho Books">
+        <section className="surface-card p-6">
+          <h2 className="text-base font-bold">The Purchases service is not connected yet</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            The Finance Hub needs PURCHASES_URL (http://rgf-purchases-prod-api:8000) and
+            PURCHASES_API_KEY (the same value as SERVICE_API_KEY on rgf-purchases) in Dokploy &gt;
+            Environment. Nothing else in the Finance Hub depends on it.
+          </p>
+        </section>
+      </AppShell>
+    );
+  const d = answer;
   return (
     <AppShell
       title="Sync status"
