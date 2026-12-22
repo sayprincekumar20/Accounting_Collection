@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
+import { peso } from "@/lib/collections";
 import type { HomeData, HomePriority } from "./home-data";
 
 // Home screen of the AI assistant ("Collections Intelligence Center"): greeting, live numbers, today's
@@ -8,6 +9,7 @@ const PAGE_FOR: Record<string, { to: string; label: string }> = {
   escalations: { to: "/escalations", label: "Review cases" },
   promises: { to: "/promises", label: "Open promises" },
   approvals: { to: "/approvals", label: "Open approvals" },
+  none_approved: { to: "/approvals", label: "Open approvals" },
 };
 
 const BADGE: Record<HomePriority["tone"], string> = {
@@ -22,6 +24,16 @@ const greeting = () => {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 };
 const num = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-PH"));
+/** "9:44 AM", Manila time. */
+const loadedAt = (iso: string | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Manila",
+  }).format(d);
+};
 
 interface Props {
   data: HomeData | undefined;
@@ -29,9 +41,11 @@ interface Props {
   failed: boolean;
   onAsk: (text: string) => void;
   onNavigate: (to: string) => void;
+  /** Reload the numbers now. */
+  onRefresh?: () => void;
 }
 
-export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Props) {
+export function AssistantHome({ data, loading, failed, onAsk, onNavigate, onRefresh }: Props) {
   const [showHealth, setShowHealth] = useState(false);
   const s = data?.stats;
   const urgent = data?.detail?.health?.urgent ?? 0;
@@ -46,13 +60,25 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
     key: string;
     value: number | null | undefined;
     label: string;
+    /** One line under the label: of how many, how much. */
+    sub: string;
+    /** What the number counts, in plain words (hover). */
+    explain: string;
     tone: string;
     onClick: () => void;
   }[] = [
     {
       key: "overdue",
       value: s?.overdue_accounts,
-      label: "Overdue accounts",
+      label: "Overdue, can be reminded",
+      sub: [
+        s?.overdue_all != null ? `of ${num(s.overdue_all)} overdue` : "",
+        s?.overdue_amount != null ? peso(s.overdue_amount) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      explain:
+        "Overdue Sales Team clients that are not internal accounts: the ones reminders can reach. The Clients page counts every overdue client.",
       tone: "text-destructive",
       onClick: () => onNavigate("/clients"),
     },
@@ -60,6 +86,9 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
       key: "esc",
       value: s?.open_escalations,
       label: "Open escalations",
+      sub: "raised by clients, not closed",
+      explain:
+        "Cases a client raised (dispute, payment claim, document request, callback) that are not done. System notifications are not counted.",
       tone: "",
       onClick: () => onNavigate("/escalations"),
     },
@@ -67,6 +96,9 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
       key: "prom",
       value: s?.promises_due,
       label: "Promises due",
+      sub: s?.promises_owed ? `${peso(s.promises_owed)} still owed` : "due today or missed",
+      explain:
+        "Latest payment promise per client that is due today, or whose date passed while the client still owes.",
       tone: "",
       onClick: () => onNavigate("/promises"),
     },
@@ -74,6 +106,9 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
       key: "wf",
       value: s?.workflow_issues,
       label: "Workflow issues",
+      sub: "open problems with sending",
+      explain:
+        "Open health alerts of the reminder engine (for example the SMS phone offline, a provider failing).",
       tone: issuesTone,
       onClick: () =>
         (s?.workflow_issues ?? 0) > 0
@@ -85,7 +120,27 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-semibold">{greeting()}, AR Team!</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{greeting()}, AR Team!</h2>
+          {onRefresh || data?.generated_at ? (
+            <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+              {loadedAt(data?.generated_at) ? (
+                <span>Updated {loadedAt(data?.generated_at)}</span>
+              ) : null}
+              {onRefresh ? (
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  aria-label="Refresh the numbers"
+                  title="Refresh the numbers"
+                  className="rounded p-1 hover:bg-muted"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">
           I am monitoring your collections operation. Here is today&apos;s activity.
         </p>
@@ -107,6 +162,7 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
             key={t.key}
             type="button"
             onClick={t.onClick}
+            title={t.explain}
             className="rounded-lg p-1 text-left hover:bg-muted/60"
           >
             <p
@@ -115,6 +171,10 @@ export function AssistantHome({ data, loading, failed, onAsk, onNavigate }: Prop
               {num(t.value)}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">{t.label}</p>
+            {t.sub && t.value != null ? (
+              <p className="text-[11px] text-muted-foreground/80">{t.sub}</p>
+            ) : null}
+            <span className="sr-only">{t.explain}</span>
           </button>
         ))}
       </div>

@@ -745,8 +745,9 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           {!active?.messages.length ? (
             <AssistantHome
               data={home.data}
-              loading={home.isLoading}
+              loading={home.isLoading || home.isFetching}
               failed={home.isError}
+              onRefresh={() => void home.refetch()}
               onAsk={(q) => void ask(q)}
               onNavigate={(to) => void navigate({ to: to as "/" })}
             />
