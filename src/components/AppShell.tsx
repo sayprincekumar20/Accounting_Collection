@@ -14,6 +14,7 @@ import {
   Smartphone,
   ClipboardCheck,
   CalendarClock,
+  ChevronDown,
   FileCheck2,
   ShieldCheck,
   ShoppingBag,
@@ -85,15 +86,35 @@ export function AppShell({
 
         <nav className="space-y-1">
           {menu.groups.map((g) => (
-            <Link
-              key={g.id}
-              to={g.to as "/"}
-              className={`${linkBase} ${group?.id === g.id ? "bg-primary text-primary-foreground hover:bg-primary" : ""}`}
-            >
-              {GROUP_ICON[g.id]}
-              {g.label}
-              {g.id === "todo" ? <OpenEscalationsBadge /> : null}
-            </Link>
+            <div key={g.id}>
+              <Link
+                to={g.to as "/"}
+                className={`${linkBase} ${group?.id === g.id ? (g.sub ? "bg-white/10 text-ink-foreground" : "bg-primary text-primary-foreground hover:bg-primary") : ""}`}
+              >
+                {GROUP_ICON[g.id]}
+                {g.label}
+                {g.sub ? (
+                  <ChevronDown
+                    className={`ml-auto h-3.5 w-3.5 transition-transform ${group?.id === g.id ? "" : "-rotate-90"}`}
+                  />
+                ) : null}
+                {g.id === "todo" ? <OpenEscalationsBadge /> : null}
+              </Link>
+              {g.sub && group?.id === g.id ? (
+                // Nested pages, as in Zoho Books' side menu (Purchases > Vendors, Expenses, ...).
+                <div className="mt-1 space-y-0.5 pl-7">
+                  {g.sub.map((t) => (
+                    <Link
+                      key={t.to}
+                      to={t.to as "/"}
+                      className={`block rounded-md px-3 py-1.5 text-[13px] ${loc.pathname === t.to ? "bg-primary font-medium text-primary-foreground" : "text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"}`}
+                    >
+                      {t.label}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           ))}
           {menu.verification ? (
             <Link
@@ -186,6 +207,22 @@ export function AppShell({
               </Link>
             ) : null}
           </nav>
+          {group?.sub ? (
+            <nav
+              className={`flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
+              aria-label={group.label}
+            >
+              {group.sub.map((t) => (
+                <Link
+                  key={t.to}
+                  to={t.to as "/"}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold ${loc.pathname === t.to ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}
+                >
+                  {t.label}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           {group && group.tabs.length > 1 ? (
             <nav
               className={`flex gap-1.5 overflow-x-auto [scrollbar-width:none] ${fill ? "mt-2" : "mt-3"}`}

@@ -8,7 +8,6 @@ import {
   frequency,
   money,
   moduleDef,
-  PURCHASE_MODULES,
   statusLabel,
   statusText,
   statusTone,
@@ -91,26 +90,13 @@ const LINK = "text-[#2b6cd5] hover:underline";
 function PurchasesPage() {
   const { module } = Route.useParams();
   const def = moduleDef(module)!;
+  // The submenu (Vendors, Expenses, ...) is in the side menu under Purchases, as in Zoho Books.
   return (
     <AppShell
-      title="Purchases"
-      subtitle="Read-only copy of Zoho Books Purchases, updated when records change in Zoho"
+      title={def.label}
+      subtitle="Purchases: read-only copy of Zoho Books, updated when records change in Zoho"
     >
-      <div className="grid gap-4 lg:grid-cols-[170px_minmax(0,1fr)]">
-        <nav aria-label="Purchases" className="self-start rounded-lg bg-card p-2 text-sm shadow-sm">
-          {PURCHASE_MODULES.map((m) => (
-            <Link
-              key={m.id}
-              to="/purchases/$module"
-              params={{ module: m.id }}
-              className={`block rounded-md px-3 py-2 ${m.id === def.id ? "bg-[#2b6cd5] font-medium text-white" : "text-foreground hover:bg-muted"}`}
-            >
-              {m.label}
-            </Link>
-          ))}
-        </nav>
-        <ModuleView key={def.id} def={def} />
-      </div>
+      <ModuleView key={def.id} def={def} />
     </AppShell>
   );
 }
