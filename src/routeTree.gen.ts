@@ -95,12 +95,15 @@ import { Route as VerificationReviewIdRouteImport } from './routes/verification.
 import { Route as VerificationExpiryRouteImport } from './routes/verification.expiry'
 import { Route as VerificationLogsRouteImport } from './routes/verification.logs'
 import { Route as VerificationRequestsRouteImport } from './routes/verification.requests'
+import { Route as ApiAssistantBusinessMemoryRouteImport } from './routes/api/assistant.business-memory'
 import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant.chat'
 import { Route as ApiAssistantClientErrorRouteImport } from './routes/api/assistant.client-error'
 import { Route as ApiAssistantContactListRouteImport } from './routes/api/assistant.contact-list'
+import { Route as ApiAssistantConversationsRouteImport } from './routes/api/assistant.conversations'
 import { Route as ApiAssistantHomeRouteImport } from './routes/api/assistant.home'
 import { Route as ApiAssistantListMatchRouteImport } from './routes/api/assistant.list-match'
 import { Route as ApiAssistantListWarmRouteImport } from './routes/api/assistant.list-warm'
+import { Route as ApiAssistantMemoryResetRouteImport } from './routes/api/assistant.memory-reset'
 import { Route as ApiDvBatchesSplatRouteImport } from './routes/api/dv-batches.$'
 import { Route as ApiDvRequestsDraftRouteImport } from './routes/api/dv-requests.draft'
 import { Route as ApiDvReviewsReviewIdRouteImport } from './routes/api/dv-reviews.$reviewId'
@@ -111,12 +114,16 @@ import { Route as ApiUploadTokenRouteImport } from './routes/api/upload.$token'
 import { Route as V1WebhooksSplatRouteImport } from './routes/v1.webhooks.$'
 import { Route as VerificationBatchesIndexRouteImport } from './routes/verification.batches.index'
 import { Route as VerificationBatchesBatchIdRouteImport } from './routes/verification.batches.$batchId'
+import { Route as ApiAssistantBusinessMemoryIdRouteImport } from './routes/api/assistant.business-memory.$id'
+import { Route as ApiAssistantConversationsIdRouteImport } from './routes/api/assistant.conversations.$id'
 import { Route as ApiDvRequestsRequestIdResendRouteImport } from './routes/api/dv-requests.$requestId.resend'
 import { Route as ApiDvReviewsReviewIdActionRouteImport } from './routes/api/dv-reviews.$reviewId.$action'
 import { Route as ApiUploadTokenFilesRouteImport } from './routes/api/upload.$token.files'
 import { Route as ApiUploadTokenSubmitRouteImport } from './routes/api/upload.$token.submit'
+import { Route as ApiAssistantConversationsIdMessagesRouteImport } from './routes/api/assistant.conversations.$id.messages'
 import { Route as ApiDvReviewsReviewIdPagesNRouteImport } from './routes/api/dv-reviews.$reviewId.pages.$n'
 import { Route as ApiDvReviewsReviewIdRowsRowIdRouteImport } from './routes/api/dv-reviews.$reviewId.rows.$rowId'
+import { Route as ApiAssistantConversationsIdMessagesSeqRouteImport } from './routes/api/assistant.conversations.$id.messages.$seq'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -548,6 +555,12 @@ const VerificationRequestsRoute = VerificationRequestsRouteImport.update({
   path: '/verification/requests',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAssistantBusinessMemoryRoute =
+  ApiAssistantBusinessMemoryRouteImport.update({
+    id: '/api/assistant/business-memory',
+    path: '/api/assistant/business-memory',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAssistantChatRoute = ApiAssistantChatRouteImport.update({
   id: '/api/assistant/chat',
   path: '/api/assistant/chat',
@@ -563,6 +576,12 @@ const ApiAssistantContactListRoute = ApiAssistantContactListRouteImport.update({
   path: '/api/assistant/contact-list',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAssistantConversationsRoute =
+  ApiAssistantConversationsRouteImport.update({
+    id: '/api/assistant/conversations',
+    path: '/api/assistant/conversations',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAssistantHomeRoute = ApiAssistantHomeRouteImport.update({
   id: '/api/assistant/home',
   path: '/api/assistant/home',
@@ -576,6 +595,11 @@ const ApiAssistantListMatchRoute = ApiAssistantListMatchRouteImport.update({
 const ApiAssistantListWarmRoute = ApiAssistantListWarmRouteImport.update({
   id: '/api/assistant/list-warm',
   path: '/api/assistant/list-warm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAssistantMemoryResetRoute = ApiAssistantMemoryResetRouteImport.update({
+  id: '/api/assistant/memory-reset',
+  path: '/api/assistant/memory-reset',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDvBatchesSplatRoute = ApiDvBatchesSplatRouteImport.update({
@@ -630,6 +654,18 @@ const VerificationBatchesBatchIdRoute =
     path: '/verification/batches/$batchId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAssistantBusinessMemoryIdRoute =
+  ApiAssistantBusinessMemoryIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiAssistantBusinessMemoryRoute,
+  } as any)
+const ApiAssistantConversationsIdRoute =
+  ApiAssistantConversationsIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiAssistantConversationsRoute,
+  } as any)
 const ApiDvRequestsRequestIdResendRoute =
   ApiDvRequestsRequestIdResendRouteImport.update({
     id: '/$requestId/resend',
@@ -652,6 +688,12 @@ const ApiUploadTokenSubmitRoute = ApiUploadTokenSubmitRouteImport.update({
   path: '/submit',
   getParentRoute: () => ApiUploadTokenRoute,
 } as any)
+const ApiAssistantConversationsIdMessagesRoute =
+  ApiAssistantConversationsIdMessagesRouteImport.update({
+    id: '/messages',
+    path: '/messages',
+    getParentRoute: () => ApiAssistantConversationsIdRoute,
+  } as any)
 const ApiDvReviewsReviewIdPagesNRoute =
   ApiDvReviewsReviewIdPagesNRouteImport.update({
     id: '/pages/$n',
@@ -663,6 +705,12 @@ const ApiDvReviewsReviewIdRowsRowIdRoute =
     id: '/rows/$rowId',
     path: '/rows/$rowId',
     getParentRoute: () => ApiDvReviewsReviewIdRoute,
+  } as any)
+const ApiAssistantConversationsIdMessagesSeqRoute =
+  ApiAssistantConversationsIdMessagesSeqRouteImport.update({
+    id: '/$seq',
+    path: '/$seq',
+    getParentRoute: () => ApiAssistantConversationsIdMessagesRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -752,12 +800,15 @@ export interface FileRoutesByFullPath {
   '/clients/': typeof ClientsIndexRoute
   '/purchases/': typeof PurchasesIndexRoute
   '/verification/': typeof VerificationIndexRoute
+  '/api/assistant/business-memory': typeof ApiAssistantBusinessMemoryRouteWithChildren
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
   '/api/assistant/contact-list': typeof ApiAssistantContactListRoute
+  '/api/assistant/conversations': typeof ApiAssistantConversationsRouteWithChildren
   '/api/assistant/home': typeof ApiAssistantHomeRoute
   '/api/assistant/list-match': typeof ApiAssistantListMatchRoute
   '/api/assistant/list-warm': typeof ApiAssistantListWarmRoute
+  '/api/assistant/memory-reset': typeof ApiAssistantMemoryResetRoute
   '/api/dv-batches/$': typeof ApiDvBatchesSplatRoute
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
@@ -768,12 +819,16 @@ export interface FileRoutesByFullPath {
   '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches/': typeof VerificationBatchesIndexRoute
+  '/api/assistant/business-memory/$id': typeof ApiAssistantBusinessMemoryIdRoute
+  '/api/assistant/conversations/$id': typeof ApiAssistantConversationsIdRouteWithChildren
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
   '/api/dv-reviews/$reviewId/$action': typeof ApiDvReviewsReviewIdActionRoute
   '/api/upload/$token/files': typeof ApiUploadTokenFilesRoute
   '/api/upload/$token/submit': typeof ApiUploadTokenSubmitRoute
+  '/api/assistant/conversations/$id/messages': typeof ApiAssistantConversationsIdMessagesRouteWithChildren
   '/api/dv-reviews/$reviewId/pages/$n': typeof ApiDvReviewsReviewIdPagesNRoute
   '/api/dv-reviews/$reviewId/rows/$rowId': typeof ApiDvReviewsReviewIdRowsRowIdRoute
+  '/api/assistant/conversations/$id/messages/$seq': typeof ApiAssistantConversationsIdMessagesSeqRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -862,12 +917,15 @@ export interface FileRoutesByTo {
   '/clients': typeof ClientsIndexRoute
   '/purchases': typeof PurchasesIndexRoute
   '/verification': typeof VerificationIndexRoute
+  '/api/assistant/business-memory': typeof ApiAssistantBusinessMemoryRouteWithChildren
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
   '/api/assistant/contact-list': typeof ApiAssistantContactListRoute
+  '/api/assistant/conversations': typeof ApiAssistantConversationsRouteWithChildren
   '/api/assistant/home': typeof ApiAssistantHomeRoute
   '/api/assistant/list-match': typeof ApiAssistantListMatchRoute
   '/api/assistant/list-warm': typeof ApiAssistantListWarmRoute
+  '/api/assistant/memory-reset': typeof ApiAssistantMemoryResetRoute
   '/api/dv-batches/$': typeof ApiDvBatchesSplatRoute
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
@@ -878,12 +936,16 @@ export interface FileRoutesByTo {
   '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches': typeof VerificationBatchesIndexRoute
+  '/api/assistant/business-memory/$id': typeof ApiAssistantBusinessMemoryIdRoute
+  '/api/assistant/conversations/$id': typeof ApiAssistantConversationsIdRouteWithChildren
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
   '/api/dv-reviews/$reviewId/$action': typeof ApiDvReviewsReviewIdActionRoute
   '/api/upload/$token/files': typeof ApiUploadTokenFilesRoute
   '/api/upload/$token/submit': typeof ApiUploadTokenSubmitRoute
+  '/api/assistant/conversations/$id/messages': typeof ApiAssistantConversationsIdMessagesRouteWithChildren
   '/api/dv-reviews/$reviewId/pages/$n': typeof ApiDvReviewsReviewIdPagesNRoute
   '/api/dv-reviews/$reviewId/rows/$rowId': typeof ApiDvReviewsReviewIdRowsRowIdRoute
+  '/api/assistant/conversations/$id/messages/$seq': typeof ApiAssistantConversationsIdMessagesSeqRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -973,12 +1035,15 @@ export interface FileRoutesById {
   '/clients/': typeof ClientsIndexRoute
   '/purchases/': typeof PurchasesIndexRoute
   '/verification/': typeof VerificationIndexRoute
+  '/api/assistant/business-memory': typeof ApiAssistantBusinessMemoryRouteWithChildren
   '/api/assistant/chat': typeof ApiAssistantChatRoute
   '/api/assistant/client-error': typeof ApiAssistantClientErrorRoute
   '/api/assistant/contact-list': typeof ApiAssistantContactListRoute
+  '/api/assistant/conversations': typeof ApiAssistantConversationsRouteWithChildren
   '/api/assistant/home': typeof ApiAssistantHomeRoute
   '/api/assistant/list-match': typeof ApiAssistantListMatchRoute
   '/api/assistant/list-warm': typeof ApiAssistantListWarmRoute
+  '/api/assistant/memory-reset': typeof ApiAssistantMemoryResetRoute
   '/api/dv-batches/$': typeof ApiDvBatchesSplatRoute
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
@@ -989,12 +1054,16 @@ export interface FileRoutesById {
   '/v1/webhooks/$': typeof V1WebhooksSplatRoute
   '/verification/batches/$batchId': typeof VerificationBatchesBatchIdRoute
   '/verification/batches/': typeof VerificationBatchesIndexRoute
+  '/api/assistant/business-memory/$id': typeof ApiAssistantBusinessMemoryIdRoute
+  '/api/assistant/conversations/$id': typeof ApiAssistantConversationsIdRouteWithChildren
   '/api/dv-requests/$requestId/resend': typeof ApiDvRequestsRequestIdResendRoute
   '/api/dv-reviews/$reviewId/$action': typeof ApiDvReviewsReviewIdActionRoute
   '/api/upload/$token/files': typeof ApiUploadTokenFilesRoute
   '/api/upload/$token/submit': typeof ApiUploadTokenSubmitRoute
+  '/api/assistant/conversations/$id/messages': typeof ApiAssistantConversationsIdMessagesRouteWithChildren
   '/api/dv-reviews/$reviewId/pages/$n': typeof ApiDvReviewsReviewIdPagesNRoute
   '/api/dv-reviews/$reviewId/rows/$rowId': typeof ApiDvReviewsReviewIdRowsRowIdRoute
+  '/api/assistant/conversations/$id/messages/$seq': typeof ApiAssistantConversationsIdMessagesSeqRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1085,12 +1154,15 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/purchases/'
     | '/verification/'
+    | '/api/assistant/business-memory'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
     | '/api/assistant/contact-list'
+    | '/api/assistant/conversations'
     | '/api/assistant/home'
     | '/api/assistant/list-match'
     | '/api/assistant/list-warm'
+    | '/api/assistant/memory-reset'
     | '/api/dv-batches/$'
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
@@ -1101,12 +1173,16 @@ export interface FileRouteTypes {
     | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches/'
+    | '/api/assistant/business-memory/$id'
+    | '/api/assistant/conversations/$id'
     | '/api/dv-requests/$requestId/resend'
     | '/api/dv-reviews/$reviewId/$action'
     | '/api/upload/$token/files'
     | '/api/upload/$token/submit'
+    | '/api/assistant/conversations/$id/messages'
     | '/api/dv-reviews/$reviewId/pages/$n'
     | '/api/dv-reviews/$reviewId/rows/$rowId'
+    | '/api/assistant/conversations/$id/messages/$seq'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1195,12 +1271,15 @@ export interface FileRouteTypes {
     | '/clients'
     | '/purchases'
     | '/verification'
+    | '/api/assistant/business-memory'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
     | '/api/assistant/contact-list'
+    | '/api/assistant/conversations'
     | '/api/assistant/home'
     | '/api/assistant/list-match'
     | '/api/assistant/list-warm'
+    | '/api/assistant/memory-reset'
     | '/api/dv-batches/$'
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
@@ -1211,12 +1290,16 @@ export interface FileRouteTypes {
     | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches'
+    | '/api/assistant/business-memory/$id'
+    | '/api/assistant/conversations/$id'
     | '/api/dv-requests/$requestId/resend'
     | '/api/dv-reviews/$reviewId/$action'
     | '/api/upload/$token/files'
     | '/api/upload/$token/submit'
+    | '/api/assistant/conversations/$id/messages'
     | '/api/dv-reviews/$reviewId/pages/$n'
     | '/api/dv-reviews/$reviewId/rows/$rowId'
+    | '/api/assistant/conversations/$id/messages/$seq'
   id:
     | '__root__'
     | '/'
@@ -1305,12 +1388,15 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/purchases/'
     | '/verification/'
+    | '/api/assistant/business-memory'
     | '/api/assistant/chat'
     | '/api/assistant/client-error'
     | '/api/assistant/contact-list'
+    | '/api/assistant/conversations'
     | '/api/assistant/home'
     | '/api/assistant/list-match'
     | '/api/assistant/list-warm'
+    | '/api/assistant/memory-reset'
     | '/api/dv-batches/$'
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
@@ -1321,12 +1407,16 @@ export interface FileRouteTypes {
     | '/v1/webhooks/$'
     | '/verification/batches/$batchId'
     | '/verification/batches/'
+    | '/api/assistant/business-memory/$id'
+    | '/api/assistant/conversations/$id'
     | '/api/dv-requests/$requestId/resend'
     | '/api/dv-reviews/$reviewId/$action'
     | '/api/upload/$token/files'
     | '/api/upload/$token/submit'
+    | '/api/assistant/conversations/$id/messages'
     | '/api/dv-reviews/$reviewId/pages/$n'
     | '/api/dv-reviews/$reviewId/rows/$rowId'
+    | '/api/assistant/conversations/$id/messages/$seq'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1416,12 +1506,15 @@ export interface RootRouteChildren {
   ClientsIndexRoute: typeof ClientsIndexRoute
   PurchasesIndexRoute: typeof PurchasesIndexRoute
   VerificationIndexRoute: typeof VerificationIndexRoute
+  ApiAssistantBusinessMemoryRoute: typeof ApiAssistantBusinessMemoryRouteWithChildren
   ApiAssistantChatRoute: typeof ApiAssistantChatRoute
   ApiAssistantClientErrorRoute: typeof ApiAssistantClientErrorRoute
   ApiAssistantContactListRoute: typeof ApiAssistantContactListRoute
+  ApiAssistantConversationsRoute: typeof ApiAssistantConversationsRouteWithChildren
   ApiAssistantHomeRoute: typeof ApiAssistantHomeRoute
   ApiAssistantListMatchRoute: typeof ApiAssistantListMatchRoute
   ApiAssistantListWarmRoute: typeof ApiAssistantListWarmRoute
+  ApiAssistantMemoryResetRoute: typeof ApiAssistantMemoryResetRoute
   ApiDvBatchesSplatRoute: typeof ApiDvBatchesSplatRoute
   ApiOutboundMediaTokenRoute: typeof ApiOutboundMediaTokenRoute
   ApiReminderPreviewRoute: typeof ApiReminderPreviewRoute
@@ -2036,6 +2129,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerificationRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant/business-memory': {
+      id: '/api/assistant/business-memory'
+      path: '/api/assistant/business-memory'
+      fullPath: '/api/assistant/business-memory'
+      preLoaderRoute: typeof ApiAssistantBusinessMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/assistant/chat': {
       id: '/api/assistant/chat'
       path: '/api/assistant/chat'
@@ -2057,6 +2157,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAssistantContactListRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant/conversations': {
+      id: '/api/assistant/conversations'
+      path: '/api/assistant/conversations'
+      fullPath: '/api/assistant/conversations'
+      preLoaderRoute: typeof ApiAssistantConversationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/assistant/home': {
       id: '/api/assistant/home'
       path: '/api/assistant/home'
@@ -2076,6 +2183,13 @@ declare module '@tanstack/react-router' {
       path: '/api/assistant/list-warm'
       fullPath: '/api/assistant/list-warm'
       preLoaderRoute: typeof ApiAssistantListWarmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/assistant/memory-reset': {
+      id: '/api/assistant/memory-reset'
+      path: '/api/assistant/memory-reset'
+      fullPath: '/api/assistant/memory-reset'
+      preLoaderRoute: typeof ApiAssistantMemoryResetRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dv-batches/$': {
@@ -2148,6 +2262,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerificationBatchesBatchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant/business-memory/$id': {
+      id: '/api/assistant/business-memory/$id'
+      path: '/$id'
+      fullPath: '/api/assistant/business-memory/$id'
+      preLoaderRoute: typeof ApiAssistantBusinessMemoryIdRouteImport
+      parentRoute: typeof ApiAssistantBusinessMemoryRoute
+    }
+    '/api/assistant/conversations/$id': {
+      id: '/api/assistant/conversations/$id'
+      path: '/$id'
+      fullPath: '/api/assistant/conversations/$id'
+      preLoaderRoute: typeof ApiAssistantConversationsIdRouteImport
+      parentRoute: typeof ApiAssistantConversationsRoute
+    }
     '/api/dv-requests/$requestId/resend': {
       id: '/api/dv-requests/$requestId/resend'
       path: '/$requestId/resend'
@@ -2176,6 +2304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadTokenSubmitRouteImport
       parentRoute: typeof ApiUploadTokenRoute
     }
+    '/api/assistant/conversations/$id/messages': {
+      id: '/api/assistant/conversations/$id/messages'
+      path: '/messages'
+      fullPath: '/api/assistant/conversations/$id/messages'
+      preLoaderRoute: typeof ApiAssistantConversationsIdMessagesRouteImport
+      parentRoute: typeof ApiAssistantConversationsIdRoute
+    }
     '/api/dv-reviews/$reviewId/pages/$n': {
       id: '/api/dv-reviews/$reviewId/pages/$n'
       path: '/pages/$n'
@@ -2189,6 +2324,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/dv-reviews/$reviewId/rows/$rowId'
       preLoaderRoute: typeof ApiDvReviewsReviewIdRowsRowIdRouteImport
       parentRoute: typeof ApiDvReviewsReviewIdRoute
+    }
+    '/api/assistant/conversations/$id/messages/$seq': {
+      id: '/api/assistant/conversations/$id/messages/$seq'
+      path: '/$seq'
+      fullPath: '/api/assistant/conversations/$id/messages/$seq'
+      preLoaderRoute: typeof ApiAssistantConversationsIdMessagesSeqRouteImport
+      parentRoute: typeof ApiAssistantConversationsIdMessagesRoute
     }
   }
 }
@@ -2233,6 +2375,65 @@ const ApiDvReviewsRouteChildren: ApiDvReviewsRouteChildren = {
 const ApiDvReviewsRouteWithChildren = ApiDvReviewsRoute._addFileChildren(
   ApiDvReviewsRouteChildren,
 )
+
+interface ApiAssistantBusinessMemoryRouteChildren {
+  ApiAssistantBusinessMemoryIdRoute: typeof ApiAssistantBusinessMemoryIdRoute
+}
+
+const ApiAssistantBusinessMemoryRouteChildren: ApiAssistantBusinessMemoryRouteChildren =
+  {
+    ApiAssistantBusinessMemoryIdRoute: ApiAssistantBusinessMemoryIdRoute,
+  }
+
+const ApiAssistantBusinessMemoryRouteWithChildren =
+  ApiAssistantBusinessMemoryRoute._addFileChildren(
+    ApiAssistantBusinessMemoryRouteChildren,
+  )
+
+interface ApiAssistantConversationsIdMessagesRouteChildren {
+  ApiAssistantConversationsIdMessagesSeqRoute: typeof ApiAssistantConversationsIdMessagesSeqRoute
+}
+
+const ApiAssistantConversationsIdMessagesRouteChildren: ApiAssistantConversationsIdMessagesRouteChildren =
+  {
+    ApiAssistantConversationsIdMessagesSeqRoute:
+      ApiAssistantConversationsIdMessagesSeqRoute,
+  }
+
+const ApiAssistantConversationsIdMessagesRouteWithChildren =
+  ApiAssistantConversationsIdMessagesRoute._addFileChildren(
+    ApiAssistantConversationsIdMessagesRouteChildren,
+  )
+
+interface ApiAssistantConversationsIdRouteChildren {
+  ApiAssistantConversationsIdMessagesRoute: typeof ApiAssistantConversationsIdMessagesRouteWithChildren
+}
+
+const ApiAssistantConversationsIdRouteChildren: ApiAssistantConversationsIdRouteChildren =
+  {
+    ApiAssistantConversationsIdMessagesRoute:
+      ApiAssistantConversationsIdMessagesRouteWithChildren,
+  }
+
+const ApiAssistantConversationsIdRouteWithChildren =
+  ApiAssistantConversationsIdRoute._addFileChildren(
+    ApiAssistantConversationsIdRouteChildren,
+  )
+
+interface ApiAssistantConversationsRouteChildren {
+  ApiAssistantConversationsIdRoute: typeof ApiAssistantConversationsIdRouteWithChildren
+}
+
+const ApiAssistantConversationsRouteChildren: ApiAssistantConversationsRouteChildren =
+  {
+    ApiAssistantConversationsIdRoute:
+      ApiAssistantConversationsIdRouteWithChildren,
+  }
+
+const ApiAssistantConversationsRouteWithChildren =
+  ApiAssistantConversationsRoute._addFileChildren(
+    ApiAssistantConversationsRouteChildren,
+  )
 
 interface ApiUploadTokenRouteChildren {
   ApiUploadTokenFilesRoute: typeof ApiUploadTokenFilesRoute
@@ -2335,12 +2536,15 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsIndexRoute: ClientsIndexRoute,
   PurchasesIndexRoute: PurchasesIndexRoute,
   VerificationIndexRoute: VerificationIndexRoute,
+  ApiAssistantBusinessMemoryRoute: ApiAssistantBusinessMemoryRouteWithChildren,
   ApiAssistantChatRoute: ApiAssistantChatRoute,
   ApiAssistantClientErrorRoute: ApiAssistantClientErrorRoute,
   ApiAssistantContactListRoute: ApiAssistantContactListRoute,
+  ApiAssistantConversationsRoute: ApiAssistantConversationsRouteWithChildren,
   ApiAssistantHomeRoute: ApiAssistantHomeRoute,
   ApiAssistantListMatchRoute: ApiAssistantListMatchRoute,
   ApiAssistantListWarmRoute: ApiAssistantListWarmRoute,
+  ApiAssistantMemoryResetRoute: ApiAssistantMemoryResetRoute,
   ApiDvBatchesSplatRoute: ApiDvBatchesSplatRoute,
   ApiOutboundMediaTokenRoute: ApiOutboundMediaTokenRoute,
   ApiReminderPreviewRoute: ApiReminderPreviewRoute,

@@ -47,6 +47,8 @@ export async function runChatLoop(opts: {
   send: (ev: Record<string, unknown>) => Promise<void>;
   /** A tool changed the working set (follow-up questions use it). */
   onWorkingSet?: (ws: { ids: string[]; label: string }) => void;
+  /** Every tool run (once per question): what was asked and what came back. */
+  onToolResult?: (name: string, args: unknown, run: ToolRun) => void;
 }): Promise<void> {
   const { messages, send } = opts;
   // The same tool with the same arguments is run once per question: the model sometimes asks again.
@@ -74,6 +76,7 @@ export async function runChatLoop(opts: {
       );
     }
     const r = await done.get(key)!;
+    if (!repeat) opts.onToolResult?.(name, args, r);
     if (r.needsConfirmation) {
       if (!repeat) await send({ type: "confirm", ...r.needsConfirmation });
       return JSON.stringify({

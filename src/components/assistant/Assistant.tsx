@@ -20,7 +20,8 @@ import { setLogFilters } from "@/lib/log-filters";
 import { AssistantHome } from "./AssistantHome";
 import { ActionPicker, ListReview, SheetPicker } from "./ListReview";
 import { ListBoundary } from "./AssistantBoundary";
-import { CONVERSATIONS_KEY } from "./store-key";
+import { conversationsApi, type SavedMessage } from "./conversations-api";
+import { ConversationHistory } from "./ConversationHistory";
 import { installGlobalErrorReporting } from "./client-error";
 import { ProgressSteps } from "./ProgressSteps";
 import { ReminderComposer } from "./ReminderComposer";
@@ -29,7 +30,6 @@ import {
   durationLabel,
   failActive,
   fileSize,
-  interruptStale,
   markStep,
   newSteps,
   type ProgressStep,
@@ -69,6 +69,8 @@ interface ConfirmReq {
 interface Msg {
   role: Role;
   content: string;
+  /** Its number in the saved conversation (none yet: only in this window). */
+  seq?: number;
   tools?: ToolStatus[];
   confirm?: ConfirmReq;
   /** Contact lists: identifies this message when it is updated later. */
@@ -92,9 +94,29 @@ interface Convo {
   updated: number;
   messages: Msg[];
   workingSet: { ids: string[]; label: string } | null;
+  /** The messages were read from the server (a conversation in the list is loaded when opened). */
+  loaded?: boolean;
 }
 
-const STORE = CONVERSATIONS_KEY;
+/** A saved message as the chat window shows it. */
+const fromSaved = (m: SavedMessage): Msg => {
+  const meta = m.meta ?? {};
+  const out: Msg = { role: m.role, content: m.content, seq: m.seq };
+  if (Array.isArray(meta["tools"])) out.tools = meta["tools"] as ToolStatus[];
+  if (meta["confirm"] && typeof meta["confirm"] === "object")
+    out.confirm = meta["confirm"] as ConfirmReq;
+  if (typeof meta["context"] === "string") out.context = meta["context"];
+  const r = meta["reminder"] as { clientId?: string; channel?: string } | undefined;
+  if (r?.clientId) {
+    const ch = String(r.channel ?? "").toUpperCase();
+    out.reminder = {
+      clientId: r.clientId,
+      ...((REMINDER_CHANNELS as string[]).includes(ch) ? { channel: ch as ReminderChannel } : {}),
+    };
+  }
+  return out;
+};
+
 const TOOL_LABEL: Record<string, string> = {
   get_overview: "Reading the overview",
   prepare_reminder: "Opening the reminder composer",
@@ -124,26 +146,6 @@ const TOOL_LABEL: Record<string, string> = {
 };
 
 const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
-const loadConvos = (): Convo[] => {
-  try {
-    // A step that was running when the page was closed is shown as interrupted (never spins forever).
-    return (JSON.parse(localStorage.getItem(STORE) || "[]") as Convo[]).map((c) => ({
-      ...c,
-      messages: (c.messages ?? []).map((m) =>
-        m.progress ? { ...m, progress: interruptStale(m.progress) ?? m.progress } : m,
-      ),
-    }));
-  } catch {
-    return [];
-  }
-};
-const saveConvos = (c: Convo[]) => {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(c.slice(0, 30)));
-  } catch {
-    // storage full / unavailable
-  }
-};
 
 /** `inHeader`: the launcher sits in the page header instead of floating over the page (pages that fill the screen). */
 export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
@@ -173,12 +175,68 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
     retry: 1,
   });
 
+  // Conversations live on the server, per login (Prince, 22 Dec 2026): the list is read when the window opens and a
+  // conversation's messages when it is opened. Nothing is kept in the browser.
+  const [historyNote, setHistoryNote] = useState("");
+  const loadList = async (pickFirst: boolean) => {
+    try {
+      const items = await conversationsApi.list("active");
+      setConvos((prev) => {
+        const byId = new Map(prev.map((c) => [c.id, c]));
+        const fromServer: Convo[] = items.map((i) => ({
+          ...(byId.get(i.id) ?? { messages: [], workingSet: null }),
+          id: i.id,
+          title: i.title,
+          updated: new Date(i.updated_at ?? Date.now()).getTime(),
+        }));
+        // Conversations started in this window and not saved yet stay at the top.
+        const unsaved = prev.filter((c) => !items.some((i) => i.id === c.id) && c.messages.length);
+        return [...unsaved, ...fromServer].sort((a, b) => b.updated - a.updated);
+      });
+      if (pickFirst && items[0]) setActiveId((cur) => cur || items[0]!.id);
+      setHistoryNote("");
+    } catch (e) {
+      setHistoryNote(e instanceof Error ? e.message : "Conversation history unavailable");
+    }
+  };
   useEffect(() => {
-    const c = loadConvos();
-    setConvos(c);
-    if (c[0]) setActiveId(c[0].id);
-  }, []);
+    if (open) void loadList(true);
+  }, [open]);
   const active = useMemo(() => convos.find((c) => c.id === activeId), [convos, activeId]);
+  // Open a saved conversation: read its messages from the server once.
+  useEffect(() => {
+    if (!active || active.loaded || active.messages.length) return;
+    let gone = false;
+    conversationsApi
+      .get(active.id)
+      .then((saved) => {
+        if (gone) return;
+        const ws = saved.context?.working_set;
+        setConvos((prev) =>
+          prev.map((c) =>
+            c.id === saved.id
+              ? {
+                  ...c,
+                  title: saved.title,
+                  loaded: true,
+                  messages: saved.messages.map(fromSaved),
+                  workingSet: ws?.ids?.length
+                    ? { ids: ws.ids, label: String(ws.label ?? "") }
+                    : null,
+                }
+              : c,
+          ),
+        );
+      })
+      .catch((e: unknown) => {
+        if (gone) return;
+        setConvos((prev) => prev.map((c) => (c.id === active.id ? { ...c, loaded: true } : c)));
+        setHistoryNote(e instanceof Error ? e.message : "This conversation could not be loaded");
+      });
+    return () => {
+      gone = true;
+    };
+  }, [active]);
   // Scroll to the newest message when one arrives or the last one grows while streaming.
   const messageCount = active?.messages.length;
   const lastContent = active?.messages.at(-1)?.content;
@@ -189,25 +247,20 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
   }, [messageCount, lastContent]);
 
   const update = (id: string, fn: (c: Convo) => Convo) =>
-    setConvos((prev) => {
-      const next = prev.map((c) => (c.id === id ? fn(c) : c)).sort((a, b) => b.updated - a.updated);
-      saveConvos(next);
-      return next;
-    });
+    setConvos((prev) =>
+      prev.map((c) => (c.id === id ? fn(c) : c)).sort((a, b) => b.updated - a.updated),
+    );
 
   const newConvo = () => {
     const c: Convo = {
-      id: newId(),
+      id: crypto.randomUUID(),
       title: "New conversation",
       updated: Date.now(),
       messages: [],
       workingSet: null,
+      loaded: true,
     };
-    setConvos((prev) => {
-      const next = [c, ...prev];
-      saveConvos(next);
-      return next;
-    });
+    setConvos((prev) => [c, ...prev]);
     setActiveId(c.id);
     setShowHistory(false);
     return c;
@@ -297,6 +350,31 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
     streamRef.current = ctrl;
     // An answer ends with a "done" or "error" event; a stream that stops without one was cut off.
     let ended = false;
+    // Messages that exist only in this window (a contact list attached, its review) are saved first, with the
+    // list's context, so the assistant can read them now and in later sessions.
+    const unsaved = convo.messages.filter((m) => m.seq == null && m.content.trim());
+    if (unsaved.length) {
+      try {
+        const { seqs } = await conversationsApi.saveMessages(
+          id,
+          unsaved.map((m) => ({
+            role: m.role,
+            content: m.content,
+            meta: m.context ? { context: m.context } : {},
+          })),
+          convo.title === "New conversation" ? undefined : convo.title,
+        );
+        update(id, (c) => ({
+          ...c,
+          messages: c.messages.map((m) => {
+            const seq = seqs[unsaved.indexOf(m)];
+            return seq != null ? { ...m, seq } : m;
+          }),
+        }));
+      } catch {
+        // History unavailable: the chat still works from this window (the server says so).
+      }
+    }
     try {
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
@@ -308,6 +386,8 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           user_name: userName(),
           session_id: id,
           confirm,
+          conversation_id: id,
+          ...(text ? { message: { content: text } } : {}),
         }),
       });
       if (!res.ok || !res.body) {
@@ -328,6 +408,26 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           if (!chunk.startsWith("data:")) continue;
           const ev = JSON.parse(chunk.slice(5)) as Record<string, unknown>;
           if (ev["type"] === "done" || ev["type"] === "error") ended = true;
+          if (ev["type"] === "memory") {
+            if (ev["saved"] === false || ev["warning"])
+              setHistoryNote(String(ev["message"] ?? ev["warning"] ?? ""));
+            if (ev["saved"] === true && ev["assistant_seq"] != null) {
+              const userSeq = ev["user_seq"] as number | null;
+              const aSeq = ev["assistant_seq"] as number;
+              update(id, (c) => ({
+                ...c,
+                loaded: true,
+                messages: c.messages.map((m, i, all) =>
+                  i === all.length - 1
+                    ? { ...m, seq: aSeq }
+                    : i === all.length - 2 && userSeq != null && m.role === "user"
+                      ? { ...m, seq: userSeq }
+                      : m,
+                ),
+              }));
+              setHistoryNote("");
+            }
+          }
           if (ev["type"] === "text")
             patchLast((m) => ({ ...m, content: m.content + String(ev["delta"] ?? "") }));
           else if (ev["type"] === "tool")
@@ -642,6 +742,10 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
           : x,
       ),
     }));
+    if (m.seq != null)
+      void conversationsApi
+        .setConfirm(active.id, m.seq, ok ? "done" : "cancelled")
+        .catch(() => undefined);
     if (ok) void ask("", { id: m.confirm.id, args: m.confirm.args });
   };
 
@@ -686,7 +790,9 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
         </span>
         <button
           type="button"
-          title="History"
+          title="Conversation history"
+          aria-label="Conversation history"
+          aria-pressed={showHistory}
           onClick={() => setShowHistory((v) => !v)}
           className="rounded p-1.5 hover:bg-white/15"
         >
@@ -719,29 +825,40 @@ export function Assistant({ inHeader = false }: { inHeader?: boolean } = {}) {
       </div>
 
       {showHistory ? (
-        <div className="flex-1 overflow-y-auto p-3">
-          {convos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No conversations yet.</p>
-          ) : null}
-          {convos.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setActiveId(c.id);
-                setShowHistory(false);
-              }}
-              className={`mb-1 block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted ${c.id === activeId ? "bg-secondary" : ""}`}
-            >
-              <p className="truncate font-medium">{c.title}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {new Date(c.updated).toLocaleString("en-PH")}
-              </p>
-            </button>
-          ))}
+        <div className="relative flex-1 overflow-hidden">
+          <ConversationHistory
+            activeId={activeId}
+            onOpen={(id) => {
+              setConvos((prev) =>
+                prev.some((c) => c.id === id)
+                  ? prev
+                  : [
+                      { id, title: "", updated: Date.now(), messages: [], workingSet: null },
+                      ...prev,
+                    ],
+              );
+              setActiveId(id);
+              setShowHistory(false);
+            }}
+            onNew={() => newConvo()}
+            onRemoved={(id) => {
+              setConvos((prev) => (id === "all" ? [] : prev.filter((c) => c.id !== id)));
+              if (id === "all" || id === activeId) setActiveId("");
+            }}
+            onMemoryReset={(id) =>
+              setConvos((prev) =>
+                prev.map((c) => (id === "all" || c.id === id ? { ...c, workingSet: null } : c)),
+              )
+            }
+          />
         </div>
       ) : (
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {historyNote ? (
+            <p role="status" className="rounded-md bg-warning/10 px-3 py-1.5 text-xs">
+              {historyNote}
+            </p>
+          ) : null}
           {!active?.messages.length ? (
             <AssistantHome
               data={home.data}

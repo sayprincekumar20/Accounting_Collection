@@ -12,10 +12,12 @@ export async function coreConfig(): Promise<{ url: string; key: string } | null>
 export async function coreFetch(
   path: string,
   init: {
-    method: "GET" | "POST" | "PUT" | "PATCH";
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
     actor: string;
     timeoutMs?: number;
+    /** Extra headers (e.g. the assistant's owner headers). */
+    headers?: Record<string, string>;
   },
 ): Promise<Response> {
   const cfg = await coreConfig();
@@ -26,6 +28,7 @@ export async function coreFetch(
       "Content-Type": "application/json",
       "X-API-Key": cfg.key,
       "X-Acting-User": encodeURIComponent(init.actor),
+      ...init.headers,
     },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),

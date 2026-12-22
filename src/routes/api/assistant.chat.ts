@@ -3,15 +3,43 @@ import { getEnv } from "@/lib/env";
 import { runAction, toolDefinitions, type ActionContext } from "@/lib/assistant/registry";
 import { loadCore } from "@/lib/assistant/tools";
 import { runChatLoop, type Msg, type ToolCall } from "@/lib/assistant/chat-loop";
-import { requestTeam } from "@/lib/auth-gate";
 import { userFacingError } from "@/lib/assistant/errors";
+import { ownerOf } from "@/lib/assistant/owner";
+import { MemoryError } from "@/lib/assistant/memory-store";
+import { memoryLimits } from "@/lib/assistant/context-window";
+import {
+  focusFromTool,
+  openMemoryTurn,
+  rememberTurn,
+  type MemoryTurn,
+} from "@/lib/assistant/memory-chat";
 
 // AI assistant chat endpoint: OpenAI chat completions with the Action Registry as tools, streamed to the
 // dashboard as server-sent events. Events: text, tool, working_set, ui, confirm, done, error.
 const MAX_STEPS = 6;
 // One model turn may take this long (streaming included); a stuck request ends with a clear message.
 const MODEL_TIMEOUT_MS = 120_000;
-const TEAM_LABEL = { admin: "admin login", ar: "AR login", sales: "Sales login" } as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One non-streamed model answer (used for conversation summaries). */
+async function openaiText(apiKey: string, model: string, system: string, user: string) {
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      temperature: 0.1,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new Error(`OpenAI error ${res.status}`);
+  const j = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  return j.choices?.[0]?.message?.content ?? "";
+}
 
 function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): string {
   const now = new Date(Date.now() + 8 * 3600000).toISOString().replace("T", " ").slice(0, 16);
@@ -22,6 +50,7 @@ function systemPrompt(ctx: ActionContext, workingLabel: string, extra: string): 
     `Working set (result of the previous search): ${ctx.workingSet.length ? ctx.workingSet.length + " clients (" + workingLabel + ")" : "none"}.`,
     "Rules:",
     "- Always get facts from the tools; never invent clients, amounts, dates or statuses. If a tool returns nothing, say so.",
+    "- Earlier answers in this conversation and its summary are history: for current amounts, balances and statuses call the tools again. If it is unclear which client or list the user means, ask instead of guessing.",
     "- Follow-up questions about 'them', 'these', 'those clients' or a narrower filter: call the tool with use_working_set=true.",
     "- 'This client', 'the client', 'he' or 'they' with a working set of ONE client (or the client the user is looking at) means that client: use its name, never ask which client.",
     "- Call the tool that answers the question directly; do not call the same tool twice with the same arguments, and do not load the client again when its data is already above.",
@@ -134,6 +163,10 @@ export const Route = createFileRoute("/api/assistant/chat")({
           user_name?: string;
           session_id?: string;
           confirm?: { id: string; args: unknown };
+          /** Saved conversation (memory): its history is read from the backend, not from `messages`. */
+          conversation_id?: string;
+          /** The new question (with a contact list's context), when conversation_id is set. */
+          message?: { content?: string; context?: string };
         };
         try {
           body = await request.json();
@@ -148,11 +181,11 @@ export const Route = createFileRoute("/api/assistant/chat")({
         const model = (await getEnv("OPENAI_MODEL")) || "gpt-4.1";
         const ws = body.context?.workingSet ?? {};
         // The typed name is only a label: the signed-in team comes from the session, so the audit log and the
-        // approvals made in the chat show which login did it.
-        const team = await requestTeam(request);
+        // approvals made in the chat show which login did it. The same owner holds the conversation history.
         const typed = String(body.user_name || "dashboard user").slice(0, 60);
+        const owner = await ownerOf(request, typed);
         const ctx: ActionContext = {
-          userName: team ? `${typed} (${TEAM_LABEL[team]})` : typed,
+          userName: owner ? owner.actor : typed,
           sessionId: String(body.session_id || "").slice(0, 80),
           page: String(body.context?.page || "/").slice(0, 200),
           workingSet: (ws.ids ?? []).map(String).slice(0, 2000),
@@ -160,7 +193,17 @@ export const Route = createFileRoute("/api/assistant/chat")({
         const extra = body.context?.client
           ? ` The user is looking at client: ${String(body.context.client).slice(0, 200)}.`
           : "";
-        const history: Msg[] = (body.messages ?? [])
+        const cid =
+          body.conversation_id && UUID_RE.test(body.conversation_id) ? body.conversation_id : "";
+        const newMessage =
+          typeof body.message?.content === "string" && body.message.content.trim()
+            ? {
+                content: body.message.content.slice(0, 6000),
+                ...(body.message.context ? { context: String(body.message.context) } : {}),
+              }
+            : null;
+        // Without memory (or when it is down): the history the browser sent, as before.
+        const sentHistory: Msg[] = (body.messages ?? [])
           .filter(
             (m) =>
               m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string",
@@ -170,7 +213,14 @@ export const Route = createFileRoute("/api/assistant/chat")({
             role: m.role as "user" | "assistant",
             content: m.content.slice(0, 6000),
           }));
-        if (!history.length && !body.confirm)
+        if (!sentHistory.length && newMessage)
+          sentHistory.push({
+            role: "user",
+            content: newMessage.context
+              ? `${newMessage.content}\n\n[LIST CONTEXT, not shown to the user]\n${newMessage.context}`
+              : newMessage.content,
+          });
+        if (!sentHistory.length && !body.confirm && !(cid && newMessage))
           return new Response(JSON.stringify({ error: "no message" }), { status: 400 });
 
         const stream = new TransformStream<Uint8Array, Uint8Array>();
@@ -180,25 +230,97 @@ export const Route = createFileRoute("/api/assistant/chat")({
           writer.write(enc.encode(`data: ${JSON.stringify(ev)}\n\n`));
 
         (async () => {
+          // What the answer is made of, saved with it: text, tool statuses, a confirmation, a composer.
+          let answer = "";
+          const tools: { id: string; status: string; summary?: string }[] = [];
+          const meta: Record<string, unknown> = {};
+          let focusClient = "";
+          let mem: MemoryTurn | null = null;
+          const sendAndKeep = async (ev: Record<string, unknown>) => {
+            if (ev["type"] === "text") answer += String(ev["delta"] ?? "");
+            if (ev["type"] === "tool") {
+              const t = {
+                id: String(ev["id"]),
+                status: String(ev["status"]),
+              } as (typeof tools)[number];
+              if (ev["summary"] != null) t.summary = String(ev["summary"]).slice(0, 300);
+              const k = tools.findIndex((x) => x.id === t.id && x.status === "running");
+              if (k >= 0) tools[k] = t;
+              else tools.push(t);
+            }
+            if (ev["type"] === "confirm")
+              meta["confirm"] = {
+                id: ev["id"],
+                args: ev["args"],
+                description: ev["description"],
+                ...(ev["preview"] ? { preview: ev["preview"] } : {}),
+                state: "pending",
+              };
+            if (ev["type"] === "ui" && ev["op"] === "reminder")
+              meta["reminder"] = { clientId: ev["client_id"], channel: ev["channel"] };
+            await send(ev);
+          };
           try {
             let workingLabel = String(ws.label || "");
+            let history = sentHistory;
+            let memoryExtra = "";
+            if (cid && owner) {
+              try {
+                mem = await openMemoryTurn({
+                  owner,
+                  conversationId: cid,
+                  userMessage: newMessage,
+                  limits: memoryLimits(process.env),
+                  ask: (system, user) => openaiText(apiKey, model, system, user),
+                });
+                history = mem.history;
+                memoryExtra = mem.systemExtra;
+                focusClient = mem.focusClient;
+                if (mem.workingSet && !ctx.workingSet.length) {
+                  ctx.workingSet = mem.workingSet.ids.slice(0, 2000);
+                  workingLabel = mem.workingSet.label;
+                }
+                for (const w of mem.warnings)
+                  await send({ type: "memory", saved: true, warning: w });
+              } catch (e) {
+                // Another login's conversation (or a bad id): refuse, never fall back to a history from the browser.
+                if (e instanceof MemoryError && e.status >= 400 && e.status < 500) {
+                  await send({
+                    type: "error",
+                    message: "This conversation is not available for this login. Start a new chat.",
+                  });
+                  return;
+                }
+                console.error("[assistant-memory] unavailable:", e);
+                mem = null;
+                await send({
+                  type: "memory",
+                  saved: false,
+                  message:
+                    "History could not be saved right now; this answer uses this window only.",
+                });
+              }
+            }
             const messages: Msg[] = [
-              { role: "system", content: systemPrompt(ctx, workingLabel, extra) },
+              { role: "system", content: systemPrompt(ctx, workingLabel, extra + memoryExtra) },
               ...history,
             ];
             // A confirmed write action from the previous turn: run it now and let the model report the result.
             if (body.confirm) {
-              await send({ type: "tool", id: body.confirm.id, status: "running" });
+              await sendAndKeep({ type: "tool", id: body.confirm.id, status: "running" });
               const r = await runAction(body.confirm.id, body.confirm.args, ctx, true);
-              await send({
+              await sendAndKeep({
                 type: "tool",
                 id: body.confirm.id,
                 status: r.ok ? "done" : "error",
                 summary: r.ok ? r.result?.summary : r.error,
               });
-              if (r.ok && r.result?.workingSet)
+              if (r.ok && r.result?.workingSet) {
+                ctx.workingSet = r.result.workingSet.ids;
+                workingLabel = r.result.workingSet.label;
                 await send({ type: "working_set", ...r.result.workingSet });
-              if (r.ok && r.result?.ui) await send({ type: "ui", ...r.result.ui });
+              }
+              if (r.ok && r.result?.ui) await sendAndKeep({ type: "ui", ...r.result.ui });
               messages.push({
                 role: "user",
                 content: `[The user confirmed the action ${body.confirm.id}. Result: ${JSON.stringify(r.ok ? r.result?.data : { error: r.error }).slice(0, 8000)}] Report the outcome briefly.`,
@@ -206,19 +328,55 @@ export const Route = createFileRoute("/api/assistant/chat")({
             }
             // Warm the client, approval and queue data while the model reads the question: most tools need it.
             void loadCore().catch(() => undefined);
-            const tools = await toolDefinitions();
+            const defs = await toolDefinitions();
             await runChatLoop({
               messages,
-              tools,
+              tools: defs,
               maxSteps: MAX_STEPS,
               complete: (m, t, choice) => openaiStream(apiKey, model, m, t, choice),
               runTool: (id, args) => runAction(id, args, ctx),
-              send,
+              send: sendAndKeep,
               onWorkingSet: (w) => {
                 ctx.workingSet = w.ids;
                 workingLabel = w.label;
               },
+              onToolResult: (name, args, r) => {
+                const f = r.ok ? focusFromTool(name, args, r.result?.data) : "";
+                if (f) focusClient = f;
+              },
             });
+            if (mem && owner && cid) {
+              if (tools.length) meta["tools"] = tools;
+              try {
+                const assistantSeq = await rememberTurn({
+                  owner,
+                  conversationId: cid,
+                  answer,
+                  meta,
+                  focusClient,
+                  workingSet: ctx.workingSet.length
+                    ? { ids: ctx.workingSet, label: workingLabel }
+                    : null,
+                  lastTools: tools.map((x) => ({
+                    id: x.id,
+                    ...(x.summary ? { summary: x.summary } : {}),
+                  })),
+                });
+                await send({
+                  type: "memory",
+                  saved: true,
+                  user_seq: mem.userSeq,
+                  assistant_seq: assistantSeq,
+                });
+              } catch (e) {
+                console.error("[assistant-memory] save failed:", e);
+                await send({
+                  type: "memory",
+                  saved: false,
+                  message: "This answer could not be saved.",
+                });
+              }
+            }
             await send({ type: "done" });
           } catch (e) {
             console.error("[assistant] chat failed:", e);
