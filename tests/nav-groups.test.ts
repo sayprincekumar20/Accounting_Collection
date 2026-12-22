@@ -123,8 +123,25 @@ describe("Purchases menu", () => {
   it("is one entry, and every /purchases page belongs to it", () => {
     const g = NAV_GROUPS.find((x) => x.id === "purchases")!;
     expect(g.to).toBe("/purchases/vendors");
-    expect(g.tabs).toEqual([]); // the page draws Zoho's own submenu instead
+    expect(g.tabs).toEqual([]); // no tabs under the title: the pages sit in the side menu instead
     expect(groupFor("/purchases/bills")?.id).toBe("purchases");
     expect(groupFor("/purchases")?.id).toBe("purchases");
+  });
+
+  it("lists Zoho's nine pages under Purchases in the side menu, in Zoho's order", () => {
+    const g = NAV_GROUPS.find((x) => x.id === "purchases")!;
+    expect(g.sub?.map((t) => t.label)).toEqual([
+      "Vendors",
+      "Expenses",
+      "Recurring Expenses",
+      "Purchase Orders",
+      "Purchase Receives",
+      "Bills",
+      "Recurring Bills",
+      "Payments Made",
+      "Vendor Credits",
+    ]);
+    expect(g.sub?.[5].to).toBe("/purchases/bills");
+    expect(NAV_GROUPS.filter((x) => x.sub).map((x) => x.id)).toEqual(["purchases"]);
   });
 });

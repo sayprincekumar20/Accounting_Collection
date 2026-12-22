@@ -1,5 +1,6 @@
 // The side menu: six entries, each a group of pages shown as tabs under the page title. Pure: unit-tested in
 // tests/nav-groups.test.ts. Document verification stays a separate entry and is not part of any group.
+import { PURCHASE_MODULES } from "./purchases-modules";
 
 export interface NavTab {
   label: string;
@@ -12,6 +13,8 @@ export interface NavGroup {
   /** Where the menu entry goes. */
   to: string;
   tabs: NavTab[];
+  /** Pages listed under the entry in the side menu itself, nested like Zoho Books' Purchases menu. */
+  sub?: NavTab[];
   /** Does this path belong to the group? */
   has: (path: string) => boolean;
 }
@@ -95,8 +98,9 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "purchases",
     label: "Purchases",
     to: "/purchases/vendors",
-    // No tabs under the title: the page has Zoho's own left submenu (PURCHASE_MODULES), as in Zoho.
     tabs: [],
+    // Zoho's submenu, nested under Purchases in the side menu itself, as in Zoho (Prince, 22 Dec).
+    sub: PURCHASE_MODULES.map((m) => ({ label: m.label, to: `/purchases/${m.id}` })),
     has: (p) => p === "/purchases" || p === "/purchases/" || p.startsWith("/purchases/"),
   },
 ];
