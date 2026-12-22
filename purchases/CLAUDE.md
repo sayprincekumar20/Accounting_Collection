@@ -1,0 +1,141 @@
+# Purchases: status, rules and plan
+
+Read this before working on Purchases. It records what is built, what is left and the plan.
+Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
+(spec v4) is the project doc `claude/purchases-module-design.md`.
+
+Last updated: 22 Dec 2026 (after PR #166).
+
+## Goal
+
+Copy Zoho Books' Purchases module into the Finance Hub (https://accounting.rareglobalfood.com) so the accounts team
+can move over without confusion: the same pages, columns, layout and behaviour as Zoho Books.
+
+- **Final goal:** the same architecture, UI and functionality as Zoho Books Purchases, running in our own app.
+- **Phase 1 (now):** a read-only copy of Zoho Books, synced into our own Postgres (`purchases_db`).
+- **Phase 2 (later, needs an accounting decision):** create and approve Purchases documents in the app itself
+  (POs, approvals, receives, bills, payment tracking, audit history), stored only in our Postgres.
+- **Phase 3 (later):** personal logins and roles for the accounts team.
+
+Modules, in Zoho's order: Vendors, Expenses, Recurring Expenses, Purchase Orders, Purchase Receives, Bills,
+Recurring Bills, Payments Made, Vendor Credits.
+
+## Hard rules (owner's decisions; do not change without Prince's explicit approval)
+
+1. **Never write to Zoho Books.** No create, update or delete of records, and no changes to settings or accounting
+   entries, in any phase. The Zoho client (`app/zoho_books.py`) is GET-only. The only POST it makes is the OAuth
+   token refresh. Use read-only Zoho scopes. Reopening writes needs Prince to approve it explicitly.
+2. **Keep Zoho API use low.** Webhooks first. No daytime scheduled pulls: one nightly catch-up and a weekly
+   deletion check only. Every Zoho call goes through the shared gate (`app/zoho_gate.py`). Purchases makes no
+   Zoho call if the gate is down.
+3. **Mask vendor bank numbers.** Store only the last 4 digits (`scrub()`, `account_number_last4`). They must never
+   appear in the API, exports, PDFs or logs.
+4. **Separate service.** `rgf-purchases` has its own `purchases_db`. It has no access to rgf-core's database and
+   no public domain: the dashboard calls it over the Docker network.
+5. **The UI copies Zoho Books.** Use the same columns, labels, views, status words and order as Rare Global Food's
+   Zoho Books (`src/lib/purchases-modules.ts`). Check screenshots of Zoho before changing a page.
+6. New tables or columns go in an Alembic migration and in `core/docs/DATABASE.md`.
+
+## Architecture (built)
+
+```
+Zoho Books ──(Workflow Rule webhook)──> Finance Hub /v1/webhooks/zoho-books?module=<m>
+                                         └─ forwards to rgf-purchases /v1/purchases/webhooks/zoho-books
+                                              └─ pur_events queue ─> worker reads the one record (GET) ─> purchases_db
+Zoho Books <──(GET only, via shared gate)── import CLI / worker
+Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──> rgf-purchases read API (no Zoho calls)
+```
+
+- **Service:** `purchases/` FastAPI + Postgres 16. Dokploy Compose `rgf-purchases`
+  (`purchases/docker-compose.production.yml`, watch path `purchases/**`, alias `rgf-purchases-prod-api:8000`).
+- **Database:** Dokploy Postgres `rgf-purchases-db`: database `purchases_db` (user `purchases`), plus database
+  `zoho_gate` (user `zoho_gate`) for the shared rate limiter.
+- **Shared Zoho gate:** tables `zoho_budget` and `zoho_limits`. Limits: Collections 60/min, Purchases 30/min
+  (org 90/min); Purchases 800/day (500 routine + 300 essential). Routine calls stop at 85% of the org's daily limit.
+  `core/app/zoho_gate.py` and `purchases/app/zoho_gate.py` must stay identical (a test checks this).
+- **Sync:**
+  - The import resumes page by page from a checkpoint.
+  - Records are upserted only when Zoho's copy is newer, and the detail call is skipped when nothing changed.
+  - `--since` imports newest first.
+  - `remap` rebuilds columns from the stored `raw` JSON with no Zoho calls.
+- **Webhooks:**
+  - A request is accepted if it has the token header or a valid Zoho HMAC signature (`ZOHO_WEBHOOK_SECRETS`).
+  - Events are deduplicated.
+  - The worker waits 60 s for changes to settle, then reads each record once.
+  - Payments and vendor credits also re-read the bills they touch.
+  - A 404 from Zoho marks the record `deleted_in_zoho`.
+  - Retries back off at 1m/5m/30m/2h/6h, then the event is marked `failed`.
+- **Read API:** `/v1/purchases/{module}`, `/{module}/{id}`, `/summary/bills`, `/vendors/{id}/transactions`,
+  `/sync/status`.
+- **Dashboard:**
+  - `src/routes/purchases.$module.tsx` has the Zoho-style list, split view, document card and vendor
+    Overview/Transactions.
+  - The left menu nests the nine pages under Purchases. The arrow opens and closes the list, and the menu
+    collapses to icons with the Purchases pages on hover.
+
+## Done
+
+| PR | What |
+| --- | --- |
+| #145 | Shared Postgres Zoho gate for rgf-core and rgf-purchases |
+| #146-#147 | `purchases/` service, 25 tables, Dokploy compose, DATABASE.md |
+| #149-#152 | Import fixes: clean gate errors, payment terms list key, full-page rule + `remap`, vendor TIN (`cf_tin`) |
+| #153 | Import of purchase documents (read only) |
+| #154 | Read API for the pages (no Zoho calls) |
+| #155 | Zoho Workflow Rule webhooks through the Finance Hub proxy |
+| #156 | Zoho-style pages for all modules, Purchase Receives |
+| #164-#166 | Purchases pages in the left menu, collapsible menu, arrow opens/closes the list |
+
+Live data so far (21 Dec):
+
+- Accounts 455, taxes 6, payment terms 21, currencies 21, items 7,940 (7,907 linked to accounts).
+- Vendors: the first 400 are in, with more pages pending.
+- The Bills webhook works (14 events processed).
+- The Purchases gate is in use.
+- The database is about 42 MB.
+
+## Left (Phase 1), in order
+
+1. **Dokploy settings**
+   - Set `PURCHASES_URL` and `PURCHASES_API_KEY` on the Finance Hub dashboard (the latter must match the service's
+     `SERVICE_API_KEY`).
+   - Add `ZOHO_GATE_URL`, `ZOHO_GATE_SERVICE=core` and `ZOHO_GATE_MINUTE_LIMIT=60` to rgf-core. The gate shows no
+     `svc:core` usage yet.
+2. **Rotate the webhook secret.** It was visible in a screenshot. Put a new 32-character secret in Dokploy
+   `ZOHO_WEBHOOK_SECRETS` and in each Zoho webhook.
+3. **Finish the vendor import:** `python -m app.tools.sync import vendors --by prince`. It resumes from the
+   checkpoint.
+4. **Import the documents.** First run `--max-pages 1` for `purchase_orders` and `bills` and check the field names
+   on the pages. Then run `--since 2026-01-01` for each module. Watch the daily budget, since the import resumes the
+   next day.
+5. **Workflow Rules in Zoho Books** for the remaining modules. Bills is done. Still needed: vendors, purchase
+   orders, purchase receives, expenses, recurring expenses, recurring bills, payments made, vendor credits. See
+   `claude/purchases-zoho-workflow-rules-checklist.md`.
+6. **Purchase Receives scope.** If `purchasereceives` returns 401/403, add the read-only
+   `ZohoInventory.purchasereceives.READ` scope (or the Books equivalent) to the refresh token.
+7. **Scheduled runs (not built yet).**
+   - Nightly catch-up: one `--since <yesterday>` pass per module, at night Manila time, as routine budget.
+   - Weekly deletion check: compare ids to mark `deleted_in_zoho`.
+   - `pur_sync_state.last_weekly_check_at` already exists.
+   - Run both as a Dokploy scheduled job or a worker loop, never more often.
+8. **Backups** for `rgf-purchases-db` (Dokploy backups to S3, or a nightly `pg_dump`). There are none yet.
+9. **UI polish.** Wide tables (Bills) cut off the last column on laptop screens: tighten the columns or let the
+   table scroll sideways. Compare each page with the Zoho screenshots once real documents are imported.
+10. **Accounts team check.** Walk through each page with the team against Zoho and fix the differences.
+
+## Plan after Phase 1 (needs Prince's go-ahead)
+
+- **Phase 2: work in the app.**
+  - Create, approve and receive POs, record bills and track payments in `purchases_db` only, with `source='app'`
+    and an audit log (`pur_audit_log`). Zoho Books stays the untouched read-only copy.
+  - The accounting side (how app documents reach the books) must be decided first. Writing to Zoho is not an
+    option unless Prince reopens it.
+- **Phase 3: logins and roles** for the accounts team: who can create, approve and view.
+- **Later:** PDFs/exports in Zoho's format (bank numbers masked), reports.
+
+## Checks before every commit
+
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 80 tests).
+- Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
+- Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
+  (`purchases-<n>-<topic>`).
