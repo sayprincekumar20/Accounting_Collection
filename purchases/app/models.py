@@ -402,6 +402,8 @@ class SyncState(Base):
     last_modified_seen: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_pull_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_weekly_check_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Where a nightly / weekly run stopped (kind, page, window, ids seen): the next run continues there.
+    sweep_cursor: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     records_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[dt.datetime] = mapped_column(

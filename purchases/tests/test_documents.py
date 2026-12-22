@@ -96,7 +96,8 @@ class FakeZoho:
         if head in DOCS:
             detail_key, id_field, docs = DOCS[head]
             if zid:
-                return ok({detail_key: next(d for d in docs if d[id_field] == zid)})
+                found = next((d for d in docs if d[id_field] == zid), None)
+                return ok({detail_key: found}) if found else httpx.Response(404)
             page = int(req.url.params.get("page", 1))
             if head in (
                 "bills",

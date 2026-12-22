@@ -9,6 +9,7 @@
 """
 
 import datetime as dt
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select, update
@@ -46,6 +47,9 @@ def _links(session: Session, org: str) -> dict[str, dict[str, int]]:
     return out
 
 
+RESERVED = "Zoho budget: the rest of today's Purchases calls are kept for the nightly catch-up"
+
+
 def save_page(
     session: Session,
     client: ZohoBooksClient,
@@ -58,6 +62,7 @@ def save_page(
     errors: list[dict[str, Any]],
     page: int,
     st: SyncState,
+    call_cap: int | None = None,
 ) -> list[str]:
     """Save one listed page. A record already stored at the same or a newer version gets no detail call.
     Returns the Zoho ids on the page (for the weekly deletion check). The caller commits."""
@@ -88,6 +93,8 @@ def save_page(
                 continue
         full = rec
         if spec.detail_key:
+            if call_cap is not None and client.calls >= call_cap:
+                raise ZohoBooksError(RESERVED)
             detail = client.get(f"{spec.path}/{zid}", None, priority).get(spec.detail_key, {})
             full = {**rec, **detail}
         modified = ts(full.get("last_modified_time"))
@@ -110,7 +117,9 @@ def import_module(
     max_pages: int | None = None,
     priority: str = "routine",
     since: dt.date | None = None,
+    call_cap_fn: Callable[[ZohoBooksClient], int | None] | None = None,
 ) -> dict[str, Any]:
+    """call_cap_fn: before each page, the client call count at which to stop (keeps a reserve), or None."""
     spec: Spec = SPECS[module]
     now = dt.datetime.now(dt.UTC)
     st = _state(session, module)
@@ -137,7 +146,10 @@ def import_module(
             pages = iter([(1, records_at(client.get(spec.path, params, priority), spec.list_key))])
         for page, records in pages:
             st = _state(session, module)
-            save_page(session, client, spec, records, org, now, priority, counts, errors, page, st)
+            cap = call_cap_fn(client) if call_cap_fn else None
+            if cap is not None and client.calls >= cap:
+                raise ZohoBooksError(RESERVED)
+            save_page(session, client, spec, records, org, now, priority, counts, errors, page, st, cap)
             st.import_cursor = {"page": page + 1}
             session.commit()  # this page's records and its checkpoint, together
             pages_done += 1

@@ -74,7 +74,7 @@ parent. The ids in `vendor_id`, `item_id`, `account_id` and `tax_id` point to ou
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `pur_sync_state` | module (primary key), import_status (pending / running / done / failed), import_cursor (jsonb: page, last id), last_modified_seen, last_pull_at, last_weekly_check_at, records_total, last_error, updated_at | one row per module, the import resumes from here |
+| `pur_sync_state` | module (primary key), import_status (pending / running / done / failed), import_cursor (jsonb: page, last id), last_modified_seen, last_pull_at, last_weekly_check_at, sweep_cursor (jsonb: where a nightly / weekly run stopped: kind, page, window, ids seen), records_total, last_error, updated_at | one row per module, the import resumes from here; a stopped nightly / weekly run from sweep_cursor |
 | `pur_events` | id, received_at, module, zoho_id, zoho_modified (text, as sent), status (received / processing / done / skipped / failed), attempts, next_attempt_at, processed_at, error, payload (jsonb, the small webhook body only) | unique (module, zoho_id, zoho_modified): duplicates are ignored; index (status, next_attempt_at) |
 | `pur_sync_runs` | id, kind (import / webhook / nightly / weekly / manual), module, started_at, finished_at, status, calls_used, created, updated, unchanged, deleted, errors (jsonb) | one row per run, shown on the Sync status page |
 | `pur_audit_log` | id, at, actor, action, subject_type, subject_id, detail (jsonb), request_id | same shape as rgf-core's `audit_log` |

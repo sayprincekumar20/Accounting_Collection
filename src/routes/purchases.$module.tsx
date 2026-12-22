@@ -8,6 +8,7 @@ import {
   frequency,
   money,
   moduleDef,
+  scheduleNotice,
   statusLabel,
   statusText,
   statusTone,
@@ -17,6 +18,7 @@ import {
   zohoNewLink,
   type Col,
   type ModuleDef,
+  type ScheduleAttention,
 } from "@/lib/purchases-modules";
 
 // Purchases, laid out like Rare Global Food's own Zoho Books Purchases (Prince, 21 Dec: "I want same"): Zoho's left
@@ -96,8 +98,29 @@ function PurchasesPage() {
       title={def.label}
       subtitle="Purchases: read-only copy of Zoho Books, updated when records change in Zoho"
     >
+      <ScheduleBanner />
       <ModuleView key={def.id} def={def} />
     </AppShell>
+  );
+}
+
+/** Shown only when a nightly catch-up or weekly check stopped (Zoho budget used up, or an error). */
+function ScheduleBanner() {
+  const status = useQuery({
+    queryKey: ["purchases", "status"],
+    queryFn: () => load<{ schedule?: { attention?: ScheduleAttention[] } }>({ view: "status" }),
+    staleTime: 300000,
+    retry: false,
+  });
+  const notice = scheduleNotice(status.data?.schedule?.attention);
+  if (!notice) return null;
+  return (
+    <div
+      role="status"
+      className={`mb-4 rounded-lg border px-4 py-2.5 text-sm ${notice.tone === "danger" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-warning/40 bg-warning-soft text-warning-strong"}`}
+    >
+      {notice.text}
+    </div>
   );
 }
 

@@ -18,7 +18,7 @@ import sys
 
 from app.config import get_settings
 from app.db import _session_factory
-from app.gate import get_gate
+from app.gate import get_gate, import_call_cap
 from app.sync.importer import import_module
 from app.sync.specs import DOCUMENT_ORDER, REFERENCE_ORDER, SPECS
 from app.zoho_books import ZohoBooksClient
@@ -88,7 +88,15 @@ def main(argv: list[str] | None = None) -> int:
     with _session_factory()() as session:
         for m in modules:
             result = import_module(
-                session, client, m, s.zoho_org_id, f"cli:{a.by}", a.restart, a.max_pages, since=a.since
+                session,
+                client,
+                m,
+                s.zoho_org_id,
+                f"cli:{a.by}",
+                a.restart,
+                a.max_pages,
+                since=a.since,
+                call_cap_fn=import_call_cap,
             )
             print(json.dumps(result, default=str))
             ok = ok and result["status"] in ("done", "paused")

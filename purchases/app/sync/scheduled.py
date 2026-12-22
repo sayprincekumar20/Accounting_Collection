@@ -8,7 +8,9 @@
   dated in the last DELETION_CHECK_DAYS). Nothing is marked unless the whole list was read, and nothing at all when
   more than 10% (at least 20) would go at once: that looks like a Zoho or filter problem, so it is reported instead.
 
-Neither run touches the initial import's checkpoint. A used-up daily budget stops the night; the next night continues.
+Neither run touches the initial import's checkpoint: each keeps its own (`sweep_cursor`), saved after every page, so a
+run stopped by the daily budget continues from that page the next night. Imports by hand leave the last
+SCHEDULE_RESERVE of the day's Purchases calls to these runs (`app/gate.py: import_call_cap`).
 """
 
 import datetime as dt
@@ -22,6 +24,7 @@ from app import audit
 from app.models import SyncRun, SyncState
 from app.sync.common import day
 from app.sync.importer import _state, records_at, save_page
+from app.sync.single import SINGLE_KEY, refresh_record
 from app.sync.specs import ALL_ORDER, DOCUMENT_ORDER, SPECS
 from app.zoho_books import ZohoBooksClient, ZohoBooksError
 
@@ -38,6 +41,27 @@ def dated(module: str) -> bool:
     return SPECS[module].params.get("sort_column") == "date"
 
 
+RESUME_DAYS = 8  # a stopped run older than this starts again from page 1
+
+
+def _resume_point(st: SyncState, kind: str, window_start: dt.date | None, now: dt.datetime) -> dict[str, Any]:
+    """The saved checkpoint of a stopped run of the same kind, or a fresh one."""
+    cur = st.sweep_cursor or {}
+    started = cur.get("started_at")
+    if cur.get("kind") == kind and started:
+        age = now - dt.datetime.fromisoformat(started)
+        if age <= dt.timedelta(days=RESUME_DAYS):
+            return {**cur, "resumed": True}
+    return {
+        "kind": kind,
+        "page": 1,
+        "window_start": window_start.isoformat() if window_start else None,
+        "seen": [],
+        "started_at": now.isoformat(),
+        "resumed": False,
+    }
+
+
 def sweep(
     session: Session,
     client: ZohoBooksClient,
@@ -48,21 +72,28 @@ def sweep(
     window_start: dt.date | None,
     mark_deleted: bool,
 ) -> dict[str, Any]:
-    """One pass over a module's Zoho list (kind 'nightly' or 'weekly'). Never moves the import checkpoint."""
+    """One pass over a module's Zoho list (kind 'nightly' or 'weekly'). Never moves the import checkpoint; keeps its
+    own (sweep_cursor) after every page, so a run stopped by the daily budget continues there next time."""
     spec = SPECS[module]
     now = dt.datetime.now(dt.UTC)
     run = SyncRun(kind=kind, module=module, status="running")
     session.add(run)
+    point = _resume_point(_state(session, module), kind, window_start, now)
     session.commit()
+    resumed = point.pop("resumed")
+    stop_at = (
+        dt.date.fromisoformat(point["window_start"]) if point["window_start"] and dated(module) else None
+    )
+    keep_seen = mark_deleted
+    seen: set[str] = set(point.get("seen") or [])
     counts = {"created": 0, "updated": 0, "unchanged": 0}
     errors: list[dict[str, Any]] = []
-    seen: set[str] = set()
     calls_before = client.calls
     complete = False
-    stop_at = window_start if dated(module) else None
     try:
         if spec.paged:
-            pages = client.pages(spec.path, spec.list_key, {**spec.params}, "routine")
+            params = {**spec.params, "page": int(point["page"])}
+            pages = client.pages(spec.path, spec.list_key, params, "routine")
         else:
             pages = iter([(1, records_at(client.get(spec.path, {**spec.params}, "routine"), spec.list_key))])
         for page, records in pages:
@@ -70,6 +101,8 @@ def sweep(
             seen.update(
                 save_page(session, client, spec, records, org, now, "routine", counts, errors, page, st)
             )
+            # this page's records and the checkpoint after it, together
+            st.sweep_cursor = {**point, "page": page + 1, "seen": sorted(seen) if keep_seen else []}
             session.commit()
             dates = [d for d in (day(r.get("date")) for r in records) if d]
             if stop_at and dates and max(dates) < stop_at:  # newest first: the rest is older than the window
@@ -81,7 +114,14 @@ def sweep(
 
     deleted = 0
     if mark_deleted and complete and not errors:
-        deleted, problem = _mark_deleted(session, module, org, seen, stop_at)
+        try:
+            deleted, problem = _mark_deleted(session, client, module, org, seen, stop_at, resumed)
+        except (
+            ZohoBooksError
+        ) as exc:  # stopped while confirming: the checkpoint stays, it continues next time
+            session.rollback()
+            complete, problem = False, None
+            errors.append({"error": str(exc)[:300], "budget": str(exc).startswith("Zoho budget")})
         if problem:
             errors.append({"error": problem})
 
@@ -89,6 +129,7 @@ def sweep(
     st.records_total = session.query(spec.model).filter(spec.model.zoho_org_id == org).count()
     if complete:
         st.last_pull_at = now
+        st.sweep_cursor = {}
         if kind == "weekly" and not errors:
             st.last_weekly_check_at = now
     if errors:
@@ -112,16 +153,25 @@ def sweep(
         action=f"purchases.{kind}",
         subject_type="module",
         subject_id=module,
-        detail={**counts, "deleted": deleted, "status": status, "calls": run.calls_used},
+        detail={**counts, "deleted": deleted, "status": status, "calls": run.calls_used, "resumed": resumed},
     )
     session.commit()
     return {"module": module, "kind": kind, "status": status, "calls": run.calls_used, "deleted": deleted,
-            **counts, "errors": errors[:5]}  # fmt: skip
+            "resumed": resumed, **counts, "errors": errors[:5]}  # fmt: skip
 
 
 def _mark_deleted(
-    session: Session, module: str, org: str, seen: set[str], since: dt.date | None
+    session: Session,
+    client: ZohoBooksClient,
+    module: str,
+    org: str,
+    seen: set[str],
+    since: dt.date | None,
+    resumed: bool,
 ) -> tuple[int, str | None]:
+    """Mark stored records that were not in Zoho's list. Each one is first read on its own from Zoho (records can move
+    between pages while a list is read, above all across a resumed run): only an answer that it does not exist marks
+    it. Settings lists Zoho has no single read for are only marked from a list read in one go."""
     model = SPECS[module].model
     scope = [model.zoho_org_id == org, model.deleted_in_zoho.is_(False), model.zoho_id.is_not(None)]
     if since is not None:
@@ -135,6 +185,15 @@ def _mark_deleted(
             f"{len(missing)} of {len(stored)} stored records are not in Zoho's list: not marked as deleted "
             "(check by hand)"
         )
+    if module in SINGLE_KEY:
+        gone = 0
+        for zid in sorted(missing):
+            state, _ = refresh_record(session, client, module, zid, org, priority="routine")
+            gone += state == "deleted"
+            session.commit()
+        return gone, None
+    if resumed:
+        return 0, None  # no single read for this list: a resumed run cannot prove a record is gone
     session.execute(
         update(model)
         .where(*scope, model.zoho_id.in_(missing))

@@ -348,3 +348,48 @@ export function zohoLink(def: ModuleDef, zohoId: string | null | undefined): str
 
 /** Zoho's own "New" form for this module (records are still created in Zoho). */
 export const zohoNewLink = (def: ModuleDef) => `${ZOHO_APP}/${def.zohoPath}/new`;
+
+/** A scheduled run (nightly catch-up / weekly check) that stopped, as the Purchases service reports it. */
+export interface ScheduleAttention {
+  module: string;
+  kind: "nightly" | "weekly";
+  status: "paused" | "failed";
+  budget: boolean;
+  error?: string | null;
+}
+
+const OTHER_LABELS: Record<string, string> = {
+  items: "Items",
+  accounts: "Chart of Accounts",
+  taxes: "Taxes",
+  payment_terms: "Payment Terms",
+  currencies: "Currencies",
+};
+
+function moduleName(id: string): string {
+  return PURCHASE_MODULES.find((m) => m.id === id)?.label ?? OTHER_LABELS[id] ?? id;
+}
+
+/** The banner text for stopped scheduled runs, or null when there is nothing to say. Pure: unit-tested. */
+export function scheduleNotice(
+  attention: ScheduleAttention[] | null | undefined,
+): { tone: "warning" | "danger"; text: string } | null {
+  if (!attention?.length) return null;
+  const paused = attention.filter((a) => a.status === "paused" || a.budget);
+  const failed = attention.filter((a) => !(a.status === "paused" || a.budget));
+  const names = (xs: ScheduleAttention[]) => xs.map((a) => moduleName(a.module)).join(", ");
+  const parts: string[] = [];
+  if (paused.length) {
+    parts.push(
+      `Zoho catch-up paused for ${names(paused)}: today's Zoho budget was used up. It continues tonight from where it stopped.`,
+    );
+  }
+  if (failed.length) {
+    const reason = failed[0]?.error;
+    const first = reason ? ` (${reason})` : "";
+    parts.push(
+      `Zoho catch-up failed for ${names(failed)}${first}. It tries again tonight; webhooks still keep records up to date.`,
+    );
+  }
+  return { tone: failed.length ? "danger" : "warning", text: parts.join(" ") };
+}

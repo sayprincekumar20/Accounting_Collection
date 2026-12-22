@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  scheduleNotice,
   frequency,
   money,
   moduleDef,
@@ -186,5 +187,36 @@ describe("formats, as Zoho shows them", () => {
     expect(zohoNewLink(moduleDef("purchase_receives")!)).toBe(
       "https://balances.rareglobalfood.com/app#/purchasereceives/new",
     );
+  });
+});
+
+describe("scheduleNotice", () => {
+  it("says nothing when no scheduled run stopped", () => {
+    expect(scheduleNotice([])).toBeNull();
+    expect(scheduleNotice(undefined)).toBeNull();
+  });
+
+  it("names the modules paused by the Zoho budget, in Zoho's words, and says it continues tonight", () => {
+    const n = scheduleNotice([
+      { module: "bills", kind: "nightly", status: "paused", budget: true },
+      { module: "vendor_payments", kind: "nightly", status: "paused", budget: true },
+    ]);
+    expect(n?.tone).toBe("warning");
+    expect(n?.text).toContain("paused for Bills, Payments Made");
+    expect(n?.text).toContain("continues tonight from where it stopped");
+  });
+
+  it("shows a failure in red with its reason", () => {
+    const n = scheduleNotice([
+      {
+        module: "items",
+        kind: "weekly",
+        status: "failed",
+        budget: false,
+        error: "Zoho answered 500 for items",
+      },
+    ]);
+    expect(n?.tone).toBe("danger");
+    expect(n?.text).toContain("failed for Items (Zoho answered 500 for items)");
   });
 });
