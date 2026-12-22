@@ -1,7 +1,9 @@
 """Zoho Books Workflow Rule webhooks, relayed untouched by the Finance Hub (/v1/webhooks/zoho-books).
 
-The webhook is only a signal: it is stored in the queue (pur_events) and answered at once. The record itself is read
-fresh from Zoho later by the events worker, so nothing in the webhook body is ever saved as business data.
+The webhook is stored in the queue (pur_events) and answered at once. When Zoho sends the whole record (the Workflow
+Rule's Default Payload: the same fields as the API's answer, lines included), the events worker saves that record and
+makes no Zoho call (Prince, 22 Dec 2026: Workflow Rules first, fewer API calls). A small or partial body is only a
+signal: the record is then read from Zoho. Only authenticated webhooks are ever stored (token or signature below).
 
 Accepted when EITHER
 - header `x-purchases-webhook-token` equals one of ZOHO_WEBHOOK_SECRETS (set as a custom header on the webhook), or
@@ -25,13 +27,14 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.sync.common import scrub
 from app.sync.events import enqueue
-from app.sync.single import SINGLE_KEY
+from app.sync.single import SINGLE_KEY, full_record
 from app.sync.specs import SPECS
 
 router = APIRouter(prefix="/v1/purchases/webhooks", tags=["webhooks"])
 ID = re.compile(r"^[0-9A-Za-z_-]{1,40}$")
-MAX_BODY = 64_000
+MAX_BODY = 2_000_000  # a bill with many lines is large; the Finance Hub also forwards up to 2 MB
 PER_MINUTE = 300
 
 
@@ -116,8 +119,7 @@ async def zoho_books(
     module = str(params.get("module") or "").strip()
     if module not in SINGLE_KEY:
         raise HTTPException(status_code=422, detail=f"unknown module: {module[:40]}")
-    # Small body {module, id, modified}, or Zoho's "Default Payload" (the whole record, e.g. {"bill": {...}}): only
-    # the id and the modified time are taken from it, the record itself is read fresh from Zoho later.
+    # Small body {module, id, modified}, or Zoho's "Default Payload" (the whole record, e.g. {"bill": {...}}).
     id_field = SPECS[module].id_field
     nested = params.get(SINGLE_KEY[module]) if isinstance(params.get(SINGLE_KEY[module]), dict) else {}
     if (
@@ -130,6 +132,9 @@ async def zoho_books(
     ).strip()[:40]
     if not ID.match(zoho_id):
         raise HTTPException(status_code=422, detail="id is missing or invalid")
-    new = enqueue(session, module, zoho_id, modified, {"module": module, "id": zoho_id, "modified": modified})
+    payload: dict[str, Any] = {"module": module, "id": zoho_id, "modified": modified}
+    if full_record(module, zoho_id, nested):
+        payload["record"] = scrub(nested)  # bank and card numbers masked before anything is stored
+    new = enqueue(session, module, zoho_id, modified, payload)
     session.commit()
     return {"accepted": True, "duplicate": not new}

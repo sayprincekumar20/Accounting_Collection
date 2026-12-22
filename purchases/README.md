@@ -53,8 +53,10 @@ bills, then payments made and vendor credits (they point to bills); `remap` fixe
 ## Webhooks from Zoho Books (Workflow Rules)
 
 Zoho calls `https://accounting.rareglobalfood.com/v1/webhooks/zoho-books?module=<module>`; the Finance Hub passes it
-to this service (`PURCHASES_URL` on the dashboard). The webhook is only a signal: it is queued and answered at once,
-and the worker reads the record fresh from Zoho (essential budget) about a minute later.
+to this service (`PURCHASES_URL` on the dashboard). It is queued and answered at once; about a minute later the worker
+saves it. With Zoho's **Default Payload** (the whole record, lines included: use it on every rule) the record is saved
+as Zoho sent it, with **no Zoho API call**. A small or partial body is only a signal: the record is then read from
+Zoho (one call, essential budget). Payments and vendor credits still re-read the bills they touch. Bodies up to 2 MB.
 
 Settings here: `ZOHO_WEBHOOK_SECRETS` (one or two comma-separated secrets, letters and digits, 12-50 characters) and
 `EVENTS_WORKER_ENABLED=true`. On the dashboard: `PURCHASES_URL=http://rgf-purchases-prod-api:8000`.
