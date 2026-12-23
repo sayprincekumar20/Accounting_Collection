@@ -175,3 +175,40 @@ def test_details_show_branch_approval_custom_fields_and_line_warehouse(client, d
     assert r["custom_fields"] == [{"label": "Check Issued", "value": "true"}]
     assert r["delivery_address"] == ["Governors Drive", "Carmona", "Philippines"]
     assert body["lines"][0]["sku"] == "RGF-B062" and body["lines"][0]["warehouse_name"] == "Mets Cold Storage"
+
+
+def test_detail_extras_read_attachments_history_and_withholding_from_zohos_record():
+    """Shaped like a real bill from Rare Global Food's Zoho Books (22 Dec 2026), shortened."""
+    import datetime as dt
+    import types
+
+    from app.api.zoho_view import detail_extras
+
+    raw = {
+        "created_time": "2026-11-23T11:36:21+0800",
+        "submitted_date": "2026-11-23",
+        "approval_path": [{"name": "RECHEL DEMEGILLO", "status": "approved", "approved_date": "2026-11-26",
+                           "email": "ap@example.com", "photo_url": "https://x/photo"}],
+        "approvers": [{"approver_name": "RECHEL DEMEGILLO", "status": "approved", "approver_email": "ap@example.com"}],
+        "last_modified_time": "2026-12-22T10:12:41+0800",
+        "documents": [{"file_name": "106647.jpg", "file_type": "jpg", "file_size_formatted": "1.6 MB",
+                       "uploaded_on": "23 Nov 2026 11:36 AM", "document_id": "D1"}],
+        "tds_summary": [{"tds_name": "Service", "tds_percentage": 2, "tds_amount": 71.88}],
+    }  # fmt: skip
+    row = types.SimpleNamespace(raw=raw, due_date=dt.date(2026, 12, 20), balance=1, status="overdue",
+                                vendor_id=None, date=dt.date(2026, 11, 20))  # fmt: skip
+    x = detail_extras("bills", row)
+    assert [e["what"] for e in x["history"]] == [
+        "Created", "Submitted for approval", "Approved", "Last changed in Zoho"
+    ]  # fmt: skip
+    assert x["history"][2]["by"] == "RECHEL DEMEGILLO" and x["approved_by"] == "RECHEL DEMEGILLO"
+    assert x["attachments"] == [
+        {
+            "file_name": "106647.jpg",
+            "file_type": "jpg",
+            "size": "1.6 MB",
+            "uploaded_on": "23 Nov 2026 11:36 AM",
+        }
+    ]
+    assert x["withholding"] == [{"name": "Service", "percentage": 2, "amount": 71.88}]
+    assert "@" not in str(x) and "photo" not in str(x)  # no emails or photos

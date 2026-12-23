@@ -4,7 +4,7 @@ Read this before working on Purchases. It records what is built, what is left an
 Repository-wide rules are in `/AGENTS.md`, and how to run the service is in `purchases/README.md`. The full design
 (spec v4) is the project doc `claude/purchases-module-design.md`.
 
-Last updated: 23 Dec 2026 (after PR #174).
+Last updated: 23 Dec 2026 (after PR #175).
 
 ## Goal
 
@@ -94,6 +94,7 @@ Finance Hub pages /purchases/<module> ──> /api/purchases (dashboard) ──>
 | #171 | Purchases > Sync status page in the Finance Hub: records per module, import progress, today's Zoho calls per service, webhooks saved vs read, nightly/weekly runs, recent runs |
 | #172-#173 | Sync status says "not connected" instead of crashing; Zoho's URL check when saving a webhook is answered OK (GET/HEAD at the Finance Hub, a test POST naming no record at the service: nothing stored); the Finance Hub forwards Purchases webhooks up to 2 MB (was 64 KB) |
 | #174 | The last 150 of the day's Purchases calls (`WEBHOOK_RESERVE`) are kept for webhooks: imports and the nightly / weekly runs stop before them (23 Dec: the first nightly run imported 600 vendors and used all 800 by morning) |
+| #175 | Zoho's list Export (CSV of the current view, no Zoho calls); on a record: PDF / Print of the document only, Attachments (names and sizes; files open in Zoho), History (created, submitted, approvals, last change; names only), withholding tax under the totals |
 
 Live data so far (21 Dec):
 
@@ -144,7 +145,7 @@ Live data so far (21 Dec):
 
 ## Checks before every commit
 
-- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 101 tests).
+- Purchases: `cd purchases && ruff check . && ruff format --check . && python -m pytest` (needs Postgres; 102 tests).
 - Dashboard: `npm run lint && npm run typecheck && npm test && npm run build`.
 - Commit as `prince kumar <142137873+sayprincekumar20@users.noreply.github.com>`, one branch and PR per step
   (`purchases-<n>-<topic>`).

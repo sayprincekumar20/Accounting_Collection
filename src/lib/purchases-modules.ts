@@ -393,3 +393,41 @@ export function scheduleNotice(
   }
   return { tone: failed.length ? "danger" : "warning", text: parts.join(" ") };
 }
+
+/** One cell of a list as plain text for a CSV export: amounts as plain numbers (no symbol), dates as 2026-11-20. */
+export function csvValue(col: Col, row: Record<string, unknown>): string {
+  const v = row[col.key];
+  const s = v === null || v === undefined ? "" : String(v);
+  switch (col.kind) {
+    case "money":
+    case "number": {
+      if (s === "") return "";
+      const n = Number(s);
+      return Number.isFinite(n) ? n.toFixed(2) : "";
+    }
+    case "date":
+      return /^\d{4}-\d{2}-\d{2}/.exec(s)?.[0] ?? "";
+    case "status":
+      return statusText(s, typeof row["overdue_days"] === "number" ? row["overdue_days"] : null);
+    case "dot":
+      return v ? "Yes" : "No";
+    default:
+      if (col.key === "recurrence_frequency")
+        return frequency(Number(row["repeat_every"]) || null, s);
+      return s;
+  }
+}
+
+function csvCell(text: string, kind: ColKind | undefined): string {
+  // A text cell starting with = + - @ would run as a formula in Excel: keep it as text.
+  const safe = kind !== "money" && kind !== "number" && /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The list as CSV with Zoho's column names, ready for Excel (with a byte-order mark so ₱ and ñ show). */
+export function listCsv(def: ModuleDef, rows: Record<string, unknown>[]): string {
+  const cols = def.cols;
+  const lines = [cols.map((c) => csvCell(c.label, "text")).join(",")];
+  for (const r of rows) lines.push(cols.map((c) => csvCell(csvValue(c, r), c.kind)).join(","));
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
