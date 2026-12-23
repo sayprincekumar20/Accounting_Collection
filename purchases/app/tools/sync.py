@@ -18,7 +18,7 @@ import sys
 
 from app.config import get_settings
 from app.db import _session_factory
-from app.gate import get_gate, import_call_cap
+from app.gate import get_gate, import_call_cap, sweep_call_cap
 from app.sync.importer import import_module
 from app.sync.specs import DOCUMENT_ORDER, REFERENCE_ORDER, SPECS
 from app.zoho_books import ZohoBooksClient
@@ -79,7 +79,9 @@ def main(argv: list[str] | None = None) -> int:
         days = s.catchup_days if a.cmd == "nightly" else s.deletion_check_days
         kw = {"modules": (a.module,)} if a.module else {}
         with _session_factory()() as session:
-            results = fn(session, client, s.zoho_org_id, f"cli:{a.by}", days, **kw)
+            results = fn(
+                session, client, s.zoho_org_id, f"cli:{a.by}", days, call_cap_fn=sweep_call_cap, **kw
+            )
         for r in results:
             print(json.dumps(r, default=str))
         return 0 if all(r["status"] in ("done", "paused") for r in results) else 1

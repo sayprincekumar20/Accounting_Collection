@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import _session_factory
-from app.gate import get_gate
+from app.gate import get_gate, sweep_call_cap
 from app.sync.events import process_due
 from app.zoho_books import ZohoBooksClient, ZohoBooksError
 
@@ -79,7 +79,7 @@ def run_schedule_once(now: dt.datetime | None = None) -> list[dict] | None:
                     continue
                 days = s.deletion_check_days if kind == "weekly" else s.catchup_days
                 fn = scheduled.weekly if kind == "weekly" else scheduled.nightly
-                results = fn(session, client, s.zoho_org_id, "schedule", days, tuple(modules))
+                results = fn(session, client, s.zoho_org_id, "schedule", days, tuple(modules), sweep_call_cap)
                 for r in results:
                     _tried.add((kind, r["module"], tonight))
                     if r["status"] == "paused":
