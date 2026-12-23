@@ -72,7 +72,11 @@ def detail_extras(module: str, row: Any) -> dict[str, Any]:
     raw = row.raw or {}
     out = list_extras(module, row)
     out["submitted_by"] = first(raw, "submitted_by_name", "submitter_name", "submitted_by")
-    out["approved_by"] = first(raw, "approver_name", "approved_by_name", "approved_by")
+    out["approved_by"] = first(raw, "approver_name", "approved_by_name", "approved_by") or ", ".join(
+        str(a.get("approver_name"))
+        for a in raw.get("approvers") or []
+        if isinstance(a, dict) and a.get("status") == "approved" and a.get("approver_name")
+    )
     out["payment_terms_label"] = first(raw, "payment_terms_label")
     out["custom_fields"] = [
         {"label": cf.get("label"), "value": cf.get("value_formatted") or cf.get("value")}
@@ -88,6 +92,14 @@ def detail_extras(module: str, row: Any) -> dict[str, Any]:
     out["delivery_address"] = _addr(first(raw, "delivery_address", "shipping_address"))
     out["order_number"] = first(raw, "reference_number", "purchaseorder_number")
     out["shipment_method"] = first(raw, "ship_via", "shipment_method")
+    out["attachments"] = attachments(raw)
+    out["history"] = history(raw)
+    out["withholding"] = [
+        {"name": t.get("tds_name"), "percentage": t.get("tds_percentage"), "amount": t.get("tds_amount")}
+        for t in raw.get("tds_summary") or []
+        if isinstance(t, dict) and t.get("tds_amount") not in (None, "", 0)
+    ]
+    out["discount_total"] = raw.get("discount_total") or None
     if module == "expenses":
         out["employee"] = first(raw, "employee_name", "user_name")
         out["report_name"] = first(raw, "report_name")
@@ -119,3 +131,46 @@ def line_extras(parent_raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
                 if v not in (None, "")
             }
     return out
+
+
+def attachments(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """The files attached in Zoho (name, type, size, when). The files themselves stay in Zoho."""
+    out = []
+    for d in raw.get("documents") or []:
+        if isinstance(d, dict) and d.get("file_name"):
+            out.append(
+                {
+                    "file_name": d.get("file_name"),
+                    "file_type": d.get("file_type"),
+                    "size": d.get("file_size_formatted"),
+                    "uploaded_on": d.get("uploaded_on"),
+                }
+            )
+    return out
+
+
+def history(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """What Zoho's record tells about its life: created, submitted, each approval, last changed. Names only (no
+    emails or photos). Oldest first."""
+    events: list[dict[str, Any]] = []
+
+    def add(when: Any, what: str, who: Any = None) -> None:
+        if when:
+            events.append({"at": str(when), "what": what, "by": who or None})
+
+    add(raw.get("created_time"), "Created", first(raw, "created_by_name"))
+    add(raw.get("submitted_date"), "Submitted for approval", first(raw, "submitted_by_name", "submitted_by"))
+    for level in raw.get("approval_path") or []:
+        if not isinstance(level, dict):
+            continue
+        status = str(level.get("status") or "")
+        if status in ("approved", "rejected"):
+            add(
+                level.get("approved_date"),
+                "Approved" if status == "approved" else "Rejected",
+                level.get("name"),
+            )
+    add(raw.get("last_modified_time"), "Last changed in Zoho", first(raw, "last_modified_by_name"))
+    return sorted(
+        events, key=lambda e: e["at"][:10]
+    )  # by day; same day keeps Zoho's order (created, submitted, ...)

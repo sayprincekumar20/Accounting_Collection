@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  listCsv,
   scheduleNotice,
   frequency,
   money,
@@ -218,5 +219,39 @@ describe("scheduleNotice", () => {
     ]);
     expect(n?.tone).toBe("danger");
     expect(n?.text).toContain("failed for Items (Zoho answered 500 for items)");
+  });
+});
+
+describe("listCsv", () => {
+  const bills = moduleDef("bills")!;
+  it("has Zoho's column names and plain values Excel can read", () => {
+    const csv = listCsv(bills, [
+      {
+        date: "2026-11-20",
+        bill_number: "106647-A",
+        vendor_name: 'Redgold "Forwarder", Inc.',
+        status: "overdue",
+        overdue_days: 3,
+        due_date: "2026-12-20",
+        total: "3953.51",
+        balance: "3953.51",
+        branch_name: "Rare Global Food Trading Corp.",
+      },
+    ]);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    const [head, row] = csv.slice(1).split("\r\n");
+    expect(head).toBe(bills.cols.map((c) => c.label).join(","));
+    expect(row).toContain("2026-11-20");
+    expect(row).toContain('"Redgold ""Forwarder"", Inc."');
+    expect(row).toContain("Overdue by 3 days");
+    expect(row).toContain("3953.51");
+    expect(row).not.toContain("PHP");
+  });
+
+  it("keeps a text cell that looks like a formula as text", () => {
+    const vendors = moduleDef("vendors")!;
+    const col = vendors.cols.find((c) => !c.kind || c.kind === "text" || c.kind === "link")!;
+    const csv = listCsv(vendors, [{ [col.key]: "=HYPERLINK(1)" }]);
+    expect(csv).toContain("'=HYPERLINK(1)");
   });
 });

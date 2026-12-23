@@ -1,12 +1,22 @@
 import { useState, type ReactNode } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Plus, RefreshCw, X } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  ExternalLink,
+  Paperclip,
+  Plus,
+  Printer,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import {
   frequency,
   money,
+  listCsv,
   moduleDef,
   scheduleNotice,
   statusLabel,
@@ -241,6 +251,9 @@ function ModuleView({ def }: { def: ModuleDef }) {
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-2">
+      {openId === null ? (
+        <ExportButton def={def} filters={{ status, q: search, sort }} total={total} />
+      ) : null}
       <button
         type="button"
         onClick={() => list.refetch()}
@@ -362,6 +375,72 @@ function ModuleView({ def }: { def: ModuleDef }) {
 }
 
 /** Zoho's column widths: dates, numbers and amounts on one line; names wrap at about two lines. */
+const EXPORT_MAX = 10_000;
+
+/** Zoho's Export: the whole list as it is filtered and sorted now, from the Finance Hub's copy (no Zoho calls). */
+function ExportButton({
+  def,
+  filters,
+  total,
+}: {
+  def: ModuleDef;
+  filters: { status: string; q: string; sort: string };
+  total: number;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const rows: Rec[] = [];
+      for (let page = 1; rows.length < Math.min(total, EXPORT_MAX); page++) {
+        const params: Record<string, string> = {
+          view: "list",
+          module: def.id,
+          page: String(page),
+          per_page: "200",
+        };
+        if (filters.status) params["status"] = filters.status;
+        if (filters.q) params["q"] = filters.q;
+        if (filters.sort) params["sort"] = filters.sort;
+        const got = (await load<ListAnswer>(params)).items ?? [];
+        rows.push(...got);
+        if (got.length < 200) break;
+      }
+      const blob = new Blob([listCsv(def, rows.slice(0, EXPORT_MAX))], {
+        type: "text/csv;charset=utf-8",
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${def.label} ${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={run}
+      disabled={busy || total === 0}
+      title={
+        error ??
+        (total > EXPORT_MAX
+          ? `Exports the first ${EXPORT_MAX.toLocaleString()} rows of this list`
+          : "Export this list as CSV (opens in Excel)")
+      }
+      className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50 ${error ? "border-destructive text-destructive" : "border-border"}`}
+    >
+      <Download className="h-3.5 w-3.5" />
+      {busy ? "Exporting…" : error ? "Export failed" : "Export"}
+    </button>
+  );
+}
+
 function cellWidth(c: Col): string {
   if (c.kind === "money" || c.kind === "number") return "whitespace-nowrap text-right";
   if (c.kind === "date") return "whitespace-nowrap";
@@ -515,7 +594,18 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
           ) : null}
           <h2 className="truncate text-xl font-semibold">{title}</h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 print:hidden">
+          {d ? (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              title="PDF / Print"
+              aria-label="PDF / Print"
+              className="rounded-md border border-border p-1.5 hover:bg-muted"
+            >
+              <Printer className="h-4 w-4" />
+            </button>
+          ) : null}
           {link ? (
             <a
               href={link}
@@ -543,7 +633,8 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
         </p>
       ) : null}
       {d ? (
-        <div className="max-h-[78vh] space-y-4 overflow-y-auto bg-muted/20 p-5">
+        <div className="pur-print max-h-[78vh] space-y-4 overflow-y-auto bg-muted/20 p-5">
+          <style>{PRINT_CSS}</style>
           {def.id === "vendors" ? (
             <VendorBody d={d} />
           ) : def.id === "expenses" ? (
@@ -551,6 +642,10 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
           ) : (
             <DocumentBody def={def} d={d} />
           )}
+          <div className="space-y-4 print:hidden">
+            <Attachments r={r} link={link} />
+            <History r={r} />
+          </div>
           <p className="text-[11px] text-muted-foreground">
             Copy of Zoho Books{d.synced_at ? `, synced ${zDate(d.synced_at)}` : ""}. Changes are
             made in Zoho.
@@ -559,6 +654,84 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
         </div>
       ) : null}
     </section>
+  );
+}
+
+// PDF / Print prints only the record (the document card), as Zoho's PDF view does.
+const PRINT_CSS = `@media print {
+  body * { visibility: hidden !important; }
+  .pur-print, .pur-print * { visibility: visible !important; }
+  .pur-print { position: absolute; inset: 0 auto auto 0; width: 100%; max-height: none !important;
+    overflow: visible !important; background: white !important; padding: 0 !important; }
+}`;
+
+interface Attachment {
+  file_name: string;
+  file_type?: string | null;
+  size?: string | null;
+  uploaded_on?: string | null;
+}
+interface HistoryEvent {
+  at: string;
+  what: string;
+  by?: string | null;
+}
+
+/** Zoho's attachments (paperclip): names and sizes here; the files open in Zoho. */
+function Attachments({ r, link }: { r: Rec; link: string | null }) {
+  const files = (Array.isArray(r["attachments"]) ? r["attachments"] : []) as Attachment[];
+  if (!files.length) return null;
+  return (
+    <Collapse title="Attachments" count={files.length}>
+      <ul className="divide-y divide-border text-sm">
+        {files.map((f, i) => (
+          <li key={`${f.file_name}-${i}`} className="flex items-center gap-2 py-1.5">
+            <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{f.file_name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {[f.size, f.uploaded_on].filter(Boolean).join(" · ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {link ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          To view or download a file,{" "}
+          <a href={link} target="_blank" rel="noreferrer" className={LINK}>
+            open the record in Zoho
+          </a>
+          .
+        </p>
+      ) : null}
+    </Collapse>
+  );
+}
+
+function when(at: string): string {
+  const date = zDate(at);
+  const time = /T(\d{2}):(\d{2})/.exec(at);
+  if (!time) return date;
+  const h = Number(time[1]);
+  return `${date}, ${h % 12 === 0 ? 12 : h % 12}:${time[2]} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** Zoho's history, from the record itself: created, submitted, approvals, last change. */
+function History({ r }: { r: Rec }) {
+  const events = (Array.isArray(r["history"]) ? r["history"] : []) as HistoryEvent[];
+  if (!events.length) return null;
+  return (
+    <Collapse title="History" count={events.length}>
+      <ol className="space-y-2 border-l border-border pl-4 text-sm">
+        {events.map((e, i) => (
+          <li key={`${e.at}-${i}`} className="relative">
+            <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-[#2b6cd5]" />
+            <span className="font-medium">{e.what}</span>
+            {e.by ? <span className="text-muted-foreground"> by {e.by}</span> : null}
+            <span className="block text-xs text-muted-foreground">{when(e.at)}</span>
+          </li>
+        ))}
+      </ol>
+    </Collapse>
   );
 }
 
@@ -660,6 +833,11 @@ function DocumentBody({ def, d }: { def: ModuleDef; d: Detail }) {
   const r = d.record;
   const sym = str(r["currency_symbol"]) || null;
   const m = (v: unknown) => money(str(v), sym);
+  const withholding = (Array.isArray(r["withholding"]) ? r["withholding"] : []) as {
+    name: string;
+    percentage?: number | null;
+    amount: number;
+  }[];
   const customFields = (Array.isArray(r["custom_fields"]) ? r["custom_fields"] : []) as {
     label: string;
     value: unknown;
@@ -847,6 +1025,21 @@ function DocumentBody({ def, d }: { def: ModuleDef; d: Detail }) {
                   <span>{m(v)}</span>
                 </div>
               ))}
+          </div>
+        ) : null}
+
+        {withholding.length ? (
+          <div className="ml-auto mt-3 w-full max-w-xs rounded-md bg-muted/40 px-3 py-2 text-sm">
+            <p className="text-xs uppercase text-muted-foreground">Withholding tax</p>
+            {withholding.map((t, i) => (
+              <div key={i} className="flex justify-between">
+                <span>
+                  {t.name}
+                  {t.percentage ? ` (${t.percentage}%)` : ""}
+                </span>
+                <span>{m(t.amount)}</span>
+              </div>
+            ))}
           </div>
         ) : null}
 
