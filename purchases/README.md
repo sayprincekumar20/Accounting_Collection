@@ -80,8 +80,9 @@ budget stops the night and the next night continues. Neither touches the import 
 
 If a run is stopped by the daily budget, it keeps its own checkpoint (`sweep_cursor`) and the next night continues
 from that page. Before the weekly check marks a record deleted, it reads that record on its own: only "does not
-exist" marks it. Imports by hand stop when only `SCHEDULE_RESERVE` (150) of today's Purchases calls
-(`ZOHO_GATE_DAY_LIMIT`) are left, so the catch-up always has budget. A stopped run shows as a banner on the
+exist" marks it. The last `WEBHOOK_RESERVE` (150) of today's Purchases calls
+(`ZOHO_GATE_DAY_LIMIT`) are only for webhooks: imports and the nightly / weekly runs stop before them. Imports by hand
+also leave `SCHEDULE_RESERVE` (150) for the catch-up, so they stop at 500 of 800. A stopped run shows as a banner on the
 Finance Hub's Purchases pages (`schedule.attention` in the sync status).
 
 By hand: `python -m app.tools.sync nightly --by NAME [--module bills]` and

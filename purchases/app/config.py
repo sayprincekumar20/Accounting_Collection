@@ -36,10 +36,12 @@ class Settings(BaseSettings):
     nightly_hour: int = 2  # Manila hour the night window starts (runs only start between this hour and +4 h)
     weekly_day: int = 6  # Manila weekday of the weekly check: 0 = Monday ... 6 = Sunday
     catchup_days: int = 45  # nightly: dated documents back to this many days
-    deletion_check_days: int = 365
-    # Imports by hand stop when only this many of today's Purchases calls (ZOHO_GATE_DAY_LIMIT) are left, so the
-    # nightly catch-up always has budget. Applies while SCHEDULE_ENABLED is on.
-    schedule_reserve: int = 150  # weekly: dated documents checked for deletion back to this many days
+    deletion_check_days: int = 365  # weekly: dated documents checked for deletion back to this many days
+    # The last WEBHOOK_RESERVE of today's Purchases calls (ZOHO_GATE_DAY_LIMIT) are only for webhooks: imports and the
+    # nightly / weekly runs stop before them (Prince, 23 Dec 2026: the nightly run had used all 800 by morning).
+    webhook_reserve: int = 150
+    # Imports by hand also leave SCHEDULE_RESERVE for the nightly catch-up, while SCHEDULE_ENABLED is on.
+    schedule_reserve: int = 150
 
 
 @lru_cache

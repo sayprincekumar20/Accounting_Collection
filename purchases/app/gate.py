@@ -21,13 +21,25 @@ def get_gate() -> SharedGate:
     )
 
 
-def import_call_cap(client) -> int | None:
-    """For imports by hand: the client's call count at which to stop, so the last SCHEDULE_RESERVE of today's
-    Purchases calls stay free for the nightly catch-up. None when there is nothing to keep (schedule off, no day
-    limit)."""
+def routine_call_cap(client, keep: int) -> int | None:
+    """The client's call count at which routine work stops, so the last `keep` of today's Purchases calls stay free.
+    None without a day limit (ZOHO_GATE_DAY_LIMIT)."""
     s = get_settings()
-    if not s.schedule_enabled or s.schedule_reserve <= 0 or s.zoho_gate_day_limit <= 0:
+    if s.zoho_gate_day_limit <= 0 or keep <= 0:
         return None
     gate = get_gate()
     used = next((u.day for u in gate.usage() if u.scope == gate.svc), 0)
-    return client.calls + max(0, s.zoho_gate_day_limit - s.schedule_reserve - used)
+    return client.calls + max(0, s.zoho_gate_day_limit - keep - used)
+
+
+def import_call_cap(client) -> int | None:
+    """Imports by hand: leave WEBHOOK_RESERVE for webhooks and, while the schedule is on, SCHEDULE_RESERVE for the
+    nightly catch-up."""
+    s = get_settings()
+    keep = s.webhook_reserve + (s.schedule_reserve if s.schedule_enabled else 0)
+    return routine_call_cap(client, keep)
+
+
+def sweep_call_cap(client) -> int | None:
+    """Nightly / weekly runs: leave WEBHOOK_RESERVE for webhooks."""
+    return routine_call_cap(client, get_settings().webhook_reserve)

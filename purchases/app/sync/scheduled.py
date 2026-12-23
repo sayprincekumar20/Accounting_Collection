@@ -10,11 +10,13 @@
 
 Neither run touches the initial import's checkpoint: each keeps its own (`sweep_cursor`), saved after every page, so a
 run stopped by the daily budget continues from that page the next night. Imports by hand leave the last
-SCHEDULE_RESERVE of the day's Purchases calls to these runs (`app/gate.py: import_call_cap`).
+SCHEDULE_RESERVE of the day's Purchases calls to these runs (`app/gate.py: import_call_cap`), and these runs leave the
+last WEBHOOK_RESERVE to webhooks (`sweep_call_cap`).
 """
 
 import datetime as dt
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select, update
@@ -41,6 +43,7 @@ def dated(module: str) -> bool:
     return SPECS[module].params.get("sort_column") == "date"
 
 
+KEPT_FOR_WEBHOOKS = "Zoho budget: the last of today's Purchases calls are kept for webhooks"
 RESUME_DAYS = 8  # a stopped run older than this starts again from page 1
 
 
@@ -71,6 +74,7 @@ def sweep(
     kind: str,
     window_start: dt.date | None,
     mark_deleted: bool,
+    call_cap_fn: Callable[[ZohoBooksClient], int | None] | None = None,
 ) -> dict[str, Any]:
     """One pass over a module's Zoho list (kind 'nightly' or 'weekly'). Never moves the import checkpoint; keeps its
     own (sweep_cursor) after every page, so a run stopped by the daily budget continues there next time."""
@@ -98,8 +102,11 @@ def sweep(
             pages = iter([(1, records_at(client.get(spec.path, {**spec.params}, "routine"), spec.list_key))])
         for page, records in pages:
             st = _state(session, module)
+            cap = call_cap_fn(client) if call_cap_fn else None
+            if cap is not None and client.calls >= cap:
+                raise ZohoBooksError(KEPT_FOR_WEBHOOKS)
             seen.update(
-                save_page(session, client, spec, records, org, now, "routine", counts, errors, page, st)
+                save_page(session, client, spec, records, org, now, "routine", counts, errors, page, st, cap)
             )
             # this page's records and the checkpoint after it, together
             st.sweep_cursor = {**point, "page": page + 1, "seen": sorted(seen) if keep_seen else []}
@@ -115,7 +122,8 @@ def sweep(
     deleted = 0
     if mark_deleted and complete and not errors:
         try:
-            deleted, problem = _mark_deleted(session, client, module, org, seen, stop_at, resumed)
+            cap = call_cap_fn(client) if call_cap_fn else None
+            deleted, problem = _mark_deleted(session, client, module, org, seen, stop_at, resumed, cap)
         except (
             ZohoBooksError
         ) as exc:  # stopped while confirming: the checkpoint stays, it continues next time
@@ -168,6 +176,7 @@ def _mark_deleted(
     seen: set[str],
     since: dt.date | None,
     resumed: bool,
+    cap: int | None = None,
 ) -> tuple[int, str | None]:
     """Mark stored records that were not in Zoho's list. Each one is first read on its own from Zoho (records can move
     between pages while a list is read, above all across a resumed run): only an answer that it does not exist marks
@@ -188,6 +197,8 @@ def _mark_deleted(
     if module in SINGLE_KEY:
         gone = 0
         for zid in sorted(missing):
+            if cap is not None and client.calls >= cap:
+                raise ZohoBooksError(KEPT_FOR_WEBHOOKS)
             state, _ = refresh_record(session, client, module, zid, org, priority="routine")
             gone += state == "deleted"
             session.commit()
@@ -204,21 +215,23 @@ def _mark_deleted(
 
 
 def nightly(session: Session, client: ZohoBooksClient, org: str, actor: str, days: int,
-            modules: tuple[str, ...] = NIGHTLY_ORDER) -> list[dict[str, Any]]:  # fmt: skip
+            modules: tuple[str, ...] = NIGHTLY_ORDER, call_cap_fn=None) -> list[dict[str, Any]]:  # fmt: skip
     start = dt.datetime.now(MANILA).date() - dt.timedelta(days=days)
-    return _each(session, client, org, actor, "nightly", modules, start, mark_deleted=False)
+    return _each(session, client, org, actor, "nightly", modules, start, False, call_cap_fn)
 
 
 def weekly(session: Session, client: ZohoBooksClient, org: str, actor: str, days: int,
-           modules: tuple[str, ...] = ALL_ORDER) -> list[dict[str, Any]]:  # fmt: skip
+           modules: tuple[str, ...] = ALL_ORDER, call_cap_fn=None) -> list[dict[str, Any]]:  # fmt: skip
     start = dt.datetime.now(MANILA).date() - dt.timedelta(days=days)
-    return _each(session, client, org, actor, "weekly", modules, start, mark_deleted=True)
+    return _each(session, client, org, actor, "weekly", modules, start, True, call_cap_fn)
 
 
-def _each(session, client, org, actor, kind, modules, start, mark_deleted) -> list[dict[str, Any]]:
+def _each(
+    session, client, org, actor, kind, modules, start, mark_deleted, call_cap_fn
+) -> list[dict[str, Any]]:
     out = []
     for m in modules:
-        r = sweep(session, client, m, org, actor, kind, start, mark_deleted)
+        r = sweep(session, client, m, org, actor, kind, start, mark_deleted, call_cap_fn)
         out.append(r)
         if r["status"] == "paused":  # the day's routine budget is used up: stop, the next night continues
             break

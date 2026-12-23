@@ -282,3 +282,37 @@ def test_sync_status_shows_live_counts_checkpoints_and_todays_webhooks(db, clien
     assert bills["stopped_run"] == {"kind": "nightly", "next_page": 3}
     w = body["webhooks_today"]
     assert (w["received"], w["saved_from_webhook"], w["read_from_zoho"], w["waiting"]) == (3, 1, 1, 1)
+
+
+def test_the_nightly_run_leaves_the_last_calls_of_the_day_for_webhooks(db):
+    zoho = FakeZoho(per_page=1)
+    load_reference(db, zoho)  # no bills stored yet: each one needs a detail call
+    c = client(zoho)
+    r = scheduled.sweep(
+        db, c, "bills", ORG, "test", "nightly", dt.date(2026, 11, 1), False, call_cap_fn=lambda cl: cl.calls
+    )
+    assert r["status"] == "paused" and r["created"] == 0
+    assert "kept for webhooks" in r["errors"][-1]["error"]
+    assert (db.get(SyncState, "bills").sweep_cursor or {}).get("page", 1) == 1  # next run starts at page 1
+
+
+def test_routine_caps_keep_the_webhook_reserve(monkeypatch):
+    from app import gate
+
+    class G:
+        svc = "svc:o:purchases"
+
+        def usage(self):
+            return [type("U", (), {"scope": "svc:o:purchases", "day": 600})()]
+
+    class S:
+        zoho_gate_day_limit = 800
+        webhook_reserve = 150
+        schedule_reserve = 150
+        schedule_enabled = True
+
+    monkeypatch.setattr(gate, "get_gate", lambda: G())
+    monkeypatch.setattr(gate, "get_settings", lambda: S())
+    c = type("C", (), {"calls": 10})()
+    assert gate.sweep_call_cap(c) == 10 + 50  # 800 - 150 - 600
+    assert gate.import_call_cap(c) == 10  # 800 - 300 - 600 < 0: nothing left for imports
