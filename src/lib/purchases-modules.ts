@@ -10,6 +10,11 @@ export interface Col {
   kind?: ColKind;
   sortable?: boolean;
 }
+/** One entry of Zoho's "Sort by" menu. */
+export interface SortChoice {
+  key: string;
+  label: string;
+}
 export interface ModuleDef {
   id: string;
   label: string;
@@ -26,6 +31,16 @@ export interface ModuleDef {
   listLine?: string[];
   amountKey?: string;
   cols: Col[];
+  /** Zoho's "Sort by" menu; default: the sortable columns. */
+  sorts?: SortChoice[];
+  /** Zoho's order when the list opens ("-" = newest first); default: the service's own. */
+  defaultSort?: string;
+}
+
+export function sortChoices(def: ModuleDef): SortChoice[] {
+  return (
+    def.sorts ?? def.cols.filter((c) => c.sortable).map((c) => ({ key: c.key, label: c.label }))
+  );
 }
 
 const BRANCH: Col = { key: "branch_name", label: "Branch" };
@@ -153,14 +168,40 @@ export const PURCHASE_MODULES: ModuleDef[] = [
     id: "bills",
     label: "Bills",
     allLabel: "All Bills",
-    views: ["draft", "pending_approval", "open", "overdue", "partially_paid", "paid", "void"],
+    views: [
+      "draft",
+      "pending_approval",
+      "open",
+      "overdue",
+      "unpaid",
+      "partially_paid",
+      "paid",
+      "void",
+    ],
     zohoPath: "bills",
     titleKey: "bill_number",
-    listLine: ["bill_number", "date", "due_date"],
+    listLine: ["bill_number", "date", "transaction_posting_date"],
+    defaultSort: "-created_time",
+    sorts: [
+      { key: "created_time", label: "Created Time" },
+      { key: "date", label: "Date" },
+      { key: "transaction_posting_date", label: "Transaction Posting Date" },
+      { key: "bill_number", label: "Bill#" },
+      { key: "vendor_name", label: "Vendor Name" },
+      { key: "due_date", label: "Due Date" },
+      { key: "total", label: "Amount" },
+      { key: "balance", label: "Balance Due" },
+      { key: "zoho_last_modified", label: "Last Modified Time" },
+    ],
     amountKey: "total",
     cols: [
       { key: "date", label: "Date", kind: "date", sortable: true },
-      { key: "transaction_posting_date", label: "Transaction Posting Date", kind: "date" },
+      {
+        key: "transaction_posting_date",
+        label: "Transaction Posting Date",
+        kind: "date",
+        sortable: true,
+      },
       BRANCH,
       { key: "bill_number", label: "Bill#", kind: "link", sortable: true },
       { key: "reference_number", label: "Reference Number", sortable: true },
