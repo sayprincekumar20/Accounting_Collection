@@ -12,6 +12,7 @@ APPROVED = {
     "pur_bill_purchase_orders", "pur_expenses", "pur_recurring_expenses", "pur_recurring_bills",
     "pur_vendor_payments", "pur_vendor_credits", "pur_line_items", "pur_payment_bills", "pur_credit_bills",
     "pur_attachments", "pur_sync_state", "pur_events", "pur_sync_runs", "pur_audit_log",
+    "pur_bill_writes", "pur_settings",  # draft bills from the Finance Hub (0004)
 }  # fmt: skip
 
 

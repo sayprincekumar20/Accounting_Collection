@@ -112,6 +112,11 @@ describe("menu by team (Prince, 18 Dec)", () => {
     expect(m.groups.map((g) => g.id)).toEqual(NAV_GROUPS.map((g) => g.id));
     expect(m.groups.some((g) => g.id === "sales")).toBe(true);
   });
+  it("a Purchases employee sees Purchases only", async () => {
+    const { menuFor } = await import("../src/lib/nav-groups");
+    const m = menuFor("purchases");
+    expect([m.groups.map((g) => g.id), m.verification]).toEqual([["purchases"], false]);
+  });
   it("the admin login, or an unknown team while it loads, sees everything", async () => {
     const { menuFor } = await import("../src/lib/nav-groups");
     for (const team of ["admin", undefined] as const)

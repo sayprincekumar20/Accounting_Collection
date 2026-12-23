@@ -1,6 +1,7 @@
 import { Assistant } from "@/components/assistant/Assistant";
 import { AssistantBoundary } from "@/components/assistant/AssistantBoundary";
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useMe } from "@/lib/use-me";
 import { activeTab, groupFor, menuFor } from "@/lib/nav-groups";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
@@ -88,14 +89,7 @@ export function AppShell({
 }) {
   const headerAssistant = fill || assistantInHeader;
   // Which team is signed in decides the menu (the server enforces the same rules).
-  const me = useQuery({
-    queryKey: ["auth-me"],
-    queryFn: async () => {
-      const r = await fetch("/api/auth/me");
-      return r.ok ? ((await r.json()) as { team?: "admin" | "ar" | "sales" }) : {};
-    },
-    staleTime: 300000,
-  });
+  const me = useMe();
   const menu = menuFor(me.data?.team);
   const [narrow, toggleNarrow] = useNarrowMenu();
   const [openSub, setOpenSub] = useState<Record<string, boolean>>({});
@@ -238,6 +232,11 @@ export function AppShell({
                 Live
               </div>
             </div>
+            {me.data?.name ? (
+              <p className="mt-3 truncate px-3 text-center text-xs text-ink-muted">
+                Signed in as {me.data.name}
+              </p>
+            ) : null}
             <a
               href="/api/auth/logout"
               className="mt-3 block rounded-lg px-3 py-2 text-center text-xs font-semibold text-ink-foreground/80 hover:bg-white/5 hover:text-ink-foreground"
@@ -274,9 +273,11 @@ export function AppShell({
             <div className="flex h-12 items-center justify-between gap-3 bg-[#21263c] px-4">
               <h1 className="sr-only">{title}</h1>
               {topBar}
-              <AssistantBoundary>
-                <Assistant inHeader />
-              </AssistantBoundary>
+              {me.data?.team === "purchases" ? null : ( // this login cannot use the assistant
+                <AssistantBoundary>
+                  <Assistant inHeader />
+                </AssistantBoundary>
+              )}
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">

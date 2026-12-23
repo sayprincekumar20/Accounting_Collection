@@ -17,9 +17,11 @@ from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.zoho_view import bill_related, detail_extras, line_extras, list_extras
+from app.bill_form import cannot_edit
 from app.db import get_session
 from app.models import (
     Account,
+    AuditLog,
     Bill,
     BillPurchaseOrder,
     CreditBill,
@@ -354,6 +356,20 @@ def get_record(module: str, record_id: int, session: Session = Depends(get_sessi
             ).all()
         ]  # fmt: skip
         out["payments"] = merge_refs(payments, raw_payments)
+        out["edit_reason"] = cannot_edit(row.raw or {})  # None: a draft the Finance Hub can edit
+        out["hub_history"] = [
+            {
+                "at": plain(a.at),
+                "by": a.actor,
+                "action": a.action,
+                "changes": (a.detail or {}).get("changes") or [],
+            }
+            for a in session.scalars(
+                select(AuditLog)
+                .where(AuditLog.subject_type == "bill", AuditLog.subject_id == row.zoho_id)
+                .order_by(AuditLog.id)
+            )
+        ]
         out["credits"] = [
             {**doc_ref(c, "vendor_credit_number"), "amount_applied": plain(cb.amount_applied)}
             for cb, c in session.execute(

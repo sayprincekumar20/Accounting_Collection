@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/env", () => ({ getEnv: async (k: string) => process.env[k] }));
 
-import { purchasesPath, purchasesView } from "../src/lib/purchases-proxy";
+import { authConfig, createSessionToken, SESSION_COOKIE, sessionFor } from "../src/lib/auth";
+import { purchasesPath, purchasesView, saveBill } from "../src/lib/purchases-proxy";
 
 const qs = (o: Record<string, string>) => new URLSearchParams(o);
 
@@ -87,4 +88,96 @@ describe("purchasesView", () => {
     expect((await purchasesView(qs({ module: "nope" }))).status).toBe(400);
     expect(calls).toHaveLength(0);
   });
+});
+
+describe("saving a draft bill", () => {
+  const H = {
+    "sec-fetch-site": "same-origin",
+    "content-type": "application/json",
+  };
+  const env = {
+    DASHBOARD_USER: "team",
+    DASHBOARD_PASSWORD: "pw",
+    DASHBOARD_SESSION_SECRET: "s",
+    DASHBOARD_EMPLOYEES: `Maria Santos|maria|purchases|100000.${"0".repeat(32)}.${"a".repeat(64)}`,
+    PURCHASES_URL: "http://purchases",
+    PURCHASES_API_KEY: "k",
+  };
+  let cookie = "";
+  const calls: [string, RequestInit][] = [];
+  let answer: () => Promise<Response>;
+  const send = (body: unknown, headers: Record<string, string> = {}) =>
+    saveBill(
+      new Request("https://hub.example/api/purchases/bills", {
+        method: "POST",
+        headers: { ...H, cookie, ...headers },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      }),
+    );
+  beforeEach(async () => {
+    Object.assign(process.env, env);
+    calls.length = 0;
+    answer = async () => Response.json({ saved: true, id: 7 });
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      return answer();
+    });
+    const cfg = authConfig(env)!;
+    const who = { team: "purchases" as const, login: "maria", name: "Maria Santos" };
+    cookie = `${SESSION_COOKIE}=${await sessionFor(cfg, who)}`;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const k of Object.keys(env)) delete process.env[k];
+  });
+
+  it("sends the employee's name from the session, never from the browser", async () => {
+    const r = await send({ form: { bill_number: "1" } }, { "x-acting-user": "Someone Else" });
+    expect(await r.json()).toEqual({ saved: true, id: 7 });
+    const [url, init] = calls[0]!;
+    expect([url, init.method]).toEqual(["http://purchases/v1/purchases/bills", "POST"]);
+    expect(init.headers).toMatchObject({ "X-Acting-User": "Maria%20Santos", "X-Acting-Login": "maria" }); // prettier-ignore
+    await send({ id: 12, form: {} });
+    expect([calls[1]![0], calls[1]![1].method]).toEqual([
+      "http://purchases/v1/purchases/bills/12",
+      "PUT",
+    ]);
+  });
+  it("refuses shared logins, nobody, and other sites", async () => {
+    const mine = cookie;
+    cookie = `${SESSION_COOKIE}=${await createSessionToken(authConfig(env)!)}`;
+    expect((await send({ form: {} })).status).toBe(403);
+    cookie = "";
+    expect((await send({ form: {} })).status).toBe(403);
+    cookie = mine;
+    expect((await send({ form: {} }, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await send({ form: {} }, { "sec-fetch-site": "", origin: "https://evil.example" })).status).toBe(403); // prettier-ignore
+    expect(calls).toHaveLength(0);
+  });
+  it("refuses a bad id or body", async () => {
+    for (const b of ["{", { id: "1/submit", form: {} }, { form: null }, []])
+      expect((await send(b)).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+  it("passes the service's reason on, and says 'may or may not be saved' when there is no answer", async () => {
+    answer = async () => Response.json({ detail: "Only draft bills", code: "refused" }, { status: 422 }); // prettier-ignore
+    expect(await (await send({ id: 1, form: {} })).json()).toEqual({ error: "Only draft bills", code: "refused" }); // prettier-ignore
+    answer = async () => Response.json({ detail: [{ loc: ["body", "lines", 0, "rate"], msg: "bad" }] }, { status: 422 }); // prettier-ignore
+    expect((await (await send({ form: {} })).json()).error).toBe("Please check line 1, rate: bad");
+    answer = () => Promise.reject(new Error("timeout"));
+    const r = await send({ form: {} });
+    expect([r.status, (await r.json()).code]).toEqual([504, "unclear"]);
+    answer = async () => new Response("Internal Server Error", { status: 500 });
+    expect((await (await send({ form: {} })).json()).code).toBe("unclear");
+  });
+});
+
+it("the bill form's views", () => {
+  expect(purchasesPath(qs({ view: "bill-options" }))).toBe("/v1/purchases/bills/form-options");
+  expect(purchasesPath(qs({ view: "bill-form", id: "4" }))).toBe("/v1/purchases/bills/4/form");
+  expect(purchasesPath(qs({ view: "bill-form", id: "x" }))).toBeNull();
+  expect(purchasesPath(qs({ view: "lookup", kind: "vendors", q: "Señor & Co" }))).toBe(
+    "/v1/purchases/bills/lookup/vendors?q=Se%C3%B1or+%26+Co",
+  );
+  expect(purchasesPath(qs({ view: "lookup", kind: "accounts" }))).toBeNull();
 });

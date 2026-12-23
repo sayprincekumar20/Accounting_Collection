@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Background worker that turns queued webhook events into fresh reads from Zoho. Off until the owner turns it on.
     events_worker_enabled: bool = False
     events_worker_seconds: int = 30
+    # Draft bills from the Finance Hub (Prince, 23 Dec 2026, step 1). Off until turned on. The key is a second Zoho
+    # refresh token with ZohoBooks.bills.CREATE and .UPDATE only; everything else keeps the read-only key.
+    bill_writes_enabled: bool = False
+    zoho_bills_refresh_token: str = ""
     # Nightly catch-up and weekly deletion check (app/sync/scheduled.py). Off until turned on in Dokploy.
     schedule_enabled: bool = False
     nightly_hour: int = 2  # Manila hour the night window starts (runs only start between this hour and +4 h)

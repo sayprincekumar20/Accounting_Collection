@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   History as HistoryIcon,
   MoreHorizontal,
   Paperclip,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BillDocument } from "@/components/purchases/BillDocument";
+import { BillForm, type SavedBill } from "@/components/purchases/BillForm";
 import {
   ColumnsMenu,
   MoreMenu,
@@ -25,6 +27,7 @@ import {
   type BillsSummary,
 } from "@/components/purchases/zoho-list";
 import { useStored, ZOHO_FONT } from "@/lib/purchases-ui";
+import { useMe } from "@/lib/use-me";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import {
   DropdownMenu,
@@ -48,14 +51,18 @@ import {
   zDate,
   zohoLink,
   zohoNewLink,
+  hubEvent,
   type Col,
   type ModuleDef,
+  type HistoryEvent,
+  type HubEvent,
   type ScheduleAttention,
 } from "@/lib/purchases-modules";
 
 // Purchases, laid out like Rare Global Food's own Zoho Books Purchases (Prince, 21 Dec: "I want same"): Zoho's left
 // submenu, "All Bills ▾" views, Zoho's list columns, the bills summary bar, the split view with the record on the right.
-// Read only: records are created and changed in Zoho ("+ New" and "Open in Zoho" go there). Data: rgf-purchases' copy.
+// Records are created and changed in Zoho ("+ New" and "Open in Zoho" go there), except draft bills: an employee signed
+// in with their own name gets New Bill and Edit here (Prince, 23 Dec). Data: rgf-purchases' copy.
 export const Route = createFileRoute("/purchases/$module")({
   head: ({ params }) => ({
     meta: [
@@ -68,9 +75,16 @@ export const Route = createFileRoute("/purchases/$module")({
     if (!moduleDef(params.module)) throw notFound();
   },
   // ?open=123 is the record on the right, so a related record, a shared link and the back button all work.
-  validateSearch: (search: Record<string, unknown>): { open?: number } => {
-    const open = Number(search["open"]);
-    return Number.isInteger(open) && open > 0 ? { open } : {};
+  // ?new=1 and ?edit=123 are the bill form.
+  validateSearch: (search: Record<string, unknown>): { open?: number; edit?: number; new?: 1 } => {
+    const id = (k: string) => {
+      const n = Number(search[k]);
+      return Number.isInteger(n) && n > 0 ? n : null;
+    };
+    const [open, edit] = [id("open"), id("edit")];
+    if (edit) return { edit };
+    if (id("new")) return { new: 1 };
+    return open ? { open } : {};
   },
   component: PurchasesPage,
 });
@@ -105,6 +119,9 @@ interface Detail {
   contacts?: Rec[];
   addresses?: Rec[];
   bank_accounts?: Rec[];
+  /** Bills: null for a draft that can be edited in the Finance Hub, otherwise why not. */
+  edit_reason?: string | null;
+  hub_history?: HubEvent[];
   synced_at?: string | null;
 }
 interface Transactions {
@@ -148,6 +165,20 @@ function ScheduleBanner() {
   );
 }
 
+/** May this person create and edit draft bills here? Saving is turned on, and the login is their own. */
+function useBillSaving(on: boolean): boolean {
+  const me = useMe();
+  const named = Boolean(me.data?.name);
+  const saving = useQuery({
+    queryKey: ["purchases", "bill-saving"],
+    queryFn: () => load<{ enabled?: boolean }>({ view: "bill-saving" }),
+    enabled: on && named,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return on && named && saving.data?.enabled === true;
+}
+
 const EXPORT_MAX = 10_000;
 
 /** All rows of the list as it is filtered and sorted now, from the Finance Hub's copy (no Zoho calls). */
@@ -172,7 +203,11 @@ function saveCsv(def: ModuleDef, rows: Rec[]) {
 
 function ModuleView({ def }: { def: ModuleDef }) {
   const navigate = Route.useNavigate();
-  const openId = Route.useSearch().open ?? null;
+  const at = Route.useSearch();
+  const openId = at.open ?? null;
+  const canSave = useBillSaving(def.id === "bills");
+  const queries = useQueryClient();
+  const [justSaved, setJustSaved] = useState<SavedBill | null>(null);
   const open = (id: number | null) => navigate({ search: id === null ? {} : { open: id } });
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -297,19 +332,39 @@ function ModuleView({ def }: { def: ModuleDef }) {
       onPick={(v) => reset(() => setStatus(v))}
     />
   );
-  const actions = (small: boolean) => (
-    <div className="flex shrink-0 items-center gap-2.5">
+  const newButton = (small: boolean) => {
+    const look = `flex h-8 items-center gap-1 rounded bg-[#408dfb] text-[13px] text-white hover:bg-[#2f7ae5] ${small ? "px-2" : "px-3"}`;
+    const inside = (
+      <>
+        <Plus className="h-4 w-4" />
+        {small ? null : "New"}
+      </>
+    );
+    return canSave ? (
+      <button
+        type="button"
+        aria-label="New Bill"
+        className={look}
+        onClick={() => void navigate({ search: { new: 1 } })}
+      >
+        {inside}
+      </button>
+    ) : (
       <a
         href={zohoNewLink(def)}
         target="_blank"
         rel="noreferrer"
         aria-label="New (opens Zoho Books)"
         title="New records are created in Zoho Books"
-        className={`flex h-8 items-center gap-1 rounded bg-[#408dfb] text-[13px] text-white hover:bg-[#2f7ae5] ${small ? "px-2" : "px-3"}`}
+        className={look}
       >
-        <Plus className="h-4 w-4" />
-        {small ? null : "New"}
+        {inside}
       </a>
+    );
+  };
+  const actions = (small: boolean) => (
+    <div className="flex shrink-0 items-center gap-2.5">
+      {newButton(small)}
       <MoreMenu
         sorts={sortChoices(def)}
         sort={sort}
@@ -358,6 +413,19 @@ function ModuleView({ def }: { def: ModuleDef }) {
         </p>
       </section>
     );
+  else if (def.id === "bills" && (at.new || at.edit))
+    content = (
+      <BillForm
+        key={at.edit ?? "new"}
+        id={at.edit ?? null}
+        onClose={() => void open(at.edit ?? null)}
+        onSaved={(b) => {
+          setJustSaved(b);
+          void queries.invalidateQueries({ queryKey: ["purchases"] });
+          void open(b.id);
+        }}
+      />
+    );
   else if (openId !== null)
     content = (
       <div className="flex min-h-0 flex-1">
@@ -386,7 +454,15 @@ function ModuleView({ def }: { def: ModuleDef }) {
             {pager(true)}
           </div>
         </aside>
-        <RecordPane key={openId} def={def} id={openId} onClose={() => void open(null)} />
+        <RecordPane
+          key={openId}
+          def={def}
+          id={openId}
+          onClose={() => void open(null)}
+          onEdit={canSave ? () => void navigate({ search: { edit: openId } }) : null}
+          saved={justSaved?.id === openId ? justSaved : null}
+          onSeen={() => setJustSaved(null)}
+        />
       </div>
     );
   else
@@ -684,7 +760,23 @@ const TOOL =
 const HEAD_BTN =
   "flex h-8 items-center gap-1 rounded border border-[#d7d5e2] bg-[#f5f5f5] px-2 text-xs hover:bg-[#ebebeb]";
 
-function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose: () => void }) {
+function RecordPane({
+  def,
+  id,
+  onClose,
+  onEdit,
+  saved,
+  onSeen,
+}: {
+  def: ModuleDef;
+  id: number;
+  onClose: () => void;
+  /** null: this person cannot edit here. Only drafts get the button. */
+  onEdit: (() => void) | null;
+  /** Just saved from the form: say so, and name what Zoho did not keep. */
+  saved: SavedBill | null;
+  onSeen: () => void;
+}) {
   const [drawer, setDrawer] = useState<"history" | "approval" | null>(null);
   const detail = useQuery({
     queryKey: ["purchases", "record", def.id, id],
@@ -694,7 +786,8 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
   const r = d?.record ?? {};
   const link = zohoLink(def, str(r["zoho_id"]));
   const files = (Array.isArray(r["attachments"]) ? r["attachments"] : []) as Attachment[];
-  const events = (Array.isArray(r["history"]) ? r["history"] : []) as HistoryEvent[];
+  const zohoEvents = (Array.isArray(r["history"]) ? r["history"] : []) as HistoryEvent[];
+  const events = withHubHistory(zohoEvents, d?.hub_history ?? []);
   const title =
     def.id === "expenses"
       ? "Expense Details"
@@ -742,6 +835,11 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
       </header>
       {d ? (
         <div className="flex h-10 shrink-0 border-y border-[#dddce8] bg-[#f7f7fe] print:hidden">
+          {onEdit && d.edit_reason === null ? (
+            <button type="button" className={TOOL} onClick={onEdit}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </button>
+          ) : null}
           <button type="button" className={TOOL} onClick={() => window.print()}>
             <FileText className="h-4 w-4" /> PDF/Print
           </button>
@@ -772,6 +870,22 @@ function RecordPane({ def, id, onClose }: { def: ModuleDef; id: number; onClose:
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
+        </div>
+      ) : null}
+      {saved ? (
+        <div
+          role="status"
+          className={`flex shrink-0 items-start justify-between gap-3 px-5 py-2.5 text-[13px] print:hidden ${saved.not_kept.length ? "bg-[#fff4e5]" : "bg-[#e8f7ef]"}`}
+        >
+          <span>
+            Bill {saved.bill_number} was saved in Zoho Books as a draft.
+            {saved.not_kept.length
+              ? ` Please check in Zoho Books, not saved as typed: ${saved.not_kept.join(", ")}.`
+              : ""}
+          </span>
+          <button type="button" aria-label="Dismiss" onClick={onSeen}>
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
       <div className="pur-print min-h-0 flex-1 overflow-y-auto p-5">
@@ -895,6 +1009,12 @@ function ApprovalLine({ r, onDetails }: { r: Rec; onDetails: () => void }) {
       </button>
     </div>
   );
+}
+
+/** Zoho's history with the Finance Hub's own audit lines in it (who saved what from here), oldest first. */
+function withHubHistory(zoho: HistoryEvent[], hub: HubEvent[]): HistoryEvent[] {
+  const time = (at: string) => new Date(at).getTime() || 0;
+  return [...zoho, ...hub.map(hubEvent)].sort((a, b) => time(a.at) - time(b.at));
 }
 
 /** Zoho's "What's next?" strip on a draft or a bill waiting for approval; the step itself happens in Zoho. */
@@ -1051,11 +1171,6 @@ interface Attachment {
   file_type?: string | null;
   size?: string | null;
   uploaded_on?: string | null;
-}
-interface HistoryEvent {
-  at: string;
-  what: string;
-  by?: string | null;
 }
 
 function when(at: string): string {

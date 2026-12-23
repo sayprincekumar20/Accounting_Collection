@@ -1,3 +1,4 @@
+import { useMe } from "@/lib/use-me";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -398,17 +399,12 @@ function MemorySettings(props: {
   onMemoryReset: (id: string | "all") => void;
 }) {
   const qc = useQueryClient();
-  const me = useQuery({
-    queryKey: ["auth-me"],
-    queryFn: async () =>
-      ((await (await fetch("/api/auth/me")).json()) as { team?: string }).team ?? "",
-    staleTime: 300_000,
-  });
+  const me = useMe();
   const business = useQuery({
     queryKey: ["assistant-business"],
     queryFn: conversationsApi.business,
   });
-  const admin = me.data === "admin";
+  const admin = me.data?.team === "admin";
   const [edit, setEdit] = useState<{ id: number | null; title: string; content: string } | null>(
     null,
   );

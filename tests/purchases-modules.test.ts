@@ -255,3 +255,13 @@ describe("listCsv", () => {
     expect(csv).toContain("'=HYPERLINK(1)");
   });
 });
+
+it("an audit line reads like Zoho's history, in Manila time", async () => {
+  const { hubEvent } = await import("../src/lib/purchases-modules");
+  const e = { at: "2026-12-23T04:05:00+00:00", by: "Maria Santos", action: "bill.edit.saved", changes: [{ field: "Notes", from: "a", to: "b" }] }; // prettier-ignore
+  expect(hubEvent(e)).toEqual({
+    at: "2026-12-23T12:05:00+08:00",
+    by: "Maria Santos",
+    what: "Draft edited from the Finance Hub: Notes",
+  });
+});

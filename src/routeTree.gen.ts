@@ -110,6 +110,7 @@ import { Route as ApiDvBatchesSplatRouteImport } from './routes/api/dv-batches.$
 import { Route as ApiDvRequestsDraftRouteImport } from './routes/api/dv-requests.draft'
 import { Route as ApiDvReviewsReviewIdRouteImport } from './routes/api/dv-reviews.$reviewId'
 import { Route as ApiOutboundMediaTokenRouteImport } from './routes/api/outbound-media.$token'
+import { Route as ApiPurchasesBillsRouteImport } from './routes/api/purchases.bills'
 import { Route as ApiReminderPreviewRouteImport } from './routes/api/reminder.preview'
 import { Route as ApiReminderSendRouteImport } from './routes/api/reminder.send'
 import { Route as ApiUploadTokenRouteImport } from './routes/api/upload.$token'
@@ -634,6 +635,11 @@ const ApiOutboundMediaTokenRoute = ApiOutboundMediaTokenRouteImport.update({
   path: '/api/outbound-media/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPurchasesBillsRoute = ApiPurchasesBillsRouteImport.update({
+  id: '/bills',
+  path: '/bills',
+  getParentRoute: () => ApiPurchasesRoute,
+} as any)
 const ApiReminderPreviewRoute = ApiReminderPreviewRouteImport.update({
   id: '/api/reminder/preview',
   path: '/api/reminder/preview',
@@ -785,7 +791,7 @@ export interface FileRoutesByFullPath {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
-  '/api/purchases': typeof ApiPurchasesRoute
+  '/api/purchases': typeof ApiPurchasesRouteWithChildren
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -827,6 +833,7 @@ export interface FileRoutesByFullPath {
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
   '/api/outbound-media/$token': typeof ApiOutboundMediaTokenRoute
+  '/api/purchases/bills': typeof ApiPurchasesBillsRoute
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
@@ -904,7 +911,7 @@ export interface FileRoutesByTo {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
-  '/api/purchases': typeof ApiPurchasesRoute
+  '/api/purchases': typeof ApiPurchasesRouteWithChildren
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -946,6 +953,7 @@ export interface FileRoutesByTo {
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
   '/api/outbound-media/$token': typeof ApiOutboundMediaTokenRoute
+  '/api/purchases/bills': typeof ApiPurchasesBillsRoute
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
@@ -1024,7 +1032,7 @@ export interface FileRoutesById {
   '/api/promise-cancel': typeof ApiPromiseCancelRoute
   '/api/promise-history': typeof ApiPromiseHistoryRoute
   '/api/promises-board': typeof ApiPromisesBoardRoute
-  '/api/purchases': typeof ApiPurchasesRoute
+  '/api/purchases': typeof ApiPurchasesRouteWithChildren
   '/api/reminder-queue-list': typeof ApiReminderQueueListRoute
   '/api/reply-media': typeof ApiReplyMediaRoute
   '/api/sales': typeof ApiSalesRoute
@@ -1066,6 +1074,7 @@ export interface FileRoutesById {
   '/api/dv-requests/draft': typeof ApiDvRequestsDraftRoute
   '/api/dv-reviews/$reviewId': typeof ApiDvReviewsReviewIdRouteWithChildren
   '/api/outbound-media/$token': typeof ApiOutboundMediaTokenRoute
+  '/api/purchases/bills': typeof ApiPurchasesBillsRoute
   '/api/reminder/preview': typeof ApiReminderPreviewRoute
   '/api/reminder/send': typeof ApiReminderSendRoute
   '/api/upload/$token': typeof ApiUploadTokenRouteWithChildren
@@ -1187,6 +1196,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
     | '/api/outbound-media/$token'
+    | '/api/purchases/bills'
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
@@ -1306,6 +1316,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
     | '/api/outbound-media/$token'
+    | '/api/purchases/bills'
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
@@ -1425,6 +1436,7 @@ export interface FileRouteTypes {
     | '/api/dv-requests/draft'
     | '/api/dv-reviews/$reviewId'
     | '/api/outbound-media/$token'
+    | '/api/purchases/bills'
     | '/api/reminder/preview'
     | '/api/reminder/send'
     | '/api/upload/$token'
@@ -1503,7 +1515,7 @@ export interface RootRouteChildren {
   ApiPromiseCancelRoute: typeof ApiPromiseCancelRoute
   ApiPromiseHistoryRoute: typeof ApiPromiseHistoryRoute
   ApiPromisesBoardRoute: typeof ApiPromisesBoardRoute
-  ApiPurchasesRoute: typeof ApiPurchasesRoute
+  ApiPurchasesRoute: typeof ApiPurchasesRouteWithChildren
   ApiReminderQueueListRoute: typeof ApiReminderQueueListRoute
   ApiReplyMediaRoute: typeof ApiReplyMediaRoute
   ApiSalesRoute: typeof ApiSalesRoute
@@ -2260,6 +2272,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOutboundMediaTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/purchases/bills': {
+      id: '/api/purchases/bills'
+      path: '/bills'
+      fullPath: '/api/purchases/bills'
+      preLoaderRoute: typeof ApiPurchasesBillsRouteImport
+      parentRoute: typeof ApiPurchasesRoute
+    }
     '/api/reminder/preview': {
       id: '/api/reminder/preview'
       path: '/api/reminder/preview'
@@ -2416,6 +2435,18 @@ const ApiDvReviewsRouteWithChildren = ApiDvReviewsRoute._addFileChildren(
   ApiDvReviewsRouteChildren,
 )
 
+interface ApiPurchasesRouteChildren {
+  ApiPurchasesBillsRoute: typeof ApiPurchasesBillsRoute
+}
+
+const ApiPurchasesRouteChildren: ApiPurchasesRouteChildren = {
+  ApiPurchasesBillsRoute: ApiPurchasesBillsRoute,
+}
+
+const ApiPurchasesRouteWithChildren = ApiPurchasesRoute._addFileChildren(
+  ApiPurchasesRouteChildren,
+)
+
 interface ApiAssistantBusinessMemoryRouteChildren {
   ApiAssistantBusinessMemoryIdRoute: typeof ApiAssistantBusinessMemoryIdRoute
 }
@@ -2549,7 +2580,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPromiseCancelRoute: ApiPromiseCancelRoute,
   ApiPromiseHistoryRoute: ApiPromiseHistoryRoute,
   ApiPromisesBoardRoute: ApiPromisesBoardRoute,
-  ApiPurchasesRoute: ApiPurchasesRoute,
+  ApiPurchasesRoute: ApiPurchasesRouteWithChildren,
   ApiReminderQueueListRoute: ApiReminderQueueListRoute,
   ApiReplyMediaRoute: ApiReplyMediaRoute,
   ApiSalesRoute: ApiSalesRoute,

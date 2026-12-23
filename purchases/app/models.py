@@ -462,6 +462,48 @@ class AuditLog(Base):
     request_id: Mapped[str | None] = mapped_column(String(64))
 
 
+class BillWrite(Base):
+    """One Save of a draft bill. The request id comes from the form, so pressing Save twice, or trying again after a
+    lost connection, is the same save and can never make a second bill.
+
+    state: sent (Zoho may have it), done, failed (Zoho refused it, or it never left), unknown (no clear answer: the
+    next try first looks in Zoho), not_draft (Zoho saved it as something else than a draft: writes are locked)."""
+
+    __tablename__ = "pur_bill_writes"
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_pur_bill_writes_request"),
+        Index("ix_pur_bill_writes_state", "state"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(10))
+    state: Mapped[str] = mapped_column(String(20))
+    actor: Mapped[str] = mapped_column(String(80))
+    zoho_id: Mapped[str | None] = mapped_column(String(40))
+    vendor_zoho_id: Mapped[str | None] = mapped_column(String(40))
+    bill_number: Mapped[str | None] = mapped_column(String(60))
+    body_hash: Mapped[str] = mapped_column(String(64))
+    body: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    expected_modified: Mapped[str | None] = mapped_column(String(40))
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Setting(Base):
+    __tablename__ = "pur_settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str | None] = mapped_column(String(80))
+
+
 MODULES = (
     "vendors",
     "items",

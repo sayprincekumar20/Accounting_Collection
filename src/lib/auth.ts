@@ -5,14 +5,33 @@
 export const SESSION_COOKIE = "rgf_session";
 export const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days, in seconds
 
-export type Team = "admin" | "ar" | "sales";
+export type Team = "admin" | "ar" | "sales" | "purchases";
+
+/** One person's own login (Prince, 23 Dec: every bill saved needs the employee's name on the audit trail). Made with
+ * `python -m app.tools.employee "Maria Santos" maria` on rgf-purchases; only a hash of the password is kept. */
+export interface Employee {
+  name: string;
+  login: string;
+  team: Exclude<Team, "sales">;
+  /** "rounds.salthex.hashhex" (PBKDF2, SHA-256) */
+  hash: string;
+}
+
+/** Who is signed in. `name` only for an employee's own login: a shared login does not say who the person is. */
+export interface Who {
+  team: Team;
+  login: string;
+  name?: string;
+}
 
 export interface AuthConfig {
   user: string;
   password: string;
   secret: string;
   /** Optional team logins (Prince, 18 Dec): DASHBOARD_AR_USER / _PASSWORD and DASHBOARD_SALES_USER / _PASSWORD. */
-  teams?: { team: Exclude<Team, "admin">; user: string; password: string }[];
+  teams?: { team: "ar" | "sales"; user: string; password: string }[];
+  /** DASHBOARD_EMPLOYEES: `Name|login|role|hash` entries joined with ";". */
+  employees?: Employee[];
 }
 
 /** Reads the login settings from the Worker env. Returns null when no password is set (login off). */
@@ -32,7 +51,51 @@ export function authConfig(env: unknown): AuthConfig | null {
     const p = String(e[`DASHBOARD_${key}_PASSWORD`] || "");
     if (u && p && u !== user) teams.push({ team, user: u, password: p });
   }
-  return { user, password, secret, teams };
+  const shared = new Set([user, ...teams.map((t) => t.user)]);
+  const employees = parseEmployees(String(e["DASHBOARD_EMPLOYEES"] || "")).filter(
+    (p) => !shared.has(p.login),
+  );
+  return { user, password, secret, teams, ...(employees.length ? { employees } : {}) };
+}
+
+/** The employee logins in the settings; a broken or repeated entry is left out (that person cannot sign in). */
+export function parseEmployees(text: string): Employee[] {
+  const out = new Map<string, Employee>();
+  for (const entry of text.split(";")) {
+    const [name = "", login = "", team = "", hash = ""] = entry.split("|").map((x) => x.trim());
+    if (!name || name.length > 80 || !/^[a-z0-9._-]{2,40}$/.test(login) || out.has(login)) continue;
+    if (team !== "purchases" && team !== "ar" && team !== "admin") continue;
+    const rounds = Number(/^(\d{5,7})\.[0-9a-f]{32}\.[0-9a-f]{64}$/.exec(hash)?.[1] ?? 0);
+    if (rounds < 100_000 || rounds > 1_000_000) continue;
+    out.set(login, { name, login, team, hash });
+  }
+  return [...out.values()];
+}
+
+async function passwordFits(hash: string, password: string): Promise<boolean> {
+  const [rounds, salt = "", want = ""] = hash.split(".");
+  const bytes = Uint8Array.from(salt.match(/../g) ?? [], (h) => parseInt(h, 16));
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const got = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: bytes, iterations: Number(rounds) },
+    key,
+    256,
+  );
+  return safeEqual(
+    [...new Uint8Array(got)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+    want,
+  );
+}
+
+/** Whose name and password these are: a shared team login or one employee's own. */
+export async function signIn(cfg: AuthConfig, user: string, pass: string): Promise<Who | null> {
+  const team = matchLogin(cfg, user, pass);
+  if (team) return { team, login: user };
+  const person = (cfg.employees ?? []).find((p) => p.login === user.toLowerCase());
+  if (!person || !(await passwordFits(person.hash, pass))) return null;
+  return { team: person.team, login: person.login, name: person.name };
 }
 
 const enc = new TextEncoder();
@@ -66,7 +129,7 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 /** The team whose name and password these are, or null. */
-export function matchLogin(cfg: AuthConfig, user: string, pass: string): Team | null {
+export function matchLogin(cfg: AuthConfig, user: string, pass: string): SharedTeam | null {
   if (safeEqual(user, cfg.user) && safeEqual(pass, cfg.password)) return "admin";
   for (const t of cfg.teams ?? [])
     if (safeEqual(user, t.user) && safeEqual(pass, t.password)) return t.team;
@@ -79,25 +142,55 @@ export function teamAllows(team: Team, path: string): boolean {
   const dv =
     path === "/verification" || path.startsWith("/verification/") || path.startsWith("/api/dv-");
   if (team === "sales") return dv || path === "/api/auth/me";
+  if (team === "purchases")
+    return (
+      path === "/purchases" ||
+      path.startsWith("/purchases/") ||
+      path === "/api/purchases" ||
+      path.startsWith("/api/purchases/") ||
+      path === "/api/auth/me"
+    );
   return !dv; // ar
 }
 
 /** Where a team lands: the first page it may open. */
-export const teamHome = (team: Team) => (team === "sales" ? "/verification" : "/");
+export const teamHome = (team: Team) =>
+  team === "sales" ? "/verification" : team === "purchases" ? "/purchases/bills" : "/";
 
-export async function createSessionToken(cfg: AuthConfig, team: Team = "admin"): Promise<string> {
-  const user = team === "admin" ? cfg.user : (cfg.teams ?? []).find((t) => t.team === team)!.user;
+type SharedTeam = "admin" | "ar" | "sales";
+
+async function token(cfg: AuthConfig, data: Record<string, string>): Promise<string> {
   const payload = b64url(
-    enc.encode(JSON.stringify({ u: user, t: team, exp: Date.now() + SESSION_MAX_AGE * 1000 })),
+    enc.encode(JSON.stringify({ ...data, exp: Date.now() + SESSION_MAX_AGE * 1000 })),
   );
   return `${payload}.${await sign(cfg.secret, payload)}`;
 }
 
-/** The signed-in team, or null for no valid session. A team login removed from the settings ends its sessions. */
+/** The session after signIn(). An employee's session also ends when the password is changed. */
+export async function sessionFor(cfg: AuthConfig, who: Who): Promise<string> {
+  const person = who.name && (cfg.employees ?? []).find((p) => p.login === who.login);
+  if (!person) return createSessionToken(cfg, who.team as SharedTeam);
+  return token(cfg, { e: person.login, h: await sign(cfg.secret, person.hash) });
+}
+
+export async function createSessionToken(
+  cfg: AuthConfig,
+  team: SharedTeam = "admin",
+): Promise<string> {
+  const user = team === "admin" ? cfg.user : (cfg.teams ?? []).find((t) => t.team === team)!.user;
+  return token(cfg, { u: user, t: team });
+}
+
+/** The signed-in team, or null for no valid session. */
 export async function sessionTeam(
   token: string | undefined,
   cfg: AuthConfig,
 ): Promise<Team | null> {
+  return (await sessionWho(token, cfg))?.team ?? null;
+}
+
+/** Who is signed in, or null for no valid session. A login removed from the settings ends its sessions. */
+export async function sessionWho(token: string | undefined, cfg: AuthConfig): Promise<Who | null> {
   if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
@@ -106,13 +199,21 @@ export async function sessionTeam(
     const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as {
       u?: string;
       t?: string;
+      e?: string;
+      h?: string;
       exp?: number;
     };
     if (typeof json.exp !== "number" || json.exp <= Date.now()) return null;
-    const team = (json.t ?? "admin") as Team;
-    if (team === "admin") return json.u === cfg.user ? "admin" : null;
-    const login = (cfg.teams ?? []).find((t) => t.team === team);
-    return login && json.u === login.user ? team : null;
+    if (json.e !== undefined) {
+      const p = (cfg.employees ?? []).find((x) => x.login === json.e);
+      return p && safeEqual(String(json.h), await sign(cfg.secret, p.hash))
+        ? { team: p.team, login: p.login, name: p.name }
+        : null;
+    }
+    const team = json.t ?? "admin";
+    if (team === "admin") return json.u === cfg.user ? { team, login: cfg.user } : null;
+    const shared = (cfg.teams ?? []).find((t) => t.team === team);
+    return shared && json.u === shared.user ? { team: shared.team, login: shared.user } : null;
   } catch {
     return null;
   }

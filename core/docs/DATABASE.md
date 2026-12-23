@@ -18,7 +18,7 @@ Contract and setup: `docs/zoho-gate.md`.
 
 Purchases design v4, section 6. Phase 1 is a read-only copy of Zoho Books Purchases. Column names follow Zoho's
 field names so Phase 2 (entry in the app) needs no redesign. Money is `numeric(18,2)`, rates `numeric(18,6)`, dates
-`date`, times `timestamptz`. Nothing here is ever sent to Zoho.
+`date`, times `timestamptz`. Only draft bills are ever sent to Zoho (Prince, 23 Dec 2026).
 
 ### Common columns (on every table marked *)
 
@@ -77,7 +77,9 @@ parent. The ids in `vendor_id`, `item_id`, `account_id` and `tax_id` point to ou
 | `pur_sync_state` | module (primary key), import_status (pending / running / done / failed), import_cursor (jsonb: page, last id), last_modified_seen, last_pull_at, last_weekly_check_at, sweep_cursor (jsonb: where a nightly / weekly run stopped: kind, page, window, ids seen), records_total, last_error, updated_at | one row per module, the import resumes from here; a stopped nightly / weekly run from sweep_cursor |
 | `pur_events` | id, received_at, module, zoho_id, zoho_modified (text, as sent), status (received / processing / done / skipped / failed), attempts, next_attempt_at, processed_at, error, payload (jsonb, the small webhook body only) | unique (module, zoho_id, zoho_modified): duplicates are ignored; index (status, next_attempt_at) |
 | `pur_sync_runs` | id, kind (import / webhook / nightly / weekly / manual), module, started_at, finished_at, status, calls_used, created, updated, unchanged, deleted, errors (jsonb) | one row per run, shown on the Sync status page |
-| `pur_audit_log` | id, at, actor, action, subject_type, subject_id, detail (jsonb), request_id | same shape as rgf-core's `audit_log` |
+| `pur_audit_log` | id, at, actor, action, subject_type, subject_id, detail (jsonb), request_id | same shape as rgf-core's `audit_log`. Bills saved from the Finance Hub: `bill.create.*`, `bill.edit.*` with the employee, login and changes |
+| `pur_bill_writes` | id, request_id (unique), action (create / edit), state (sent / done / failed / unknown / not_draft), actor, zoho_id, vendor_zoho_id, bill_number, body_hash, body, expected_modified, result, error, attempts, created_at, updated_at | one row per Save of a draft bill, written before Zoho is called, so a retry never makes a second bill (migration 0004) |
+| `pur_settings` | key, value (jsonb), updated_at, updated_by | `bill_writes`: the lock set when Zoho did not save a bill as a draft (migration 0004) |
 
 Size estimate: a few tens of thousands of document rows and their lines; `pur_events` and `pur_sync_runs` older than
 90 days are deleted by the weekly job.
