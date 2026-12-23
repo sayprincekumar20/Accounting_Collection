@@ -126,13 +126,15 @@ export function activeTab(
   return withSearch ?? here.find((t) => !t.search);
 }
 
-/** Which menu entries a login sees (Prince, 18 Dec): Sales only Document verification; AR everything but it; the
- * admin login, or a team not known yet, everything. The server enforces the same rules (auth.ts teamAllows). */
-export function menuFor(team: "admin" | "ar" | "sales" | undefined): {
+/** Which menu entries a login sees (Prince, 18 Dec): Sales only Document verification; AR everything but it; a
+ * Purchases employee only Purchases; the admin login, or a team not known yet, everything. The server enforces the same rules (auth.ts teamAllows). */
+export function menuFor(team: "admin" | "ar" | "sales" | "purchases" | undefined): {
   groups: NavGroup[];
   verification: boolean;
 } {
   if (team === "sales") return { groups: [], verification: true };
+  if (team === "purchases")
+    return { groups: NAV_GROUPS.filter((g) => g.id === "purchases"), verification: false };
   if (team === "ar") return { groups: NAV_GROUPS, verification: false };
   return { groups: NAV_GROUPS, verification: true };
 }

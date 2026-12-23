@@ -6,16 +6,17 @@ import { isForwardablePath, isMediaPath } from "./webhook-forward";
 import {
   authConfig,
   clearedSessionCookie,
-  createSessionToken,
-  matchLogin,
   readCookie,
   safeNext,
   SESSION_COOKIE,
   sessionCookie,
-  sessionTeam,
+  sessionFor,
+  sessionWho,
+  signIn,
   teamAllows,
   teamHome,
   type Team,
+  type Who,
 } from "./auth";
 
 export const PUBLIC_PATHS = new Set([
@@ -53,13 +54,19 @@ async function loadAuthConfig() {
     DASHBOARD_AR_PASSWORD: await getEnv("DASHBOARD_AR_PASSWORD"),
     DASHBOARD_SALES_USER: await getEnv("DASHBOARD_SALES_USER"),
     DASHBOARD_SALES_PASSWORD: await getEnv("DASHBOARD_SALES_PASSWORD"),
+    DASHBOARD_EMPLOYEES: await getEnv("DASHBOARD_EMPLOYEES"),
   });
 }
 
-/** The team of the signed-in request (admin / ar / sales), or null. For records such as the audit log. */
-export async function requestTeam(request: Request): Promise<Team | null> {
+/** Who sent the signed-in request, or null; with a name only for an employee's own login. */
+export async function requestWho(request: Request): Promise<Who | null> {
   const cfg = await loadAuthConfig();
-  return cfg ? sessionTeam(readCookie(request, SESSION_COOKIE), cfg) : null;
+  return cfg ? sessionWho(readCookie(request, SESSION_COOKIE), cfg) : null;
+}
+
+/** The team of the signed-in request, or null. For records such as the audit log. */
+export async function requestTeam(request: Request): Promise<Team | null> {
+  return (await requestWho(request))?.team ?? null;
 }
 
 export async function handleAuth(request: Request): Promise<Response | null> {
@@ -96,13 +103,13 @@ export async function handleAuth(request: Request): Promise<Response | null> {
         headers: { location: `/login?error=locked&next=${encodeURIComponent(next)}` },
       });
     }
-    const team = matchLogin(cfg, user, pass);
-    if (team) {
+    const person = await signIn(cfg, user, pass);
+    if (person) {
       clearFailures(who);
-      const to = teamAllows(team, next) ? next : teamHome(team);
+      const to = teamAllows(person.team, next) ? next : teamHome(person.team);
       return new Response(null, {
         status: 303,
-        headers: { location: to, "set-cookie": sessionCookie(await createSessionToken(cfg, team)) },
+        headers: { location: to, "set-cookie": sessionCookie(await sessionFor(cfg, person)) },
       });
     }
     recordFailure(who);
@@ -122,10 +129,11 @@ export async function handleAuth(request: Request): Promise<Response | null> {
   // Provider webhooks (exact paths only): the backend checks each provider's own secret or signature.
   if (isForwardablePath(path) || isMediaPath(path)) return null;
 
-  const team = await sessionTeam(readCookie(request, SESSION_COOKIE), cfg);
-  if (team) {
+  const signedIn = await sessionWho(readCookie(request, SESSION_COOKIE), cfg);
+  if (signedIn) {
+    const { team, name } = signedIn;
     if (path === "/api/auth/me")
-      return new Response(JSON.stringify({ team }), {
+      return new Response(JSON.stringify({ team, ...(name ? { name } : {}) }), {
         status: 200,
         headers: { "content-type": "application/json", "cache-control": "no-store" },
       });

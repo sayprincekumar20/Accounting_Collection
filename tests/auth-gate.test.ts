@@ -189,3 +189,63 @@ describe("team logins (Prince, 18 Dec): AR sees all but Document verification, S
     expect(await r!.json()).toEqual({ team: "sales" });
   });
 });
+
+describe("employee logins (Prince, 23 Dec): a named person for the audit trail", () => {
+  // made with: python -m app.tools.employee (password "Maria-pw-1", fixed salt)
+  const HASH =
+    "100000.000102030405060708090a0b0c0d0e0f.1a27f581d012b21837f17be364566df124cb5ec235480e9648c85d23d18ba5a4";
+  const LIST = `Maria Santos|maria|purchases|${HASH};Ana Cruz|ana|ar|${HASH}`;
+  beforeEach(() => (env = { ...CFG, DASHBOARD_EMPLOYEES: LIST }));
+  const login = async (username: string, password: string) => {
+    const body = new FormData();
+    body.set("username", username);
+    body.set("password", password);
+    return (await handleAuth(req("/api/auth/login", { method: "POST", body })))!;
+  };
+  const cookieOf = (r: Response) => (r.headers.get("set-cookie") ?? "").split(";")[0]!;
+  const as = (cookie: string, path: string) => handleAuth(req(path, { headers: { cookie } }));
+
+  it("signs in with their own password and lands on Purchases", async () => {
+    const r = await login("Maria", "Maria-pw-1");
+    expect(r.headers.get("location")).toBe("/purchases/bills");
+    const me = await as(cookieOf(r), "/api/auth/me");
+    expect(await me!.json()).toEqual({ team: "purchases", name: "Maria Santos" });
+    expect((await login("maria", "wrong")).headers.get("location")).toContain("error=1");
+    expect((await login("team", "pw-123")).headers.get("location")).toBe("/");
+  });
+  it("a Purchases employee opens Purchases and nothing else", async () => {
+    const c = cookieOf(await login("maria", "Maria-pw-1"));
+    for (const p of [
+      "/purchases/bills",
+      "/purchases/sync",
+      "/api/purchases",
+      "/api/purchases/bills",
+    ])
+      expect(await as(c, p), p).toBeNull();
+    for (const p of ["/", "/clients", "/verification", "/purchases-x"])
+      expect((await as(c, p))?.headers.get("location"), p).toBe("/purchases/bills");
+    for (const p of ["/api/clients-list", "/api/dv-reviews", "/api/assistant/chat"])
+      expect((await as(c, p))?.status, p).toBe(403);
+  });
+  it("an AR employee opens what the AR login opens", async () => {
+    const c = cookieOf(await login("ana", "Maria-pw-1"));
+    expect(await as(c, "/approvals")).toBeNull();
+    expect((await as(c, "/verification"))?.status).toBe(303);
+  });
+  it("removing the person or changing the password ends the session", async () => {
+    const c = cookieOf(await login("maria", "Maria-pw-1"));
+    env = { ...CFG, DASHBOARD_EMPLOYEES: LIST.replace("000102", "000103") };
+    expect((await as(c, "/purchases/bills"))?.headers.get("location")).toContain("/login");
+    env = { ...CFG };
+    expect((await as(c, "/purchases/bills"))?.headers.get("location")).toContain("/login");
+  });
+  it("leaves out broken entries, weak hashes, repeated names and names of shared logins", async () => {
+    const { authConfig } = await import("../src/lib/auth");
+    const bad = [`X|team|admin|${HASH}`, `Y|yy|sales|${HASH}`, `Z|zz|admin|${HASH.replace("100000", "10000")}`, "Q|qq|admin|plain", `Maria Two|maria|admin|${HASH}`]; // prettier-ignore
+    const cfg = authConfig({ ...CFG, DASHBOARD_EMPLOYEES: [LIST, ...bad].join(";") });
+    expect(cfg?.employees?.map((p) => `${p.login}:${p.team}`)).toEqual([
+      "maria:purchases",
+      "ana:ar",
+    ]);
+  });
+});

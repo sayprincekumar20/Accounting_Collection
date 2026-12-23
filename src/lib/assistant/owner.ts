@@ -12,7 +12,12 @@ export interface AssistantOwner {
   actor: string;
 }
 
-const LOGIN = { admin: "admin login", ar: "AR login", sales: "Sales login" } as const;
+const LOGIN = {
+  admin: "admin login",
+  ar: "AR login",
+  sales: "Sales login",
+  purchases: "Purchases login",
+} as const;
 
 export async function ownerOf(request: Request, typedName = ""): Promise<AssistantOwner | null> {
   const team = await requestTeam(request);

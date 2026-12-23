@@ -472,3 +472,39 @@ export function listCsv(def: ModuleDef, rows: Record<string, unknown>[]): string
   for (const r of rows) lines.push(cols.map((c) => csvCell(csvValue(c, r), c.kind)).join(","));
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
+
+export interface HistoryEvent {
+  at: string;
+  what: string;
+  by?: string | null;
+}
+/** One audit line of a bill saved from the Finance Hub. */
+export interface HubEvent {
+  at: string;
+  by: string;
+  action: string;
+  changes: { field: string; from: unknown; to: unknown }[];
+}
+
+const HUB_ACTION: Record<string, string> = {
+  "bill.create.saved": "Bill created as a draft from the Finance Hub",
+  "bill.create.not_draft": "Bill created from the Finance Hub, but Zoho did not keep it a draft",
+  "bill.edit.saved": "Draft edited from the Finance Hub",
+  "bill.edit.refused": "Edit from the Finance Hub was not saved",
+  "bill.edit.not_sent": "Edit from the Finance Hub was not saved",
+  "bill.edit.unclear": "Edit from the Finance Hub: no clear answer from Zoho",
+};
+
+/** In words, in Manila time like Zoho's own lines: "Draft edited from the Finance Hub: Notes, Line 1: Rate". */
+export function hubEvent(e: HubEvent): HistoryEvent {
+  const d = new Date(e.at);
+  const at = Number.isNaN(d.getTime())
+    ? e.at
+    : `${new Date(d.getTime() + 8 * 3600_000).toISOString().slice(0, 19)}+08:00`;
+  const fields = e.action === "bill.edit.saved" ? e.changes.map((c) => c.field) : [];
+  return {
+    at,
+    by: e.by,
+    what: `${HUB_ACTION[e.action] ?? e.action}${fields.length ? `: ${fields.join(", ")}` : ""}`,
+  };
+}

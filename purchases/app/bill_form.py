@@ -201,8 +201,16 @@ def _ticks(doc: dict[str, Any]) -> dict[str, bool]:
     }
 
 
-def changes(before: dict[str, Any] | None, after: dict[str, Any]) -> list[dict[str, Any]]:
-    """Field by field, for the audit trail: [{field, from, to}]. before None: a new bill."""
+def _label(doc: dict[str, Any], index: str) -> str:
+    found = (f.get("label") for f in doc.get("custom_fields") or [] if str(f.get("index")) == index)
+    return next(found, None) or f"Custom field {index}"
+
+
+def changes(
+    before: dict[str, Any] | None, after: dict[str, Any], saved: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Field by field, for the audit trail: [{field, from, to}]. before None: a new bill.
+    saved: the bill Zoho answered with, for the names of the tick boxes."""
     b = before or {}
     out: list[dict[str, Any]] = []
 
@@ -215,7 +223,7 @@ def changes(before: dict[str, Any] | None, after: dict[str, Any]) -> list[dict[s
             add(label, b.get(k), after.get(k))
     old_ticks = _ticks(b)
     for idx, on in _ticks(after).items():
-        add(f"Custom field {idx}", old_ticks.get(idx, False), on)
+        add(_label(saved or b, idx), old_ticks.get(idx, False), on)
     old = b.get("line_items") or []
     new = after.get("line_items") or []
     by_id = {str(li.get("line_item_id")): li for li in old if li.get("line_item_id")}
@@ -243,7 +251,7 @@ def not_kept(body: dict[str, Any], saved: dict[str, Any]) -> list[str]:
         if k in body and not _same(body[k], saved.get(k)):
             out.append(label)
     got = _ticks(saved)
-    out += [f"Custom field {i}" for i, on in _ticks(body).items() if got.get(i, False) != on]
+    out += [_label(saved, i) for i, on in _ticks(body).items() if got.get(i, False) != on]
     want, have = body.get("line_items") or [], saved.get("line_items") or []
     if len(want) != len(have):
         return [*out, "Number of lines"]

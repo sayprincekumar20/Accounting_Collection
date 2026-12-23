@@ -290,7 +290,7 @@ class BillSaver:
         warnings = not_kept(row.body, bill)
         status = str(bill.get("status") or "")
         stored = self._keep(bill)
-        done = changes(before, row.body) if not found or row.action == "create" else []
+        done = changes(before, row.body, bill) if not found or row.action == "create" else []
         # Found again after a lost answer: by now a person may have submitted it in Zoho. That is not our doing.
         moved_on = found and row.action == "edit"
         if status != "draft" and not moved_on:

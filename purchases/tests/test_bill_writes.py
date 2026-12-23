@@ -422,7 +422,8 @@ def test_form_options_come_from_our_copy_without_a_zoho_call(hub, db, zoho, ids)
     db.add(Bill(zoho_org_id=ORG, zoho_id="B9", bill_number="9", status="open", raw={
         "location_id": "LOC1", "location_name": "Rare Global Food Trading Corp.",
         "custom_fields": [{"index": 1, "label": "For Validation", "data_type": "check_box", "is_active": True}],
-        "line_items": [{"tds_tax_id": "TDS2", "tds_tax_name": "Service", "tds_tax_percentage": 2, "tags": [
+        "line_items": [{"tags": [{"tag_id": "TAG1", "tag_option_id": "O2"}, {"tag_id": "TAG9", "tag_option_id": "O9"}]},
+                       {"tds_tax_id": "TDS2", "tds_tax_name": "Service", "tds_tax_percentage": 2, "tags": [
             {"tag_id": "TAG1", "tag_name": "Segment", "is_tag_mandatory": True, "tag_option_id": "O1",
              "tag_option_name": "B2B"}]}],
     }))  # fmt: skip

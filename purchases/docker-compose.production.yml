@@ -2,7 +2,7 @@
 # Dokploy > Prince Project > production > Create Service > Compose: repository Accounting_Collection, branch main,
 # Compose Path ./purchases/docker-compose.production.yml. The database is the separate Dokploy Postgres service
 # rgf-purchases-db (purchases_db + zoho_gate), reached by its internal host on dokploy-network.
-# Zoho Books is READ ONLY for this service. It refuses to start without SERVICE_API_KEY and ZOHO_GATE_URL.
+# Zoho Books is READ ONLY for this service, except draft bills (off unless BILL_WRITES_ENABLED=true). It refuses to start without SERVICE_API_KEY and ZOHO_GATE_URL.
 
 x-purchases: &purchases
   build: .

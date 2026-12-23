@@ -21,9 +21,10 @@ Inspected on Rare Global Food's own Zoho Books on 23 Dec 2026, viewing only. Che
 | Attachments popup | Names and sizes; files open in Zoho |
 | Comments & History | History from the record; Zoho's comments are not in the copy |
 | Journal | Not built: not in the copy, one more API call per bill |
-| New, Edit, Record Payment, Clone, Void, Delete, uploads | Not built: writes to Zoho need Prince's approval |
+| New, Edit | Built for draft bills, for employees signed in with their own name (see below) |
+| Submit, Record Payment, Clone, Void, Delete, uploads | Not built: each needs Prince's approval |
 
-## New Bill, Edit Bill and Record Payment (inspected 23 Dec 2026, nothing saved; not built)
+## New Bill, Edit Bill and Record Payment (inspected 23 Dec 2026, nothing saved)
 
 **New Bill** (* required)
 - Vendor Name*, Branch. After a vendor is chosen: currency, billing address, vendor details panel.
@@ -45,7 +46,14 @@ Payment #*, Payment Made on, Paid Through*, Reference#, Release Date*; more fiel
 - Approved and open: Record Payment, Void, Expected Payment Date, Clone. Edit is refused: "This bill has been approved
   and you don't have permission to edit this bill".
 
-**To check before building**: line reporting tags (Accounting Tags, Segment, Supplier classification) are mandatory in
+**Built in the Finance Hub (step 1)**: vendor with billing address, Branch, Bill#, Order Number, tick boxes, three dates,
+Payment Terms (fills the due date), Tax Exclusive / Inclusive, lines (item or free text, account, quantity, rate, tax,
+TDS, reporting tags), Adjustment, Notes, Save as Draft / Save, Cancel. Different from Zoho: no Save and Submit, Discount,
+Warehouse, Price List, Vendor Rate / Item Name / SKU and Customer columns, Landed Cost, Accounts Payable, files; reporting
+tags sit under each line; dates use the browser's date box. Branches, tags and TDS taxes offered are those used on the
+latest 500 bills. The sums are a preview; Zoho's own figures are shown after saving.
+
+**Learned**: line reporting tags (Accounting Tags, Segment, Supplier classification) are mandatory in
 the records Zoho sends, but were not seen on the form; warehouse and price lists are not in our copy.
 
 ## Data rules learned

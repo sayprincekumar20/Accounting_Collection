@@ -134,7 +134,12 @@ def form_options(
             b = branches.setdefault(str(loc), {"id": str(loc), "name": name, "used": 0})
             b["used"] += 1
         for f in raw.get("custom_fields") or []:
-            if f.get("data_type") == "check_box" and f.get("is_active", True) and f.get("index") is not None:
+            if (
+                f.get("data_type") == "check_box"
+                and f.get("is_active", True)
+                and f.get("index")
+                and f.get("label")
+            ):
                 fields.setdefault(str(f["index"]), {"index": str(f["index"]), "label": f.get("label")})
         for li in raw.get("line_items") or []:
             if li.get("tds_tax_id") and li.get("tds_tax_name"):
@@ -147,7 +152,7 @@ def form_options(
                     },
                 )
             for t in li.get("tags") or []:
-                if not (t.get("tag_id") and t.get("tag_option_id")):
+                if not all(t.get(k) for k in ("tag_id", "tag_name", "tag_option_id", "tag_option_name")):
                     continue
                 tag = tags.setdefault(
                     str(t["tag_id"]),
@@ -219,7 +224,7 @@ def bill_form(bill_id: int, session: Session = Depends(get_session)) -> dict[str
                 "line_item_id": str(li.get("line_item_id") or "") or None,
                 "item_id": item.id if item else None,
                 "item_name": li.get("name") or (item.name if item else None),
-                "unit": li.get("unit"),
+                "unit": li.get("unit") or (item.unit if item else None),
                 "description": li.get("description") or "",
                 "account_id": accounts.get(str(li.get("account_id") or "")),
                 "quantity": str(li.get("quantity") or 0),
@@ -254,7 +259,7 @@ def bill_form(bill_id: int, session: Session = Depends(get_session)) -> dict[str
         "custom_fields": {
             str(f["index"]): str(f.get("value")).lower() == "true"
             for f in raw.get("custom_fields") or []
-            if f.get("data_type") == "check_box" and f.get("index") is not None
+            if f.get("index") is not None and str(f.get("value")).lower() in ("true", "false")
         },
         "lines": lines,
     }  # fmt: skip
