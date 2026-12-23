@@ -23,7 +23,30 @@ Inspected on Rare Global Food's own Zoho Books on 23 Dec 2026, viewing only. Che
 | Journal | Not built: not in the copy, one more API call per bill |
 | New, Edit, Record Payment, Clone, Void, Delete, uploads | Not built: writes to Zoho need Prince's approval |
 
-The New Bill form could not be inspected: the Zoho login used has no permission to create bills.
+## New Bill, Edit Bill and Record Payment (inspected 23 Dec 2026, nothing saved; not built)
+
+**New Bill** (* required)
+- Vendor Name*, Branch. After a vendor is chosen: currency, billing address, vendor details panel.
+- Bill#*, Order Number, custom fields For Validation and 2307 (tick boxes), Bill Date*, Transaction Posting Date
+  (default today, not on the PDF), Due Date, Payment Terms, Accounts Payable, reverse charge tick box.
+- Above the lines: Warehouse, Tax Exclusive / Inclusive, discount level (At Transaction Level), Price List.
+- Line columns: Item Details, Account, Vendor Rate, Vendor Item Name, Vendor SKU, Quantity, Rate, Tax, TDS
+  (withholding; seen once a vendor is set), Customer Details, Amount. Add New Row, Add Landed Cost, Bulk Actions.
+- Totals: Sub Total, Discount (%), TDS, Adjustment (its label can be edited), Total.
+- Notes (not on the PDF), files (at most 5, 25 MB each). Save as Draft, Save and Submit, Cancel, Make Recurring.
+
+**Edit Bill**: the same form, filled. Buttons Save, Save and Submit, Cancel.
+
+**Record Payment**: Branch, Payment Made*, Deduct TDS, Bank Charges, Payment Mode, Payment Date*, Transaction Series,
+Payment #*, Payment Made on, Paid Through*, Reference#, Release Date*; more fields below were not captured.
+
+**Who can do what (as seen with this login)**
+- Draft: Edit, Submit for Approval, Void, Record Payment, Clone, Make Recurring.
+- Approved and open: Record Payment, Void, Expected Payment Date, Clone. Edit is refused: "This bill has been approved
+  and you don't have permission to edit this bill".
+
+**To check before building**: line reporting tags (Accounting Tags, Segment, Supplier classification) are mandatory in
+the records Zoho sends, but were not seen on the form; warehouse and price lists are not in our copy.
 
 ## Data rules learned
 - "Transaction Posting Date" is `txn_value_date`.
