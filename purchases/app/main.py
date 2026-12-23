@@ -4,7 +4,8 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 
-from app.api import health, records, sync, webhooks
+from app.api import bills, health, records, sync, webhooks
+from app.bill_save import SaveProblem
 from app.config import get_settings
 
 
@@ -45,6 +46,8 @@ def create_app() -> FastAPI:
         webhooks.router
     )  # no service key: Zoho cannot send it (checked by secret or signature)
     app.include_router(sync.router)  # before records: /sync/status must not be read as /{module}/{id}
+    app.include_router(bills.router)  # before records: /bills/form-options is not a record
+    app.add_exception_handler(SaveProblem, bills.save_problem)
     app.include_router(records.router)
     return app
 

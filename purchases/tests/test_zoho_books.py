@@ -1,4 +1,5 @@
-"""Zoho Books is never changed: the client only reads, only allowed Purchases paths, always through the gate."""
+"""The reading client only reads, only allowed Purchases paths, always through the gate. The one place that can change
+Zoho Books is zoho_bill_writer.py (draft bills), checked in test_bill_writes.py."""
 
 import ast
 from pathlib import Path
@@ -48,8 +49,10 @@ def ok(seen):
 
 
 def test_no_code_in_the_service_sends_anything_but_get_to_zoho():
-    """Only the token refresh may POST; no put/patch/delete/post anywhere else in app/."""
+    """Only the token refresh may POST; no put/patch/delete/post anywhere else in app/ but the bill writer."""
     for f in APP.rglob("*.py"):
+        if f.name == "zoho_bill_writer.py":
+            continue
         tree = ast.parse(f.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and node.attr in {
