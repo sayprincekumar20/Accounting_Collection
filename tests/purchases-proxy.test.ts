@@ -99,6 +99,8 @@ describe("saving a draft bill", () => {
     DASHBOARD_USER: "team",
     DASHBOARD_PASSWORD: "pw",
     DASHBOARD_SESSION_SECRET: "s",
+    DASHBOARD_AR_USER: "ar",
+    DASHBOARD_AR_PASSWORD: "ar-pw",
     DASHBOARD_EMPLOYEES: `Maria Santos|maria|purchases|100000.${"0".repeat(32)}.${"a".repeat(64)}`,
     PURCHASES_URL: "http://purchases",
     PURCHASES_API_KEY: "k",
@@ -143,9 +145,17 @@ describe("saving a draft bill", () => {
       "PUT",
     ]);
   });
-  it("refuses shared logins, nobody, and other sites", async () => {
-    const mine = cookie;
+  it("lets the shared admin login save, and says so on the audit trail", async () => {
     cookie = `${SESSION_COOKIE}=${await createSessionToken(authConfig(env)!)}`;
+    expect((await send({ form: {} })).status).toBe(200);
+    expect(calls[0]![1].headers).toMatchObject({
+      "X-Acting-User": encodeURIComponent("Admin (shared login)"),
+      "X-Acting-Login": "team",
+    });
+  });
+  it("refuses the other shared logins, nobody, and other sites", async () => {
+    const mine = cookie;
+    cookie = `${SESSION_COOKIE}=${await createSessionToken(authConfig(process.env)!, "ar")}`;
     expect((await send({ form: {} })).status).toBe(403);
     cookie = "";
     expect((await send({ form: {} })).status).toBe(403);

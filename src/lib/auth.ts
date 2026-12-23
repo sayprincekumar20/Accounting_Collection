@@ -136,6 +136,12 @@ export function matchLogin(cfg: AuthConfig, user: string, pass: string): SharedT
   return null;
 }
 
+/** The name on the audit trail for a saved bill, or null when this login may not save: an employee's own login, or the
+ * shared admin login until roles are built (Prince, 23 Dec). A shared login does not say which person it was. */
+export function billSaver(who: { team?: Team; name?: string } | null | undefined): string | null {
+  return who?.name ?? (who?.team === "admin" ? "Admin (shared login)" : null);
+}
+
 /** What each team may open. The admin login opens everything. Pure. */
 export function teamAllows(team: Team, path: string): boolean {
   if (team === "admin") return true;

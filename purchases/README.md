@@ -94,7 +94,7 @@ By hand: `python -m app.tools.sync nightly --by NAME [--module bills]` and
 
 ## Draft bills (New Bill, Edit Bill)
 
-Off until all three are done:
+Off until steps 1 and 2 are done. The Finance Hub's admin login can then create and edit draft bills.
 
 1. **Zoho key.** In api-console.zoho.com open the same Self Client, Generate Code with the scope
    `ZohoBooks.bills.CREATE,ZohoBooks.bills.UPDATE` (nothing else). Then, within the code's 10 minutes, in the api
@@ -106,10 +106,11 @@ Off until all three are done:
 
    Put `refresh_token` in `ZOHO_BILLS_REFRESH_TOKEN` and check that `scope` names only those two. Leave
    `ZOHO_REFRESH_TOKEN` as it is.
-2. **Employee logins.** `python -m app.tools.employee "Maria Santos" maria` prints a password (once) and an entry. Put
+2. `BILL_WRITES_ENABLED=true`, redeploy.
+3. **Optional: employee logins**, so the audit trail names the person (the admin login shows as "Admin (shared login)").
+   `python -m app.tools.employee "Maria Santos" maria` prints a password (once) and an entry. Put
    the entries, joined with `;`, in `DASHBOARD_EMPLOYEES` on the **Finance Hub**. `--role ar` or `--role admin` lets the
    person open more than Purchases. Remove an entry to end that person's access.
-3. `BILL_WRITES_ENABLED=true`, redeploy.
 
 `python -m app.tools.bill_writes status` shows a lock and unsettled saves. If Zoho ever saves a new bill as anything but
 a draft, saving locks itself; check the bill in Zoho, then `python -m app.tools.bill_writes unlock --by "YOUR NAME"`.

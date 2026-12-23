@@ -1,4 +1,4 @@
-"""New Bill and Edit Bill for the Finance Hub (drafts only). Saving needs a named employee and a person pressing Save.
+"""New Bill and Edit Bill for the Finance Hub (drafts only). Saving needs a login that may save and a person pressing Save.
 
 GET  /v1/purchases/bills/saving           is saving turned on (no Zoho calls)
 GET  /v1/purchases/bills/lookup/{kind}    vendors or items by name, for the form (no Zoho calls)

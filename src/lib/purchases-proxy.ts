@@ -1,6 +1,7 @@
 // SERVER-ONLY. Purchases pages reach the private rgf-purchases service (its copy of Zoho Books) through here. Only the
 // known views and modules, only checked filters; the browser never sees the key. The one thing that can be saved is a
-// draft bill (saveBill, Prince 23 Dec), by an employee signed in with their own name.
+// draft bill (saveBill, Prince 23 Dec), by the admin login or an employee signed in with their own name (billSaver).
+import { billSaver } from "@/lib/auth";
 import { requestWho } from "@/lib/auth-gate";
 import { getEnv } from "@/lib/env";
 import { PURCHASE_MODULES } from "@/lib/purchases-modules";
@@ -111,8 +112,8 @@ const UNSURE =
 export async function saveBill(request: Request): Promise<Response> {
   if (!sameSite(request)) return refuse("Not sent from the Finance Hub", 403);
   const who = await requestWho(request);
-  if (!who?.name)
-    return refuse("Sign in with your own name to save bills. Shared logins cannot save.", 403);
+  const saver = billSaver(who);
+  if (!who || !saver) return refuse("This login cannot save bills. Use the admin login.", 403);
   const text = await request.text().catch(() => "");
   if (text.length > 300_000) return refuse("The bill is too large", 413);
   let input: { id?: unknown; form?: unknown };
@@ -133,7 +134,7 @@ export async function saveBill(request: Request): Promise<Response> {
       headers: {
         "X-API-Key": cfg.key,
         "Content-Type": "application/json",
-        "X-Acting-User": encodeURIComponent(who.name),
+        "X-Acting-User": encodeURIComponent(saver),
         "X-Acting-Login": who.login,
       },
       body: JSON.stringify(input.form),
