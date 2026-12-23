@@ -204,8 +204,7 @@ def test_saving_is_off_until_it_is_turned_on(hub, zoho, ids):
     r = hub.post("/v1/purchases/bills", json=form(ids))
     assert r.status_code == 423 and "not turned on" in r.json()["detail"]
     assert zoho.sent == []
-    o = hub.get("/v1/purchases/bills/form-options").json()
-    assert o["enabled"] is False
+    assert hub.get("/v1/purchases/bills/saving").json()["enabled"] is False
 
 
 def test_a_save_without_a_named_employee_is_refused(hub, zoho, ids):
@@ -429,10 +428,49 @@ def test_form_options_come_from_our_copy_without_a_zoho_call(hub, db, zoho, ids)
     }))  # fmt: skip
     db.commit()
     o = hub.get("/v1/purchases/bills/form-options").json()
-    assert o["enabled"] and o["branches"][0]["id"] == "LOC1" and o["tds_taxes"][0]["percentage"] == 2
+    assert o["branches"][0]["id"] == "LOC1" and o["tds_taxes"][0]["percentage"] == 2
     assert o["tags"][0]["required"] and o["tags"][0]["options"] == [{"id": "O1", "name": "B2B"}]
     assert o["custom_fields"] == [{"index": "1", "label": "For Validation"}]
     assert zoho.sent == []
+
+
+def test_the_lookup_finds_vendors_and_items_by_part_of_the_name_without_a_zoho_call(hub, db, zoho, ids):
+    db.add(Vendor(zoho_org_id=ORG, zoho_id="V3", contact_name="Acme Old", status="inactive"))
+    db.commit()
+    v = hub.get("/v1/purchases/bills/lookup/vendors", params={"q": "acme"}).json()["items"]
+    assert [x["name"] for x in v] == ["Acme Supply"]  # the inactive one is not offered
+    assert hub.get("/v1/purchases/bills/lookup/vendors", params={"q": "%"}).json()["items"] == []
+    i = hub.get("/v1/purchases/bills/lookup/items", params={"q": "ham"}).json()["items"]
+    assert i[0]["name"] == "PORK HAM" and i[0]["unit"] == "kg"
+    assert hub.get("/v1/purchases/bills/lookup/accounts").status_code == 422 and zoho.sent == []
+
+
+def test_changes_typed_after_a_lost_answer_are_reported_as_not_saved(hub, zoho, ids):
+    zoho.mode = "lose_answer"
+    assert hub.post("/v1/purchases/bills", json=form(ids)).status_code == 504
+    zoho.mode = ""
+    out = draft(hub, ids, notes="typed later")
+    assert out["not_kept"] == ["What you changed after the first try. Edit the draft to add it"]
+    assert len(zoho.writes()) == 1
+
+
+def test_a_draft_submitted_in_zoho_after_a_lost_edit_answer_does_not_lock_saving(hub, zoho, ids):
+    b = draft(hub, ids)
+    f = edit_form(hub, ids, b["id"], notes="new note")
+    zoho.mode = "lose_answer"
+    assert hub.put(f"/v1/purchases/bills/{b['id']}", json=f).status_code == 504
+    zoho.mode = ""
+    next(iter(zoho.bills.values())).update(status="pending_approval", last_modified_time=zoho.stamp())
+    r = hub.put(f"/v1/purchases/bills/{b['id']}", json=f)
+    assert r.status_code == 200 and r.json()["status"] == "pending_approval"
+    assert hub.get("/v1/purchases/bills/saving").json()["enabled"] is True
+
+
+def test_the_same_moment_written_differently_is_not_a_conflict(hub, zoho, ids):
+    b = draft(hub, ids)
+    f = edit_form(hub, ids, b["id"])
+    f["expected_modified"] = f["expected_modified"].replace("+0800", "+08:00")
+    assert hub.put(f"/v1/purchases/bills/{b['id']}", json=f).status_code == 200
 
 
 def test_two_saves_at_once_wait_for_each_other(db, hub, ids):

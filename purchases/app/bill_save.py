@@ -22,8 +22,9 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.bill_form import BASE_CURRENCY, BillForm, body_hash, cannot_edit, changes, not_kept, zoho_body
+from app.bill_form import BASE_CURRENCY, BillForm, cannot_edit, changes, form_hash, not_kept, zoho_body
 from app.models import Account, Bill, BillWrite, Item, Setting, Tax, Vendor
+from app.sync.common import ts
 from app.sync.single import full_record, save_record
 from app.zoho_bill_writer import BillWriter, NotSent, Refused, Unclear
 from app.zoho_books import ZohoBooksClient, ZohoBooksError
@@ -32,6 +33,7 @@ log = logging.getLogger(__name__)
 LOCK_KEY = 74013
 LOCK_WAIT = 20.0
 LOCK_SETTING = "bill_writes"
+LATER_CHANGES = "What you changed after the first try. Edit the draft to add it"
 SETTLE_SECONDS = 60  # a bill may take a moment to show in Zoho's list after a lost answer
 
 
@@ -84,6 +86,12 @@ def set_lock(session: Session, reason: str | None, by: str) -> None:
     s = session.get(Setting, LOCK_SETTING) or Setting(key=LOCK_SETTING)
     s.value, s.updated_by = {"locked": reason}, by
     session.add(s)
+
+
+def same_version(bill: dict[str, Any], expected: str | None) -> bool:
+    """By time, not text: a webhook and the API may write the same moment differently."""
+    now, then = ts(bill.get("last_modified_time")), ts(expected)
+    return now is not None and now == then
 
 
 def _refs(session: Session, form: BillForm, org: str) -> dict[str, Any]:
@@ -154,7 +162,7 @@ class BillSaver:
                 return again
             try:
                 self._must_be_editable(current)
-                if str(current.get("last_modified_time")) != form.expected_modified:
+                if not same_version(current, form.expected_modified):
                     raise SaveProblem(
                         "conflict", "This bill was changed in Zoho Books after you opened it. Open it again."
                     )
@@ -185,11 +193,11 @@ class BillSaver:
             if row.action != action or row.zoho_id not in (None, zoho_id) and action == "edit":
                 raise SaveProblem("refused", "This form was already used for another bill. Open a new one.")
             if row.state == "done":
-                return row, self._done_before(row)
+                return row, self._told(row, form, self._done_before(row))
             if row.state in ("sent", "unknown"):
                 settled = self._settle(row, current)
                 if settled:
-                    return row, settled
+                    return row, self._told(row, form, settled)
             if row.state == "not_draft":
                 raise SaveProblem("locked", reason or "Saving bills is locked.")
         if reason:
@@ -201,11 +209,16 @@ class BillSaver:
         row.bill_number, row.body, row.body_hash = (
             form.bill_number,
             body,
-            body_hash(body, form.expected_modified),
+            form_hash(form),
         )
         row.expected_modified, row.state, row.error = form.expected_modified, "failed", "not sent yet"
         self.s.commit()
         return row, None
+
+    def _told(self, row: BillWrite, form: BillForm, saved: Saved) -> Saved:
+        if row.body_hash != form_hash(form):
+            saved.warnings = [*saved.warnings, LATER_CHANGES]
+        return saved
 
     def _done_before(self, row: BillWrite) -> Saved:
         bill = self._stored(row.zoho_id)
@@ -227,7 +240,7 @@ class BillSaver:
                 )
             return None  # Zoho does not have it: it may be sent again
         current = current or self._read(row.zoho_id)
-        if str(current.get("last_modified_time")) == row.expected_modified:
+        if same_version(current, row.expected_modified):
             return None  # Zoho never applied it
         if not not_kept({k: v for k, v in row.body.items() if k != "txn_value_date"}, current):
             return self._finish(row, current, None, found=True)
@@ -264,13 +277,23 @@ class BillSaver:
     ) -> Saved:
         zid = str(bill["bill_id"])
         if not full_record("bills", zid, bill):
-            bill = self._read(zid)
+            try:
+                bill = self._read(zid)
+            except SaveProblem as exc:  # Zoho has it; only our copy is missing. The next try finds it.
+                row.zoho_id, row.state, row.error = zid, "unknown", "saved, not read back"
+                self._audit(row, "unclear", {"error": exc.message})
+                self.s.commit()
+                raise SaveProblem(
+                    "unclear", "Zoho Books saved the bill, but it could not be read back. Press Save again."
+                ) from exc
         row.zoho_id = zid
         warnings = not_kept(row.body, bill)
         status = str(bill.get("status") or "")
         stored = self._keep(bill)
         done = changes(before, row.body) if not found or row.action == "create" else []
-        if status != "draft":
+        # Found again after a lost answer: by now a person may have submitted it in Zoho. That is not our doing.
+        moved_on = found and row.action == "edit"
+        if status != "draft" and not moved_on:
             reason = (
                 f"Zoho Books saved bill {row.bill_number} as '{status or 'unknown'}' instead of a draft. "
                 "Saving bills from the Finance Hub is locked until this is checked."
@@ -319,9 +342,7 @@ class BillSaver:
         try:
             return self.reader.get(f"bills/{zoho_id}", None, "essential")["bill"]
         except (ZohoBooksError, KeyError) as exc:
-            raise SaveProblem(
-                "not_sent", f"Not saved: the bill could not be read from Zoho Books ({exc})"
-            ) from exc
+            raise SaveProblem("not_sent", f"The bill could not be read from Zoho Books: {exc}") from exc
 
     def _in_zoho(self, vendor_zoho_id: str | None, number: str | None) -> dict[str, Any] | None:
         """This vendor's bill with exactly this number, void ones aside. Our copy first (free), then Zoho."""

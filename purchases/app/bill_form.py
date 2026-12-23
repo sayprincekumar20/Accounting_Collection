@@ -54,8 +54,9 @@ class BillForm(BaseModel):
         return v
 
 
-def body_hash(body: dict[str, Any], *more: str | None) -> str:
-    return hashlib.sha256(json.dumps([body, *more], sort_keys=True, default=str).encode()).hexdigest()
+def form_hash(form: BillForm) -> str:
+    data = form.model_dump(mode="json", exclude={"request_id"})
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
 def _n(v: Decimal) -> float | int:

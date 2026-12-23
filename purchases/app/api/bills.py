@@ -1,17 +1,19 @@
 """New Bill and Edit Bill for the Finance Hub (drafts only). Saving needs a named employee and a person pressing Save.
 
-GET  /v1/purchases/bills/form-options     what the form offers, and whether saving is on (no Zoho calls)
+GET  /v1/purchases/bills/saving           is saving turned on (no Zoho calls)
+GET  /v1/purchases/bills/lookup/{kind}    vendors or items by name, for the form (no Zoho calls)
+GET  /v1/purchases/bills/form-options     what the form offers (no Zoho calls)
 GET  /v1/purchases/bills/{id}/form        a draft filled into the form (no Zoho calls)
 POST /v1/purchases/bills                  create a draft
 PUT  /v1/purchases/bills/{id}             save changes to a draft
 """
 
-from typing import Any
+from typing import Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.bill_form import BASE_CURRENCY, BillForm, cannot_edit
@@ -33,7 +35,7 @@ HTTP = {
     "not_sent": 503,
     "unclear": 504,
 }
-RECENT = 1000  # bills looked through for branches, tags and withholding taxes
+RECENT = 500  # bills looked through for branches, tags and withholding taxes
 
 
 def off_reason(session: Session, s: Settings) -> str | None:
@@ -42,6 +44,69 @@ def off_reason(session: Session, s: Settings) -> str | None:
     if not s.zoho_bills_refresh_token.strip():
         return "The Zoho key for draft bills is not set yet."
     return lock_reason(session)
+
+
+@router.get("/saving")
+def saving(session: Session = Depends(get_session), s: Settings = Depends(get_settings)) -> dict[str, Any]:
+    reason = off_reason(session, s)
+    return {"enabled": reason is None, "reason": reason}
+
+
+@router.get("/lookup/{kind}")
+def lookup(
+    kind: Literal["vendors", "items"],
+    q: str = Query(default="", max_length=80),
+    session: Session = Depends(get_session),
+    s: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    q = q.strip()
+    if kind == "vendors":
+        rows = session.scalars(
+            select(Vendor)
+            .where(Vendor.zoho_org_id == s.zoho_org_id, Vendor.deleted_in_zoho.is_(False))
+            .where(or_(Vendor.status.is_(None), Vendor.status != "inactive"))
+            .where(or_(Vendor.contact_name.icontains(q, autoescape=True),
+                       Vendor.company_name.icontains(q, autoescape=True)))
+            .order_by(Vendor.contact_name, Vendor.id)
+            .limit(30)
+        )  # fmt: skip
+        return {"items": [_vendor(v) for v in rows]}
+    found = session.scalars(
+        select(Item)
+        .where(Item.zoho_org_id == s.zoho_org_id, Item.deleted_in_zoho.is_(False))
+        .where(or_(Item.status.is_(None), Item.status != "inactive"))
+        .where(or_(Item.name.icontains(q, autoescape=True), Item.sku.icontains(q, autoescape=True)))
+        .order_by(Item.name, Item.id)
+        .limit(30)
+    )
+    return {
+        "items": [
+            {
+                "id": i.id,
+                "name": i.name,
+                "sku": i.sku,
+                "unit": i.unit,
+                "description": (i.raw or {}).get("purchase_description") or "",
+                "rate": str(i.purchase_rate) if i.purchase_rate is not None else None,
+                "account_id": i.purchase_account_id,
+                "tax_id": i.purchase_tax_id,
+            }
+            for i in found
+        ]
+    }
+
+
+def _vendor(v: Vendor) -> dict[str, Any]:
+    a = (v.raw or {}).get("billing_address") or {}
+    street = [a.get("attention"), a.get("address"), a.get("street2")]
+    return {
+        "id": v.id,
+        "name": v.contact_name,
+        "currency": v.currency_code or BASE_CURRENCY,
+        "payment_terms": v.payment_terms,
+        "payment_terms_label": v.payment_terms_label,
+        "address": [str(x) for x in (*street, a.get("city"), a.get("zip"), a.get("country")) if x],
+    }
 
 
 @router.get("/form-options")
@@ -92,10 +157,7 @@ def form_options(
                 tag["options"].setdefault(str(t["tag_option_id"]), t.get("tag_option_name"))
     live = lambda m: (m.zoho_org_id == s.zoho_org_id, m.deleted_in_zoho.is_(False))  # noqa: E731
     active = lambda m: (m.status.is_(None)) | (m.status != "inactive")  # noqa: E731
-    reason = off_reason(session, s)
     return {
-        "enabled": reason is None,
-        "reason": reason,
         "currency": BASE_CURRENCY,
         "branches": sorted(branches.values(), key=lambda b: -b["used"]),
         "custom_fields": [fields[k] for k in sorted(fields, key=int)],
@@ -176,7 +238,7 @@ def bill_form(bill_id: int, session: Session = Depends(get_session)) -> dict[str
         "editable": reason is None,
         "reason": reason,
         "expected_modified": raw.get("last_modified_time"),
-        "vendor": {"id": vendor.id, "name": vendor.contact_name} if vendor else None,
+        "vendor": _vendor(vendor) if vendor else None,
         "branch_id": str(raw.get("location_id") or raw.get("branch_id") or ""),
         "bill_number": raw.get("bill_number") or "",
         "reference_number": raw.get("reference_number") or "",
