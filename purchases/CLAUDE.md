@@ -29,7 +29,8 @@ Recurring Bills, Payments Made, Vendor Credits.
    - Only `app/zoho_bill_writer.py` can write, with two requests: POST bills and PUT bills/<id>. It has its own Zoho key
      (`ZOHO_BILLS_REFRESH_TOKEN`, scopes bills.CREATE and bills.UPDATE only). `app/zoho_books.py` stays GET-only.
    - Only a person pressing Save starts a write: no automatic, scheduled or webhook write.
-   - The person must be signed in with their own name (`DASHBOARD_EMPLOYEES`); shared logins cannot save.
+   - For now the shared **admin** login saves (Prince, 23 Dec, until roles are built); its audit lines say "Admin (shared
+     login)", not which person. The AR and Sales logins cannot. Personal logins (`DASHBOARD_EMPLOYEES`) work but are optional.
    - Every save is in `pur_audit_log` (employee, time, action, changes) and in `pur_bill_writes` (safe retries).
    - A test fails if any other Zoho write appears (`tests/test_bill_writes.py`).
 2. **Keep Zoho API use low.** Webhooks first. No daytime scheduled pulls: one nightly catch-up and a weekly
@@ -156,7 +157,7 @@ Live data so far (21 Dec):
 8. **Backups** for `rgf-purchases-db` (Dokploy backups to S3, or a nightly `pg_dump`). There are none yet.
 9. **UI polish.** Tables now fit a 1366 px screen (#168). Compare each page with the Zoho screenshots once real
    documents are imported.
-10. **Turn on draft bills** (README > Draft bills): the second Zoho key, employee logins, `BILL_WRITES_ENABLED=true`, then
+10. **Turn on draft bills** (README > Draft bills): the second Zoho key, `BILL_WRITES_ENABLED=true`, then
     one small test bill together with accounting. Steps 2 (Submit for Approval) and 3 (Record Payment) are not approved.
 11. **Accounts team check.** Walk through each page with the team against Zoho and fix the differences.
 

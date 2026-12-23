@@ -21,7 +21,7 @@ Inspected on Rare Global Food's own Zoho Books on 23 Dec 2026, viewing only. Che
 | Attachments popup | Names and sizes; files open in Zoho |
 | Comments & History | History from the record; Zoho's comments are not in the copy |
 | Journal | Not built: not in the copy, one more API call per bill |
-| New, Edit | Built for draft bills, for employees signed in with their own name (see below) |
+| New, Edit | Built for draft bills, for the admin login (see below) |
 | Submit, Record Payment, Clone, Void, Delete, uploads | Not built: each needs Prince's approval |
 
 ## New Bill, Edit Bill and Record Payment (inspected 23 Dec 2026, nothing saved)

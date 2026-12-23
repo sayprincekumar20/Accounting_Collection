@@ -27,6 +27,7 @@ import {
   type BillsSummary,
 } from "@/components/purchases/zoho-list";
 import { useStored, ZOHO_FONT } from "@/lib/purchases-ui";
+import { billSaver } from "@/lib/auth";
 import { useMe } from "@/lib/use-me";
 import { SkeletonRows } from "@/components/collections/Skeleton";
 import {
@@ -61,8 +62,8 @@ import {
 
 // Purchases, laid out like Rare Global Food's own Zoho Books Purchases (Prince, 21 Dec: "I want same"): Zoho's left
 // submenu, "All Bills ▾" views, Zoho's list columns, the bills summary bar, the split view with the record on the right.
-// Records are created and changed in Zoho ("+ New" and "Open in Zoho" go there), except draft bills: an employee signed
-// in with their own name gets New Bill and Edit here (Prince, 23 Dec). Data: rgf-purchases' copy.
+// Records are created and changed in Zoho ("+ New" and "Open in Zoho" go there), except draft bills: the admin
+// login, or an employee's own, gets New Bill and Edit here (Prince, 23 Dec). Data: rgf-purchases' copy.
 export const Route = createFileRoute("/purchases/$module")({
   head: ({ params }) => ({
     meta: [
@@ -165,18 +166,18 @@ function ScheduleBanner() {
   );
 }
 
-/** May this person create and edit draft bills here? Saving is turned on, and the login is their own. */
+/** May this person create and edit draft bills here? Saving is turned on, and this login may save. */
 function useBillSaving(on: boolean): boolean {
   const me = useMe();
-  const named = Boolean(me.data?.name);
+  const allowed = billSaver(me.data) !== null;
   const saving = useQuery({
     queryKey: ["purchases", "bill-saving"],
     queryFn: () => load<{ enabled?: boolean }>({ view: "bill-saving" }),
-    enabled: on && named,
+    enabled: on && allowed,
     staleTime: 60_000,
     retry: false,
   });
-  return on && named && saving.data?.enabled === true;
+  return on && allowed && saving.data?.enabled === true;
 }
 
 const EXPORT_MAX = 10_000;
