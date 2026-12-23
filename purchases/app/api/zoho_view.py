@@ -5,6 +5,7 @@ Zoho names a few of these differently on different records, so each looks at the
 """
 
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 MANILA = dt.timezone(dt.timedelta(hours=8))
@@ -41,9 +42,13 @@ def list_extras(module: str, row: Any) -> dict[str, Any]:
         "currency_symbol": first(raw, "currency_symbol"),
     }
     if module == "vendors":
-        out = {"vendor_number": first(raw, "contact_number", "vendor_number")}
-    elif module == "bills":
-        out["transaction_posting_date"] = first(raw, "transaction_posting_date", "posting_date", "date")
+        return {"vendor_number": first(raw, "contact_number", "vendor_number")}
+    out["has_attachment"] = bool(first(raw, "documents", "attachment_name", "has_attachment"))
+    if module == "bills":
+        # Zoho's own field for "Transaction Posting Date" is txn_value_date (seen on real bills, 23 Dec 2026).
+        out["transaction_posting_date"] = first(raw, "txn_value_date") or (
+            row.date.isoformat() if row.date else None
+        )
         out["overdue_days"] = overdue_days(row.due_date, row.balance, row.status)
     elif module == "purchase_orders":
         out["received"] = row.received_status in ("received",) or first(raw, "received_status") == "received"
@@ -100,6 +105,8 @@ def detail_extras(module: str, row: Any) -> dict[str, Any]:
         if isinstance(t, dict) and t.get("tds_amount") not in (None, "", 0)
     ]
     out["discount_total"] = raw.get("discount_total") or None
+    if module == "bills":
+        out.update(bill_totals(raw))
     if module == "expenses":
         out["employee"] = first(raw, "employee_name", "user_name")
         out["report_name"] = first(raw, "report_name")
@@ -127,10 +134,73 @@ def line_extras(parent_raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
                     "quantity_received": li.get("quantity_received"),
                     "quantity_billed": li.get("quantity_billed"),
                     "unit": li.get("unit"),
+                    "account_code": li.get("account_code"),
+                    "account_name": li.get("account_name"),
+                    "amount_with_tax": _line_with_tax(li) if parent_raw.get("is_inclusive_tax") else None,
                 }.items()
                 if v not in (None, "")
             }
     return out
+
+
+def _dec(v: Any) -> Decimal:
+    try:
+        return Decimal(str(v or 0))
+    except InvalidOperation:
+        return Decimal(0)
+
+
+def _line_with_tax(li: dict[str, Any]) -> str:
+    taxes = sum((_dec(t.get("tax_amount")) for t in li.get("line_item_taxes") or []), Decimal(0))
+    return format(_dec(li.get("item_total")) + taxes, "f")
+
+
+def bill_totals(raw: dict[str, Any]) -> dict[str, Any]:
+    """What Zoho prints under a bill's lines. On a tax-inclusive bill Zoho shows the lines and the Sub Total with the
+    tax in them ("Sub Total (Tax Inclusive)") although the record itself holds them without."""
+    inclusive = bool(raw.get("is_inclusive_tax"))
+    out: dict[str, Any] = {
+        "is_inclusive_tax": inclusive,
+        "taxes": [
+            {"name": t.get("tax_name"), "amount": t.get("tax_amount")}
+            for t in raw.get("taxes") or []
+            if isinstance(t, dict) and t.get("tax_name")
+        ],
+        "payment_made": raw.get("payment_made") or None,
+        "vendor_credits_applied": raw.get("vendor_credits_applied") or None,
+        "adjustment_description": raw.get("adjustment_description") or None,
+    }
+    if inclusive and raw.get("sub_total") is not None:
+        out["sub_total_shown"] = format(_dec(raw.get("sub_total")) + _dec(raw.get("tax_total")), "f")
+    return out
+
+
+def bill_related(raw: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The payments and purchase orders written on the bill itself, so they show before those modules are imported."""
+    payments = [
+        {
+            "zoho_id": str(x.get("payment_id") or ""),
+            "number": first(x, "payment_number", "payment_number_formatted"),
+            "date": x.get("date"),
+            "reference_number": x.get("reference_number"),
+            "payment_mode": first(x, "payment_mode_formatted", "payment_mode"),
+            "status": first(x, "payment_status", "status") or "paid",
+            "amount_applied": None if x.get("amount") is None else str(x["amount"]),
+        }
+        for x in raw.get("payments") or []
+        if isinstance(x, dict)
+    ]
+    orders = [
+        {
+            "zoho_id": str(x.get("purchaseorder_id") or ""),
+            "number": x.get("purchaseorder_number"),
+            "date": first(x, "purchaseorder_date", "date"),
+            "status": first(x, "purchaseorder_status", "order_status", "status"),
+        }
+        for x in raw.get("purchaseorders") or []
+        if isinstance(x, dict)
+    ]
+    return payments, orders
 
 
 def attachments(raw: dict[str, Any]) -> list[dict[str, Any]]:

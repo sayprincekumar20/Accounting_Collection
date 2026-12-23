@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.zoho_view import detail_extras, line_extras, list_extras
+from app.api.zoho_view import bill_related, detail_extras, line_extras, list_extras
 from app.db import get_session
 from app.models import (
     Account,
@@ -55,7 +55,7 @@ MODULES: dict[str, tuple[Any, tuple[str, ...], str, str | None]] = {
     "currencies": (Currency, ("currency_code", "currency_name"), "currency_code", None),
     "purchase_orders": (PurchaseOrder, ("purchaseorder_number", "reference_number"), "-date", "purchase_order"),
     "purchase_receives": (PurchaseReceive, ("purchasereceive_number", "purchaseorder_number"), "-date", "purchase_receive"),
-    "bills": (Bill, ("bill_number", "reference_number"), "-date", "bill"),
+    "bills": (Bill, ("bill_number", "reference_number"), "-created_time", "bill"),
     "vendor_payments": (VendorPayment, ("payment_number", "reference_number"), "-date", None),
     "vendor_credits": (VendorCredit, ("vendor_credit_number", "reference_number"), "-date", "vendor_credit"),
     "expenses": (Expense, ("reference_number", "description", "customer_name"), "-date", "expense"),
@@ -63,6 +63,39 @@ MODULES: dict[str, tuple[Any, tuple[str, ...], str, str | None]] = {
     "recurring_bills": (RecurringBill, ("recurrence_name",), "recurrence_name", "recurring_bill"),
 }  # fmt: skip
 HIDDEN = {"raw", "zoho_org_id"}
+
+
+def today_manila() -> dt.date:
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+
+
+def sort_expr(model: Any, name: str) -> Any:
+    """Zoho's "Sort by" choices, some of which are not columns: created time, posting date, vendor name."""
+    cols = model.__table__.columns
+    if name in cols and name not in HIDDEN:
+        return getattr(model, name)
+    if name == "created_time" and "raw" in cols:
+        return model.raw["created_time"].astext
+    if name == "transaction_posting_date" and model is Bill:
+        return func.coalesce(func.nullif(model.raw["txn_value_date"].astext, ""), cast(model.date, String))
+    if name == "vendor_name" and "vendor_id" in cols:
+        ours = select(Vendor.contact_name).where(Vendor.id == model.vendor_id).scalar_subquery()
+        return func.coalesce(ours, model.raw["vendor_name"].astext)
+    raise HTTPException(status_code=400, detail=f"cannot sort by {name}")
+
+
+def bill_view(status: str) -> Any:
+    """Zoho's bill views. A bill turns overdue as the days pass, without an edit in Zoho (so without a webhook):
+    Open, Overdue and Unpaid are worked out from the due date and balance, not from the stored word."""
+    owed = Bill.status.notin_(("paid", "void", "draft", "pending_approval")) & (Bill.balance > 0)
+    late = Bill.due_date < today_manila()
+    if status == "unpaid":
+        return owed
+    if status == "overdue":
+        return owed & late
+    if status == "open":
+        return owed & (Bill.status != "partially_paid") & or_(Bill.due_date.is_(None), ~late)
+    return Bill.status == status
 
 
 def plain(v: Any) -> Any:
@@ -92,8 +125,9 @@ def vendor_names(session: Session, ids: set[int]) -> dict[int, str]:
 
 @router.get("/summary/bills")
 def bills_summary(session: Session = Depends(get_session)) -> dict[str, Any]:
-    """Zoho's bar above the bills list: total outstanding payables, due today, due within 30 days, overdue."""
-    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+    """Zoho's bar above the bills list: total outstanding payables, due today, due within 30 days (today's bills
+    are in it too, as in Zoho), overdue."""
+    today = today_manila()
     open_ = select(Bill).where(
         Bill.deleted_in_zoho.is_(False),
         Bill.status.notin_(("paid", "void", "draft")),
@@ -107,7 +141,7 @@ def bills_summary(session: Session = Depends(get_session)) -> dict[str, Any]:
             continue
         if b.due_date == today:
             today_due += bal
-        elif b.due_date < today:
+        if b.due_date < today:
             overdue += bal
         elif b.due_date <= today + dt.timedelta(days=30):
             within_30 += bal
@@ -143,9 +177,10 @@ def list_records(
         conds = [cast(getattr(model, c), String).ilike(like) for c in searchable]
         if "vendor_id" in cols and model is not Vendor:
             conds.append(model.vendor_id.in_(select(Vendor.id).where(Vendor.contact_name.ilike(like))))
+            conds.append(model.raw["vendor_name"].astext.ilike(like))
         stmt = stmt.where(or_(*conds))
     if status and "status" in cols:
-        stmt = stmt.where(model.status == status)
+        stmt = stmt.where(bill_view(status) if model is Bill else model.status == status)
     if vendor_id is not None and "vendor_id" in cols:
         stmt = stmt.where(model.vendor_id == vendor_id)
     if "date" in cols:
@@ -157,9 +192,7 @@ def list_records(
     key = (sort or default_sort).strip()
     desc = key.startswith("-")
     name = key.lstrip("-")
-    if name not in cols or name in HIDDEN:
-        raise HTTPException(status_code=400, detail=f"cannot sort by {name}")
-    col = getattr(model, name)
+    col = sort_expr(model, name)
     stmt = stmt.order_by(col.desc().nulls_last() if desc else col.asc().nulls_last(), model.id.desc())
     rows = list(session.scalars(stmt.offset((page - 1) * per_page).limit(per_page)))
     names = (
@@ -176,7 +209,8 @@ def list_records(
     for r in rows:
         d = row_dict(r)
         if "vendor_id" in cols:
-            d["vendor_name"] = names.get(r.vendor_id)
+            # the name written on the document itself, while its vendor is not imported yet
+            d["vendor_name"] = names.get(r.vendor_id) or (r.raw or {}).get("vendor_name")
         for c in acct_cols:
             d[c.removesuffix("_id") + "_name"] = accounts.get(getattr(r, c))
         d.update(list_extras(module, r))
@@ -239,6 +273,19 @@ def doc_ref(row: Any, number_field: str) -> dict[str, Any]:
     }
 
 
+def with_account(line: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    """Zoho's own account name only where our chart of accounts has none."""
+    name = line.get("account_name") or extra.get("account_name")
+    return {**extra, "account_name": name}
+
+
+def merge_refs(ours: list[dict[str, Any]], from_zoho: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Our copies (they can be opened here) first; then those only named on the Zoho record (id None: not imported)."""
+    have = {r["zoho_id"] for r in ours}
+    extra = [{"id": None, "total": None, **r} for r in from_zoho if r["zoho_id"] and r["zoho_id"] not in have]
+    return ours + extra
+
+
 @router.get("/{module}/{record_id}")
 def get_record(module: str, record_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
     model, _, _, line_type = module_or_404(module)
@@ -254,10 +301,12 @@ def get_record(module: str, record_id: int, session: Session = Depends(get_sessi
     if hasattr(row, "vendor_id"):
         v = session.get(Vendor, row.vendor_id) if row.vendor_id else None
         out["vendor"] = {"id": v.id, "name": v.contact_name, "email": v.email} if v else None
+        if v is None and (row.raw or {}).get("vendor_name"):
+            out["vendor"] = {"id": None, "name": row.raw["vendor_name"], "email": None}
     if line_type:
         extra = line_extras(row.raw or {})
         out["lines"] = [
-            {**ln, **extra.get(str(ln.get("zoho_line_item_id")), {})}
+            {**ln, **with_account(ln, extra.get(str(ln.get("zoho_line_item_id")), {}))}
             for ln in lines_of(session, line_type, row.id)
         ]
     if module == "vendors":
@@ -286,14 +335,25 @@ def get_record(module: str, record_id: int, session: Session = Depends(get_sessi
             select(PurchaseOrder).join(BillPurchaseOrder, BillPurchaseOrder.purchaseorder_id == PurchaseOrder.id)
             .where(BillPurchaseOrder.bill_id == row.id)
         )  # fmt: skip
-        out["purchase_orders"] = [doc_ref(p, "purchaseorder_number") for p in pos]
-        out["payments"] = [
-            {**doc_ref(p, "payment_number"), "amount_applied": plain(pb.amount_applied)}
+        raw_payments, raw_orders = bill_related(row.raw or {})
+        out["purchase_orders"] = merge_refs(
+            [{**doc_ref(p, "purchaseorder_number"), "zoho_id": p.zoho_id} for p in pos], raw_orders
+        )
+        payments = [
+            {
+                **doc_ref(p, "payment_number"),
+                "zoho_id": p.zoho_id,
+                "status": "paid",
+                "reference_number": p.reference_number,
+                "payment_mode": p.payment_mode,
+                "amount_applied": plain(pb.amount_applied),
+            }
             for pb, p in session.execute(
                 select(PaymentBill, VendorPayment).join(VendorPayment, PaymentBill.payment_id == VendorPayment.id)
                 .where(PaymentBill.bill_id == row.id)
             ).all()
         ]  # fmt: skip
+        out["payments"] = merge_refs(payments, raw_payments)
         out["credits"] = [
             {**doc_ref(c, "vendor_credit_number"), "amount_applied": plain(cb.amount_applied)}
             for cb, c in session.execute(

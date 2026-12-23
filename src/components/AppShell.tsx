@@ -72,6 +72,7 @@ export function AppShell({
   children,
   fill = false,
   assistantInHeader = false,
+  topBar,
 }: {
   title: string;
   subtitle?: string;
@@ -82,6 +83,8 @@ export function AppShell({
   fill?: boolean;
   /** The AI assistant opens from the header, so its button never covers a row action or a Send button. */
   assistantInHeader?: boolean;
+  /** Purchases: Zoho Books' slim dark bar (with the search) in place of the big title, for pages that fill the screen. */
+  topBar?: ReactNode;
 }) {
   const headerAssistant = fill || assistantInHeader;
   // Which team is signed in decides the menu (the server enforces the same rules).
@@ -258,43 +261,55 @@ export function AppShell({
         <header
           className={
             fill
-              ? "z-10 shrink-0 border-b border-border bg-background px-4 py-2.5 md:px-6"
+              ? topBar
+                ? "z-10 shrink-0 bg-background print:hidden"
+                : "z-10 shrink-0 border-b border-border bg-background px-4 py-2.5 md:px-6"
               : assistantInHeader
                 ? // no backdrop blur here: it would trap the assistant's floating panel inside the header
                   "sticky top-0 z-10 border-b border-border bg-background px-5 py-4 md:px-8"
                 : "sticky top-0 z-10 border-b border-border bg-background/85 px-5 py-4 backdrop-blur md:px-8"
           }
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold md:text-2xl">{title}</h1>
-              {subtitle ? (
-                <p
-                  className={`mt-0.5 text-sm text-muted-foreground ${fill ? "hidden md:block" : ""}`}
-                >
-                  {subtitle}
-                </p>
-              ) : null}
+          {topBar ? (
+            <div className="flex h-12 items-center justify-between gap-3 bg-[#21263c] px-4">
+              <h1 className="sr-only">{title}</h1>
+              {topBar}
+              <AssistantBoundary>
+                <Assistant inHeader />
+              </AssistantBoundary>
             </div>
-            <div
-              className={`flex items-center gap-3 ${fill ? "w-full min-w-0 justify-end md:w-auto" : ""}`}
-            >
-              <div
-                className={`items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success ${fill ? "hidden shrink-0 sm:flex" : "flex"}`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                Live
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-bold md:text-2xl">{title}</h1>
+                {subtitle ? (
+                  <p
+                    className={`mt-0.5 text-sm text-muted-foreground ${fill ? "hidden md:block" : ""}`}
+                  >
+                    {subtitle}
+                  </p>
+                ) : null}
               </div>
-              {actions}
-              {headerAssistant ? (
-                <AssistantBoundary>
-                  <Assistant inHeader />
-                </AssistantBoundary>
-              ) : null}
+              <div
+                className={`flex items-center gap-3 ${fill ? "w-full min-w-0 justify-end md:w-auto" : ""}`}
+              >
+                <div
+                  className={`items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success ${fill ? "hidden shrink-0 sm:flex" : "flex"}`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  Live
+                </div>
+                {actions}
+                {headerAssistant ? (
+                  <AssistantBoundary>
+                    <Assistant inHeader />
+                  </AssistantBoundary>
+                ) : null}
+              </div>
             </div>
-          </div>
+          )}
           <nav
-            className={`flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
+            className={`flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] lg:hidden ${topBar ? "px-3 py-1.5" : fill ? "mt-2" : "mt-3"}`}
           >
             {menu.groups.map((g) => (
               <Link
@@ -317,7 +332,7 @@ export function AppShell({
           </nav>
           {group?.sub ? (
             <nav
-              className={`flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:hidden ${fill ? "mt-2" : "mt-3"}`}
+              className={`flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:hidden ${topBar ? "px-3 py-1.5" : fill ? "mt-2" : "mt-3"}`}
               aria-label={group.label}
             >
               {group.sub.map((t) => (

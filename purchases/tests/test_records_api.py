@@ -148,7 +148,9 @@ def test_bills_summary_like_zohos_bar(client, db, data):
     ])  # fmt: skip
     db.commit()
     s = client.get("/v1/purchases/summary/bills").json()
-    assert s["due_today"] == "100.00" and s["overdue"] == "50.00" and s["due_within_30_days"] == "25.00"
+    assert (
+        s["due_today"] == "100.00" and s["overdue"] == "50.00" and s["due_within_30_days"] == "125.00"
+    )  # today's too
     assert s["total_outstanding"] == "699.50"  # 24 + 500.50 from the fixture + 175
     b = next(x for x in client.get("/v1/purchases/bills", params={"q": "S-2"}).json()["items"])
     assert b["overdue_days"] == 6
@@ -212,3 +214,71 @@ def test_detail_extras_read_attachments_history_and_withholding_from_zohos_recor
     ]
     assert x["withholding"] == [{"name": "Service", "percentage": 2, "amount": 71.88}]
     assert "@" not in str(x) and "photo" not in str(x)  # no emails or photos
+
+
+def test_bills_views_sorting_and_posting_date_are_zohos(client, db, data):
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+
+    def bill(n, status, balance, due, created, posted="2026-12-22"):
+        return Bill(zoho_org_id=ORG, zoho_id=n, bill_number=n, status=status, balance=Decimal(balance),
+                    due_date=today + dt.timedelta(days=due), date=dt.date(2026, 11, 27),
+                    raw={"created_time": created, "txn_value_date": posted, "attachment_name": "a.jpg"})  # fmt: skip
+
+    db.add_all([
+        bill("V-late", "open", "10", -1, "2099-01-04T09:00:00+0800"),  # stored "open", but past due by now
+        bill("V-open", "open", "10", 5, "2099-01-03T09:00:00+0800", "2026-12-01"),
+        bill("V-part", "partially_paid", "5", 5, "2099-01-02T09:00:00+0800"),
+        bill("V-pend", "pending_approval", "10", -1, "2099-01-01T09:00:00+0800"),
+    ])  # fmt: skip
+    db.commit()
+
+    def numbers(**params):
+        r = client.get("/v1/purchases/bills", params={"q": "V-", **params})
+        assert r.status_code == 200, r.text
+        return [b["bill_number"] for b in r.json()["items"]]
+
+    assert numbers() == ["V-late", "V-open", "V-part", "V-pend"]  # newest created first, Zoho's default
+    assert numbers(status="overdue") == ["V-late"]
+    assert numbers(status="open") == ["V-open"]
+    assert numbers(status="unpaid") == ["V-late", "V-open", "V-part"]
+    assert numbers(sort="transaction_posting_date")[0] == "V-open"
+    assert len(numbers(sort="-vendor_name")) == 4
+    assert client.get("/v1/purchases/bills", params={"sort": "raw"}).status_code == 400
+    b = client.get("/v1/purchases/bills", params={"q": "V-late"}).json()["items"][0]
+    assert b["transaction_posting_date"] == "2026-12-22" and b["date"] == "2026-11-27"
+    assert b["has_attachment"] is True
+
+
+def test_a_bill_shows_zohos_printed_totals_and_the_records_named_on_it(client, db, data):
+    """Figures of real bill 106647-A: Zoho prints 3,765.55 and 259.84, Sub Total (Tax Inclusive) 4,025.39."""
+    raw = {
+        "vendor_name": "Sample Forwarder Inc.",
+        "is_inclusive_tax": True, "sub_total": 3594.1, "tax_total": 431.29, "payment_made": 100,
+        "taxes": [{"tax_name": "VAT (12%)", "tax_amount": 431.29}],
+        "line_items": [
+            {"line_item_id": "T1", "account_name": "Delivery expense", "item_total": 3362.1, "account_code": "7002-03",
+             "line_item_taxes": [{"tax_amount": 403.45}]},
+            {"line_item_id": "T2", "item_total": 232, "line_item_taxes": [{"tax_amount": 27.84}]},
+        ],
+        "payments": [{"payment_id": "P9", "payment_number": "1167242", "date": "2027-01-02", "amount": 100,
+                      "payment_mode": "Check"}],
+        "purchaseorders": [{"purchaseorder_id": "PO9", "purchaseorder_number": "PO-1226-01873"}],
+    }  # fmt: skip
+    b = Bill(zoho_org_id=ORG, zoho_id="T", bill_number="T-1", status="open", balance=Decimal("1"), raw=raw)
+    db.add(b)
+    db.flush()
+    for i, z in enumerate(("T1", "T2")):
+        db.add(LineItem(parent_type="bill", parent_id=b.id, zoho_line_item_id=z, name="x", item_order=i))
+    db.commit()
+    body = client.get(f"/v1/purchases/bills/{b.id}").json()
+    assert Decimal(body["record"]["sub_total_shown"]) == Decimal("4025.39")
+    assert [Decimal(x["amount_with_tax"]) for x in body["lines"]] == [Decimal("3765.55"), Decimal("259.84")]
+    assert body["lines"][0]["account_code"] == "7002-03"
+    assert body["record"]["taxes"] == [{"name": "VAT (12%)", "amount": 431.29}]
+    assert body["payments"][0]["id"] is None and body["payments"][0]["number"] == "1167242"
+    assert body["purchase_orders"][0]["number"] == "PO-1226-01873"
+    # its vendor and account are not imported: the names on the bill itself are shown
+    assert body["vendor"] == {"id": None, "name": "Sample Forwarder Inc.", "email": None}
+    assert body["lines"][0]["account_name"] == "Delivery expense"
+    found = client.get("/v1/purchases/bills", params={"q": "sample forw"}).json()["items"]
+    assert [x["vendor_name"] for x in found] == ["Sample Forwarder Inc."]
